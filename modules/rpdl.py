@@ -166,6 +166,11 @@ async def login():
                 imgui.spacing()
                 _320 = globals.gui.scaled(320)
 
+                imgui.text("If you have issues registering, try from the")
+                imgui.same_line()
+                if imgui.small_button(f"website {icons.open_in_app}"):
+                    callbacks.open_webpage("https://dl.rpdl.net/register")
+
                 imgui.text("Username:")
                 imgui.same_line()
                 pos = imgui.get_cursor_pos_x()
@@ -207,7 +212,7 @@ async def login():
         utils.popup, "RPDL account",
         popup_content,
         closable=True,
-        outside=False
+        outside=True
     )
     while popup.open:
         if login is False:
@@ -229,6 +234,20 @@ async def assert_login():
 
 def has_authenticated_tracker(res: bytes | dict):
     if isinstance(res, bytes):
+        if res.startswith(b"{"):
+            res = json.loads(res)
+            if res.get("error") == "Token invalid.":
+                return False
+            if res.get("error").startswith("Token expired."):
+                return False
+            if res.get("error").startswith("Token not found."):
+                return False
+            raise msgbox.Exc(
+                "Unknown response",
+                "RPDL sent an unknown response.",
+                MsgBox.warn,
+                more=json.dumps(res, indent=4)
+            )
         tracker = bencode2.bdecode(res).get(b"announce", b"").decode()
     elif isinstance(res, dict):
         tracker = (res.get("data", {}).get("trackers") or [""])[0]
@@ -372,7 +391,7 @@ def open_search_popup(game: Game):
         _rpdl_search_popup,
         buttons=True,
         closable=True,
-        outside=False,
+        outside=True,
         footer="Donate at rpdl.net if you like the torrents!"
     )
     async_thread.run(_rpdl_run_search())

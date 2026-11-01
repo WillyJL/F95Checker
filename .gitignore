@@ -1,7 +1,9 @@
+/build/
+
+# Remove when rewrite is complete
 .idea/
 .venv/
 venv/
 __pycache__/
-build/
 dist/
 *.env

@@ -2,7 +2,6 @@ import asyncio
 import dataclasses
 import json
 import logging
-import re
 import time
 
 from f95zone import parser
@@ -39,10 +38,6 @@ async def thread(id: int) -> dict[str, str] | f95zone.IndexerError | None:
     loop = asyncio.get_event_loop()
     ret = await loop.run_in_executor(None, parser.thread, res)
     if isinstance(ret, parser.ParserError):
-
-        if ret.message == "Thread structure missing" and req.status in (403, 404):
-            return f95zone.ERROR_THREAD_MISSING
-
         logger.error(f"Thread {id} parsing failed: {ret.message}\n{ret.dump}")
         return f95zone.ERROR_PARSING_FAILED
 
@@ -53,7 +48,7 @@ async def thread(id: int) -> dict[str, str] | f95zone.IndexerError | None:
     version = ""
     try:
         async with f95zone.session.get(
-            f95zone.VERCHK_URL.format(threads=id),
+            f95zone.BULK_VERSION_CHECK_URL.format(threads=id),
         ) as req:
             res = await req.read()
     except Exception as exc:
@@ -72,25 +67,18 @@ async def thread(id: int) -> dict[str, str] | f95zone.IndexerError | None:
         versions["msg"] = {}
     if index_error := f95zone.check_error(versions, logger):
         return index_error
+
     if str(id) in versions["msg"]:
         version = str(versions["msg"][str(id)])
         if version == "Unknown":
             version = ""
 
-    # If tracked by latest updates, try to search the thread there to get more precise details
-    if version:
-        query = ret.name.encode("ascii", errors="replace").decode()
-        query = re.sub(r"\.+ | \.+", " ", query)
-        for char in "?&/':;-":
-            query = query.replace(char, " ")
-        query = re.sub(r"\s+", " ", query).strip()[:28]
-        if len(words := query.split(" ")) > 2 and len(words[-1]) < 3:
-            query = " ".join(words[:-1])
-        for category in f95zone.LATEST_CATEGORIES:
-
+        # If tracked by latest updates, try to search the thread there to get more precise details
+        query = f95zone.latest_updates_search_sanitize_query(ret.name)
+        for category in f95zone.LATEST_UPDATES_CATEGORIES:
             try:
                 async with f95zone.session.get(
-                    f95zone.SEARCH_URL.format(
+                    f95zone.LATEST_UPDATES_SEARCH_URL.format(
                         cmd="list",
                         cat=category,
                         page=1,
@@ -123,10 +111,11 @@ async def thread(id: int) -> dict[str, str] | f95zone.IndexerError | None:
                     ret.developer = update["creator"] or ret.developer
                     ret.score = round(update["rating"], 1)
                     ret.image_url = parser.attachment(update["cover"]) or ret.image_url
-                    ret.previews_urls = [
-                        parser.attachment(preview_url)
-                        for preview_url in update["screens"]
-                    ] or ret.previews_urls
+                    # Append screens from latest updates that are missing in the thread
+                    for preview_url in update["screens"]:
+                        preview_url = parser.attachment(preview_url)
+                        if preview_url != ret.image_url and preview_url not in ret.previews_urls:
+                            ret.previews_urls.append(preview_url)
                     last_promoted = parser.datestamp(update["ts"])
                     if (
                         ret.last_updated > time.time()  # Only if thread has a typo
@@ -141,48 +130,44 @@ async def thread(id: int) -> dict[str, str] | f95zone.IndexerError | None:
         else:  # Didn't break
             logger.warning(f"Thread {id} not found in latest updates search")
 
-    retries = 10
-    while retries:
-        async with f95zone.RATELIMIT:
-            try:
-                async with f95zone.session.get(
-                    thread_url + "/br-reviews/",
-                    cookies=f95zone.cookies,
-                ) as req:
-                    if req.status == 429 and retries > 1:
-                        logger.warning("Hit a ratelimit, sleeping 2 seconds")
-                        await asyncio.sleep(2)
-                        retries -= 1
-                        continue
-                    res = await req.read()
-                    break
-            except Exception as exc:
-                if index_error := f95zone.check_error(exc, logger):
-                    return index_error
-                raise
-
-    if index_error := f95zone.check_error(res, logger):
-        return index_error
-
-    if not str(req.real_url).rstrip("/").endswith("br-reviews"):
-        # Some threads have reviews disabled
+    if ret.votes == 0:
         reviews = parser.ParsedReviews(total=0, items=[])
     else:
-        reviews = await loop.run_in_executor(None, parser.reviews, res)
-        if isinstance(reviews, parser.ParserError):
+        retries = 10
+        while retries:
+            async with f95zone.RATELIMIT:
+                try:
+                    async with f95zone.session.get(
+                        thread_url + "/reviews/",
+                        cookies=f95zone.cookies,
+                    ) as req:
+                        if req.status == 429 and retries > 1:
+                            logger.warning("Hit a ratelimit, sleeping 2 seconds")
+                            await asyncio.sleep(2)
+                            retries -= 1
+                            continue
+                        res = await req.read()
+                        break
+                except Exception as exc:
+                    if index_error := f95zone.check_error(exc, logger):
+                        return index_error
+                    raise
 
-            if reviews.message == "Thread structure missing" and req.status in (
-                403,
-                404,
-            ):
-                return f95zone.ERROR_THREAD_MISSING
+        if index_error := f95zone.check_error(res, logger):
+            return index_error
 
-            logger.error(
-                f"Thread {id} reviews parsing failed: {reviews.message}\n{reviews.dump}"
-            )
-            return f95zone.ERROR_PARSING_FAILED
+        if not str(req.real_url).rstrip("/").endswith("/reviews"):
+            # Some threads have reviews disabled
+            reviews = parser.ParsedReviews(total=0, items=[])
+        else:
+            reviews = await loop.run_in_executor(None, parser.reviews, res)
+            if isinstance(reviews, parser.ParserError):
+                logger.error(
+                    f"Thread {id} reviews parsing failed: {reviews.message}\n{reviews.dump}"
+                )
+                return f95zone.ERROR_PARSING_FAILED
 
-        reviews.items = [dataclasses.asdict(review) for review in reviews.items]
+            reviews.items = [dataclasses.asdict(review) for review in reviews.items]
 
     # Prepare for redis, only strings allowed
     parsed = dataclasses.asdict(ret)

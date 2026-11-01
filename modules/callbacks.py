@@ -4,11 +4,12 @@ import difflib
 import os
 import pathlib
 import plistlib
+import psutil
 import re
 import shlex
 import stat
-import string
 import subprocess
+import tempfile
 import time
 import typing
 
@@ -16,7 +17,9 @@ import glfw
 import imgui
 
 from common.structs import (
+    Category,
     Game,
+    LaunchState,
     MsgBox,
     Os,
     SearchResult,
@@ -37,6 +40,7 @@ from modules import (
     msgbox,
     utils,
     webview,
+    wine,
 )
 
 
@@ -86,9 +90,7 @@ def update_start_with_system(toggle: bool):
 
 
 def _fuzzy_match_subdir(where: pathlib.Path, match: str, best_partial_match: bool):
-    clean_charset = string.ascii_letters + string.digits + " "
-    clean_dir = "".join(char for char in match.replace("&", "and") if char in clean_charset)
-    clean_dir = re.sub(r" +", r" ", clean_dir).strip()
+    clean_dir = utils.clean_str(match)
     if (where / clean_dir).is_dir():
         where /= clean_dir
     else:
@@ -114,6 +116,20 @@ def _fuzzy_match_subdir(where: pathlib.Path, match: str, best_partial_match: boo
 
 def add_game_exe(game: Game, callback: typing.Callable = None):
     use_uri = f"{icons.link_variant} Use URI"
+    use_dir = f"{icons.folder_outline} Use Dir"
+    use_file = f"{icons.file_outline} Use File"
+    def switch_to_file_picker():
+        picker.dir_picker = False
+        picker.buttons = [use_uri, use_dir]
+        picker.active = True
+        picker.selected = None
+        utils.push_popup(picker.tick)
+    def switch_to_dir_picker():
+        picker.dir_picker = True
+        picker.buttons = [use_uri, use_file]
+        picker.active = True
+        picker.selected = None
+        utils.push_popup(picker.tick)
     def select_callback(selected):
         if selected == use_uri:
             uri = ""
@@ -129,8 +145,14 @@ def add_game_exe(game: Game, callback: typing.Callable = None):
                 popup_content,
                 buttons=buttons,
                 closable=True,
-                outside=False
+                outside=True
             )
+            return
+        elif selected == use_dir:
+            switch_to_dir_picker()
+            return
+        elif selected == use_file:
+            switch_to_file_picker()
             return
         if selected:
             game.add_executable(selected)
@@ -144,12 +166,21 @@ def add_game_exe(game: Game, callback: typing.Callable = None):
             try_subdirs.append((game.name[:-len(" collection")], True))
         for subdir, best_partial_match in try_subdirs:
             start_dir = _fuzzy_match_subdir(start_dir, subdir, best_partial_match)
-    utils.push_popup(filepicker.FilePicker(
-        title=f"Select or drop executable for {game.name}",
-        start_dir=start_dir,
-        callback=select_callback,
-        buttons=[use_uri]
-    ).tick)
+    if game.type.category in (Category.Animations, Category.Comics):
+        picker = filepicker.DirPicker(
+            title=f"Select or drop executable for {game.name}",
+            start_dir=start_dir,
+            callback=select_callback,
+            buttons=[use_uri, use_file]
+        )
+    else:
+        picker = filepicker.FilePicker(
+            title=f"Select or drop executable for {game.name}",
+            start_dir=start_dir,
+            callback=select_callback,
+            buttons=[use_uri, use_dir]
+        )
+    utils.push_popup(picker.tick)
 
 
 async def default_open(what: str, cwd: str = None):
@@ -169,62 +200,265 @@ async def default_open(what: str, cwd: str = None):
         )
 
 
-async def _launch_exe(executable: str):
-    # Check URI scheme and launch with browser or default scheme handler
+launch_watch_seconds = 15
+launch_watchers = set()
+
+
+def _resolve_launch_wrapper(game: Game):
+    if wrapper := game.launch_wrapper.get(globals.os, "").strip():
+        return wrapper
+    return globals.settings.default_launch_wrapper.get(globals.os, {}).get(game.type, "").strip()
+
+
+async def _launch_exe(executable: str, wrapper: str = ""):
+    # Prepare the final exe string and cwd to launch with (if any)
     if utils.is_uri(executable):
-        if executable.startswith(("http://", "https://")):
-            open_webpage(executable)
+        exe = executable
+        cwd = None
+        is_windows_exe = False
+        is_unix_exe = False
+    else:
+        exe_path = pathlib.Path(executable)
+        if globals.settings.default_exe_dir.get(globals.os) and not exe_path.is_absolute():
+            exe_path = pathlib.Path(globals.settings.default_exe_dir.get(globals.os)) / exe_path
+        exe = str(exe_path)
+        cwd = exe_path.parent
+        with exe_path.open("rb") as f:
+            magic = f.read(8)
+            is_windows_exe = magic.startswith((b"MZ", b"ZM", b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1"))  # .exe and .msi
+            is_unix_exe = magic.startswith((b"#!", b"\x7FELF"))  # Shebang and ELF
+
+    # Always give precedence to wrappers (if any), since they might open the file/uri/folder in some user-defined way, do no custom handling in this case
+    if wrapper:
+        if wine.is_supported() and not wine.cache:
+            # Ensure wine.match_runner() will work
+            wine.refresh()
+        is_wine_wrapper = wine.is_supported() and wine.match_runner(wrapper)
+        if is_wine_wrapper and not is_windows_exe:
+            # Wine can only open Windows executables, fall back to default behavior
+            wrapper = ""
+    if wrapper:
+        args = shlex.split(wrapper)
+        if any("%command%" in arg for arg in args):
+            args = [arg.replace("%command%", exe) for arg in args]
         else:
-            await default_open(executable)
+            args.append(exe)
+        stdout = None
+        stderr = None
+        if is_wine_wrapper:
+            wine.ensure_prefix(wrapper)
+            launch_log_file = tempfile.NamedTemporaryFile(prefix="f95checker-launch-", suffix=".log", delete=False)
+            stdout = launch_log_file
+            stderr = launch_log_file
+        process = await asyncio.create_subprocess_exec(
+            *args,
+            cwd=cwd,
+            stdout=stdout,
+            stderr=stderr
+        )
+        if is_wine_wrapper:
+            async def watch_wrapper():
+                try:
+                    code = await asyncio.wait_for(asyncio.shield(process.wait()), timeout=launch_watch_seconds)
+                except (asyncio.TimeoutError, TimeoutError):
+                    code = None
+                launch_log_file.close()
+                if code is not None:
+                    launch_log = pathlib.Path(launch_log_file.name).read_text(errors="ignore").strip()[-10000:]
+                    utils.push_popup(
+                        msgbox.msgbox, "Game launch error",
+                        f"The launch wrapper exited with code {code}.\n",
+                        MsgBox.error,
+                        more=(
+                            "Command:\n"
+                            f"{shlex.join(args)}\n"
+                            "\n"
+                            "Log:\n"
+                            f"{launch_log}"
+                        ),
+                    )
+                try:
+                    os.unlink(launch_log_file.name)
+                except OSError:
+                    pass
+            watcher = asyncio.create_task(watch_wrapper())
+            launch_watchers.add(watcher)
+            watcher.add_done_callback(launch_watchers.discard)
+        return process
+
+    # Launch URIs with configured browser or default scheme handler
+    if utils.is_uri(exe):
+        if exe.startswith(("http://", "https://")):
+            open_webpage(exe)
+        else:
+            await default_open(exe)
         return
 
-    exe = pathlib.Path(executable)
-    if globals.settings.default_exe_dir.get(globals.os) and not exe.is_absolute():
-        exe = pathlib.Path(globals.settings.default_exe_dir.get(globals.os)) / exe
-    if not exe.is_file():
+    # Let the OS launch macOS .app bundles
+    if globals.os is Os.MacOS and exe_path.suffix == ".app" and exe_path.is_dir():
+        await default_open(exe)
+        return
+
+    # By now we should be dealing with an actual file
+    if not exe_path.is_file():
         raise FileNotFoundError()
 
-    if exe.suffix == ".html":
-        open_webpage(exe.as_uri())
+    # Open HTML in configured browser
+    if exe_path.suffix == ".html":
+        open_webpage(exe_path.as_uri())
         return
 
     if globals.os is Os.Windows:
-        # Open with default app
-        await default_open(str(exe), cwd=str(exe.parent))
+        if is_windows_exe:
+            # Run as executable and get PID
+            try:
+                return await asyncio.create_subprocess_exec(exe, cwd=cwd)
+            except OSError:
+                pass
+        else:
+            # Open with default app
+            await default_open(exe, cwd=cwd)
     else:
-        mode = exe.stat().st_mode
+        mode = exe_path.stat().st_mode
         exe_flag = not (mode & stat.S_IEXEC < stat.S_IEXEC)
-        with exe.open("rb") as f:
-            # Check for shebang, exe and msi magic numbers
-            exe_magic = f.read(8).startswith((b"#!", b"MZ", b"ZM", b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1"))
-        if exe_magic and not exe_flag:
+        if (is_unix_exe or is_windows_exe) and not exe_flag:
             # Should be executable but isn't, fix it
-            exe.chmod(mode | stat.S_IEXEC)
+            exe_path.chmod(mode | stat.S_IEXEC)
             exe_flag = True
-        if (exe.parent / "renpy").is_dir():
-            # Make all needed renpy libs executable
-            for file in (exe.parent / "lib").glob("py?-*/**/*"):
+        env = {}
+
+        # RenPy babysitting
+        if (exe_path.parent / "renpy").is_dir():
+            # Make all needed RenPy libs executable
+            for file in (exe_path.parent / "lib").glob("py?-*/**/*"):
                 if file.is_file():
                     mode = file.stat().st_mode
                     if mode & stat.S_IEXEC < stat.S_IEXEC:
                         file.chmod(mode | stat.S_IEXEC)
-        if exe_magic and exe_flag:
-            # Run as executable
-            await asyncio.create_subprocess_exec(
-                str(exe),
-                cwd=str(exe.parent),
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL
-            )
+            # Decide whether to really launch it in native Wayland
+            if globals.gui.glfw_platform == glfw.PLATFORM_WAYLAND:
+                force_x11 = False
+                if (vc_version_py := exe_path.parent / "renpy/vc_version.py").is_file():
+                    vc_version_raw = vc_version_py.read_bytes()
+                    # RenPy 7.6.0/8.1.0 and later do not have "vc_version = ", they instead store "version = "
+                    # Versions prior to this have spotty Wayland support, especially between 7.5.0/8.0.0 and 7.6.0/8.1.0 which entirely disabled it for no reason
+                    # Rather than trying to parse 4 different ways RenPy stored versions over the years to get a version number, this check is sufficient
+                    if b"vc_version = " in vc_version_raw:
+                        force_x11 = True
+                # As of writing, no RenPy release supports libdecor, so launching under native Wayland in a
+                # compositor without decoration manager protocol will give no decorations
+                if "zxdg_decoration_manager_v1" not in globals.gui.wayland_protocols:
+                    force_x11 = True
+                if force_x11:
+                    env["XDG_SESSION_TYPE"] = "x11"
+                    env["SDL_VIDEODRIVER"] = "x11"
+                    env["QT_QPA_PLATFORM"] = "xcb"
+
+        if (is_unix_exe or is_windows_exe) and exe_flag:
+            # Run as executable and get PID
+            return await asyncio.create_subprocess_exec(exe, cwd=cwd, env=os.environ | env)
         else:
             # Open with default app
-            await default_open(str(exe), cwd=str(exe.parent))
+            await default_open(exe, cwd=cwd)
+
+
+playing_grace_seconds = 3
+launch_state_changed = False
+
+
+def _track_launch(game: Game, process):
+    if process is None:
+        return
+    global launch_state_changed
+    game.launch_process = process
+    game.launch_started = time.time()
+    game.launch_state = LaunchState.Starting
+    launch_state_changed = True
+
+    async def watch():
+        global launch_state_changed
+        tree = {}
+
+        def remember(proc):
+            try:
+                tree[(proc.pid, proc.create_time())] = proc
+            except psutil.Error:
+                pass
+
+        def scan():
+            pids = {pid for pid, _ in tree}
+            try:
+                for proc in psutil.process_iter(("pid", "ppid")):
+                    if proc.info["ppid"] in pids and proc.pid not in pids:
+                        remember(proc)
+            except psutil.Error:
+                pass
+
+        def tree_alive():
+            scan()
+            for proc in tree.values():
+                try:
+                    if proc.is_running() and proc.status() != psutil.STATUS_ZOMBIE:
+                        return True
+                except psutil.Error:
+                    pass
+            return False
+
+        try:
+            remember(psutil.Process(process.pid))
+        except psutil.Error:
+            pass
+        session_start = time.time()
+        flushed = 0.0
+
+        def flush_playtime():
+            nonlocal flushed
+            global launch_state_changed
+            if game.launch_process is not process:
+                return
+            session = time.time() - session_start
+            game.playtime += session - flushed
+            flushed = session
+            game.launch_flushed = flushed
+            launch_state_changed = True
+
+        deadline = time.time() + playing_grace_seconds
+        while time.time() < deadline:
+            try:
+                await asyncio.wait_for(asyncio.shield(process.wait()), timeout=0.25)
+            except (asyncio.TimeoutError, TimeoutError):
+                pass
+            scan()
+            if process.returncode is not None and not tree_alive():
+                break
+        else:
+            if game.launch_process is process:
+                game.launch_state = LaunchState.Playing
+                launch_state_changed = True
+            while process.returncode is None or tree_alive():
+                if process.returncode is None:
+                    try:
+                        await asyncio.wait_for(asyncio.shield(process.wait()), timeout=1)
+                    except (asyncio.TimeoutError, TimeoutError):
+                        pass
+                else:
+                    await asyncio.sleep(1)
+                if time.time() - session_start - flushed >= 60:
+                    flush_playtime()
+        flush_playtime()
+        if game.launch_process is process:
+            game.launch_state = LaunchState.Idle
+            game.launch_started = 0.0
+            game.launch_flushed = 0.0
+            game.launch_process = None
+            launch_state_changed = True
+
+    async_thread.run(watch())
 
 
 async def _launch_game_exe(game: Game, executable: str):
     try:
-        await _launch_exe(executable)
+        _track_launch(game, await _launch_exe(executable, wrapper=_resolve_launch_wrapper(game)))
         game.last_launched = time.time()
         exe = pathlib.Path(executable)
         if utils.is_uri(executable):
@@ -301,7 +535,9 @@ async def _open_folder(executable: str):
     exe = pathlib.Path(executable)
     if globals.settings.default_exe_dir.get(globals.os) and not exe.is_absolute():
         exe = pathlib.Path(globals.settings.default_exe_dir.get(globals.os)) / exe
-    folder = exe.parent
+    folder = exe
+    if not folder.is_dir():
+        folder = exe.parent
     if not folder.is_dir():
         raise FileNotFoundError()
 
@@ -516,11 +752,11 @@ def convert_custom_to_f95zone(game: Game):
     game.status = Status.Unchecked
 
 
-def remove_game(*games: list[Game], bypass_confirm=False):
+def remove_game(*games: Game, bypass_confirm=False):
     def remove_callback():
         for game in games:
             id = game.id
-            game.delete_images()
+            game.delete_images(cover_only=False)
             del globals.games[id]
             globals.gui.recalculate_ids = True
             async_thread.run(db.delete_game(id))
@@ -542,13 +778,17 @@ def remove_game(*games: list[Game], bypass_confirm=False):
         remove_callback()
 
 
-async def add_games(*threads: list[ThreadMatch | SearchResult]):
+async def add_games(*threads: list[ThreadMatch | SearchResult], force_summary=False, open_duplicate=False):
     if not threads:
         return
     async def _add_games():
+        done = []
         dupes = []
         added = []
         for thread in threads:
+            if thread.id in done:
+                continue
+            done.append(thread.id)
             if thread.id in globals.games:
                 dupes.append(globals.games[thread.id].name)
                 continue
@@ -562,7 +802,9 @@ async def add_games(*threads: list[ThreadMatch | SearchResult]):
                 add_game_exe(game)
         dupe_count = len(dupes)
         added_count = len(added)
-        if dupe_count > 0 or added_count > 1:
+        if open_duplicate and dupe_count == 1 and added_count == 0:
+            utils.push_popup(globals.gui.draw_game_info_popup, globals.games[threads[0].id], None)
+        elif force_summary or dupe_count > 0 or added_count > 1:
             utils.push_popup(
                 msgbox.msgbox, f"{'Duplicate' if dupe_count > 0 else 'Added'} games",
                 (

@@ -57,12 +57,21 @@ NAME_FORMAT = "thread:{id}"
 async def lifespan():
     global redis
     redis = aredis.Redis(decode_responses=True)
-    await redis.ping()
+
+    retries = 7
+    while retries:
+        retries -= 1
+        try:
+            await redis.ping()
+            break
+        except aredis.BusyLoadingError:
+            if not retries:
+                raise
+            await asyncio.sleep(5)
 
     try:
         yield
     finally:
-
         await redis.aclose()
         redis = None
 
@@ -91,12 +100,13 @@ async def last_change(id: int) -> int:
     return int(last_change)
 
 
-async def get_thread(id: int) -> dict[str, str]:
+async def get_thread(id: int, allow_stale=False) -> dict[str, str]:
     assert isinstance(id, int)
     name = NAME_FORMAT.format(id=id)
     logger.debug(f"Get {name}")
 
-    await _maybe_update_thread_cache(id, name)
+    if not allow_stale:
+        await _maybe_update_thread_cache(id, name)
 
     thread = await redis.hgetall(name)
 
@@ -143,6 +153,8 @@ async def _update_thread_cache(id: int, name: str) -> None:
             INDEX_ERROR: result.error_flag,
             EXPIRE_TIME: int(now + result.retry_delay),
         }
+        if result.details:
+            new_fields[INDEX_ERROR] += f": {result.details}"
         # Consider new error as a change
         if old_fields.get(INDEX_ERROR) != new_fields.get(INDEX_ERROR):
             new_fields[LAST_CHANGE] = int(now)
