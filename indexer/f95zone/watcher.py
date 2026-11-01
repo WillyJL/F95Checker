@@ -6,10 +6,10 @@ import json
 import logging
 import time
 
-from f95zone import parser
-from external import error
-from modules import cache
 import f95zone
+from external import error
+from f95zone import parser
+from modules import cache
 
 WATCH_UPDATES_INTERVAL = dt.timedelta(minutes=5).total_seconds()
 WATCH_UPDATES_CATEGORIES = f95zone.LATEST_UPDATES_CATEGORIES

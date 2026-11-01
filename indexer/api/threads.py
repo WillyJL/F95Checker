@@ -1,10 +1,10 @@
 import asyncio
 import time
 
+import f95zone
 import fastapi
 
 from modules import cache
-import f95zone
 
 FAST_MAX_IDS = 10
 VALID_THREAD_IDS = range(1, 1_000_000)  # Top ID was ~232k at time of writing
@@ -22,7 +22,7 @@ async def fast_request(ids: str):
         )
 
     try:
-        ids = set(int(id) for id in ids if id)
+        ids = {int(id) for id in ids if id}
     except ValueError:
         return fastapi.responses.JSONResponse(
             "IDs must be numeric",

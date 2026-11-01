@@ -3,13 +3,13 @@ import contextlib
 import logging
 import os
 
+import f95zone
 import fastapi
 import uvicorn
-
 from api import threads
 from f95zone import watcher
+
 from modules import cache
-import f95zone
 
 logger = logging.getLogger()
 

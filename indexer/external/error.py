@@ -25,7 +25,7 @@ if __name__ == "__main__":
     import error  # This script is designed as a module you import
 
     try:
-        0/0
+        0 / 0
     except Exception as exc:
         # can be used with no arguments inside except blocks
         print(error.text())

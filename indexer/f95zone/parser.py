@@ -4,18 +4,19 @@ import functools
 import json
 import re
 
-from lxml import etree
 import bs4
-
-from external import error
+from lxml import etree
 from modules.structs import (
     Status,
     Tag,
     Type,
 )
 
+from external import error
+
 html = functools.partial(bs4.BeautifulSoup, features="lxml")
 _html = html
+
 
 @dataclasses.dataclass(slots=True)
 class ParsedThread:
@@ -35,6 +36,7 @@ class ParsedThread:
     previews_urls: list[str]
     downloads: list[tuple[str, list[tuple[str, str]]]]
 
+
 @dataclasses.dataclass(slots=True)
 class ParsedReview:
     user: str
@@ -43,15 +45,19 @@ class ParsedReview:
     likes: int
     timestamp: int
 
+
 @dataclasses.dataclass(slots=True)
 class ParsedReviews:
     total: int
     items: list[ParsedReview]
 
+
 f95_host = "https://f95zone.to/"
 
 # [^\S\r\n] = whitespace but not newlines
-sanitize_whitespace = lambda text: re.sub(r" *(?:\r\n?|\n)", r"\n", re.sub(r"(?:[^\S\r\n]|\u200b)", " ", text))
+sanitize_whitespace = lambda text: re.sub(
+    r" *(?:\r\n?|\n)", r"\n", re.sub(r"(?:[^\S\r\n]|\u200b)", " ", text)
+)
 fixed_newlines = lambda text: re.sub(r"(?: *\n){2}(?: *\n)+", r"\n\n", text).strip()
 fixed_spaces = lambda text: re.sub(r" +", r" ", text).strip()
 clean_text = lambda text: fixed_spaces(fixed_newlines(sanitize_whitespace(text)))
@@ -63,12 +69,16 @@ def is_text(text: str):
             return False
         val = sanitize_whitespace(elem.text.lower())
         return val == text or val.startswith(text + ":")
+
     return _is_text
 
 
 def is_class(name: str):
     def _is_class(elem: bs4.element.Tag):
-        return hasattr(elem, "get_attribute_list") and name in elem.get_attribute_list("class")
+        return hasattr(elem, "get_attribute_list") and name in elem.get_attribute_list(
+            "class"
+        )
+
     return _is_class
 
 
@@ -80,7 +90,9 @@ def datestamp(timestamp: int | float):
 
 def attachment(url: str):
     if url.startswith("https://preview.f95zone.to/"):
-        url =  "https://attachments.f95zone.to/" + url.removeprefix("https://preview.f95zone.to/")
+        url = "https://attachments.f95zone.to/" + url.removeprefix(
+            "https://preview.f95zone.to/"
+        )
     if url.startswith("https://attachments.f95zone.to/") and "?h=" in url:
         url = url.split("?h=")[0]
     return url
@@ -99,18 +111,30 @@ def thread(res: bytes) -> ParsedThread | ParserError:
             if head.find("span", text=f"{name}"):
                 return True
         return False
+
     def get_game_attr(*names: list[str]):
         for name in names:
-            if match := re.search(r"^ *" + name + r" *(?: *\n? *:|: *\n? *) *(.*)", plain, flags=re.RegexFlag.MULTILINE | re.RegexFlag.IGNORECASE):
+            if match := re.search(
+                r"^ *" + name + r" *(?: *\n? *:|: *\n? *) *(.*)",
+                plain,
+                flags=re.RegexFlag.MULTILINE | re.RegexFlag.IGNORECASE,
+            ):
                 return fixed_spaces(match.group(1))
         return ""
+
     def get_long_game_attr(*names: list[str]):
         value_regex = ""
         for name in names:
-            if match := re.search(r"^ *" + name + r" *:? *\n? *:? *((?:.|\n)*)", plain, flags=re.RegexFlag.MULTILINE | re.RegexFlag.IGNORECASE):
+            if match := re.search(
+                r"^ *" + name + r" *:? *\n? *:? *((?:.|\n)*)",
+                plain,
+                flags=re.RegexFlag.MULTILINE | re.RegexFlag.IGNORECASE,
+            ):
                 value_regex = re.sub(
-                    r"(?:(?: *\n){7}|(?:\n *[A-Z a-z]+:(?:.|\n)+?){2}|\n *(?:DOWNLOAD|Download) *(?:\n|:))(?:.|\n)*", r"", match.group(1),
-                    flags=re.RegexFlag.MULTILINE
+                    r"(?:(?: *\n){7}|(?:\n *[A-Z a-z]+:(?:.|\n)+?){2}|\n *(?:DOWNLOAD|Download) *(?:\n|:))(?:.|\n)*",
+                    r"",
+                    match.group(1),
+                    flags=re.RegexFlag.MULTILINE,
                 )
                 value_regex = fixed_newlines(value_regex)
         value_html = ""
@@ -126,7 +150,9 @@ def thread(res: bytes) -> ParsedThread | ParserError:
                 else:
                     elem = elem.parent
                     continue
-                if elem.name == "b" or (hasattr(elem, "get") and "center" in elem.get("style", "")):
+                if elem.name == "b" or (
+                    hasattr(elem, "get") and "center" in elem.get("style", "")
+                ):
                     break
                 text = sanitize_whitespace(elem.text)
                 if text.strip() in (":", ""):
@@ -134,17 +160,21 @@ def thread(res: bytes) -> ParsedThread | ParserError:
                 value_html += text
             value_html = fixed_newlines(value_html)
         return value_html, value_regex
+
     def get_game_downloads(*names: list[str]):
         for name in names:
             if elem := post.find(is_text(name)):
                 break
         if not elem:
             return []
-        while not is_class("link")(elem) and (children := list(getattr(elem, "children", []))):
+        while not is_class("link")(elem) and (
+            children := list(getattr(elem, "children", []))
+        ):
             elem = children[0]
         downloads = []
         download_name = ""
         download_mirrors = []
+
         def add_downloads():
             nonlocal download_name, download_mirrors
             download_name = clean_text(download_name)
@@ -157,6 +187,7 @@ def thread(res: bytes) -> ParsedThread | ParserError:
                 downloads.append((download_name, download_mirrors))
                 download_name = ""
                 download_mirrors = []
+
         post_tree = etree.fromstring(post.encode(), etree.HTMLParser())
         while not (is_class("bbWrapper")(elem) or elem.parent.name == "article"):
             if elem.next_sibling:
@@ -164,13 +195,15 @@ def thread(res: bytes) -> ParsedThread | ParserError:
             else:
                 elem = elem.parent
                 continue
-            while not (is_link := is_class("link")(elem)) and (children := list(getattr(elem, "children", []))):
+            while not (is_link := is_class("link")(elem)) and (
+                children := list(getattr(elem, "children", []))
+            ):
                 elem = children[0]
             if is_link and (link_url := elem.get("href")):
                 if not link_url.startswith(f95_host):
                     # Cache API is public, to prevent abuse we replace naked links with XPath
                     # expressions to allow client to automatically find the link in main post
-                    link_host = link_url[:link_url.find("/", len("https://")) + 1]
+                    link_host = link_url[: link_url.find("/", len("https://")) + 1]
                     xpath_expr = f"//{elem.name}[starts-with(@href,{link_host!r})]"
                     xpath_results = post_tree.xpath(xpath_expr)
                     for xpath_i, xpath_result in enumerate(xpath_results):
@@ -194,7 +227,6 @@ def thread(res: bytes) -> ParsedThread | ParserError:
         return downloads
 
     try:
-
         html = _html(res)
         head = html.find(is_class("p-body-header"))
         post = html.find(is_class("message-threadStarterPost"))
@@ -218,18 +250,29 @@ def thread(res: bytes) -> ParsedThread | ParserError:
                 pass
         for div in post.find_all("div"):
             div.insert_after(html.new_string("\n"))
-        plain = sanitize_whitespace(post.find("article").get_text(separator="", strip=False))
+        plain = sanitize_whitespace(
+            post.find("article").get_text(separator="", strip=False)
+        )
 
         name = ""
         for elem in html.find(is_class("p-title-value")).children:
-            if not is_class("p-title-prefix")(elem) and not is_class("labelLink")(elem) and not is_class("label-append")(elem):
+            if (
+                not is_class("p-title-prefix")(elem)
+                and not is_class("labelLink")(elem)
+                and not is_class("label-append")(elem)
+            ):
                 name += elem.text
-        name = fixed_spaces(sanitize_whitespace(re.search(r"^\s*(.*?)(?:\s*\[.*?\]\s*)*$", name, re.DOTALL).group(1)).replace("\n", " "))
+        name = fixed_spaces(
+            sanitize_whitespace(
+                re.search(r"^\s*(.*?)(?:\s*\[.*?\]\s*)*$", name, re.DOTALL).group(1)
+            ).replace("\n", " ")
+        )
 
         thread_version = get_game_attr("version", "mod version", "game version")
-        if not thread_version:
-            if match := re.search(r"(?:\[.+?\] - )*.+?\[(.+?)\]", html.title.text):
-                thread_version = fixed_spaces(sanitize_whitespace(match.group(1)))
+        if not thread_version and (
+            match := re.search(r"(?:\[.+?\] - )*.+?\[(.+?)\]", html.title.text)
+        ):
+            thread_version = fixed_spaces(sanitize_whitespace(match.group(1)))
 
         developer = get_game_attr(
             "developer/publisher",
@@ -245,13 +288,18 @@ def thread(res: bytes) -> ParsedThread | ParserError:
             "modder",
             "remake by",
             "game by",
-            "posted by"
+            "posted by",
         )
         for separator in developer_chop_separators:
             developer = developer.split(separator)[0]
         while True:
             prev_developer = developer
-            developer = re.sub(r"(" + r"|".join(developer_remove_patterns) + r")", r"", developer, flags=re.IGNORECASE)
+            developer = re.sub(
+                r"(" + r"|".join(developer_remove_patterns) + r")",
+                r"",
+                developer,
+                flags=re.IGNORECASE,
+            )
             if not developer:
                 developer = prev_developer
                 break
@@ -331,7 +379,9 @@ def thread(res: bytes) -> ParsedThread | ParserError:
             status = Status.Normal
 
         last_updated = 0
-        text = get_game_attr("thread updated", "updated", "release date").replace("/", "-")
+        text = get_game_attr("thread updated", "updated", "release date").replace(
+            "/", "-"
+        )
         try:
             last_updated = dt.datetime.fromisoformat(text).timestamp()
         except ValueError:
@@ -341,7 +391,11 @@ def thread(res: bytes) -> ParsedThread | ParserError:
                 if elem := post.find(is_class("message-lastEdit")):
                     last_updated = int(elem.find("time").get("data-timestamp"))
                 else:
-                    last_updated = int(post.find(is_class("message-attribution-main")).find("time").get("data-timestamp"))
+                    last_updated = int(
+                        post.find(is_class("message-attribution-main"))
+                        .find("time")
+                        .get("data-timestamp")
+                    )
             except Exception:
                 pass
         last_updated = datestamp(last_updated)
@@ -351,7 +405,10 @@ def thread(res: bytes) -> ParsedThread | ParserError:
         for ldjson in html.find_all("script", type="application/ld+json"):
             try:
                 schema = json.loads(ldjson.get_text())
-                if schema["@context"] != "http://schema.org/" or "aggregateRating" not in schema:
+                if (
+                    schema["@context"] != "http://schema.org/"
+                    or "aggregateRating" not in schema
+                ):
                     continue
                 score = float(schema["aggregateRating"]["ratingValue"])
                 votes = int(schema["aggregateRating"]["ratingCount"])
@@ -364,26 +421,43 @@ def thread(res: bytes) -> ParsedThread | ParserError:
 
         if votes is None:
             votes = 0
-            if elem := html.find(is_class("tabs")):
-                if match := re.search(r"reviews\s*\(([\d,]+)\)", elem.get_text(), re.M | re.I):
-                    try:
-                        votes = int(match.group(1).replace(",", ""))
-                    except Exception:
-                        pass
+            if elem := html.find(is_class("tabs")) and (
+                match := re.search(
+                    r"reviews\s*\(([\d,]+)\)",
+                    elem.get_text(),
+                    re.MULTILINE | re.IGNORECASE,
+                )
+            ):
+                try:
+                    votes = int(match.group(1).replace(",", ""))
+                except Exception:
+                    pass
 
         description_html, description_regex = get_long_game_attr("overview", "story")
-        changelog_html, changelog_regex = get_long_game_attr("changelog", "change-log", "change log")
+        changelog_html, changelog_regex = get_long_game_attr(
+            "changelog", "change-log", "change log"
+        )
         if len(description_regex) > len(description_html):
-            if description_html and description_regex in changelog_html + changelog_regex:
+            if (
+                description_html
+                and description_regex in changelog_html + changelog_regex
+            ):
                 description = description_html
             else:
                 description = description_regex
         else:
-            if description_regex and description_html in changelog_html + changelog_regex:
+            if (
+                description_regex
+                and description_html in changelog_html + changelog_regex
+            ):
                 description = description_regex
             else:
                 description = description_html
-        changelog = changelog_regex if len(changelog_regex) > len(changelog_html) else changelog_html
+        changelog = (
+            changelog_regex
+            if len(changelog_regex) > len(changelog_html)
+            else changelog_html
+        )
 
         tags = []
         unknown_tags = []
@@ -397,7 +471,9 @@ def thread(res: bytes) -> ParsedThread | ParserError:
                         tags.append(Tag[tag])
         tags = tuple(sorted(tags, key=lambda tag: tag.name))
 
-        elem = post.find(is_class("bbWrapper")).find(lambda elem: elem.name == "div" and "data-src" in elem.attrs)
+        elem = post.find(is_class("bbWrapper")).find(
+            lambda elem: elem.name == "div" and "data-src" in elem.attrs
+        )
         if elem:
             image_url = attachment(elem.get("data-src"))
         else:
@@ -418,8 +494,7 @@ def thread(res: bytes) -> ParsedThread | ParserError:
 
     except Exception:
         e = ParserError(
-            message=f"Unhandled exception: {error.text()}",
-            dump=error.traceback()
+            message=f"Unhandled exception: {error.text()}", dump=error.traceback()
         )
         return e
 
@@ -459,7 +534,7 @@ developer_chop_separators = [
     ", ",
     "(",
     "[",
-    "{"
+    "{",
 ]
 
 developer_remove_patterns = [
@@ -552,10 +627,16 @@ def reviews(res: bytes) -> ParsedReviews | ParserError:
             for review in reviews_list.find_all(is_class("f95rv-card")):
                 user = review.get("data-author")
                 score = int(review.find(is_class("f95rv-stars")).get("aria-label")[0])
-                message = review.find(is_class("bbWrapper")).find(is_class("bbWrapper")).get_text()
+                message = (
+                    review.find(is_class("bbWrapper"))
+                    .find(is_class("bbWrapper"))
+                    .get_text()
+                )
                 for goofy_unicode in "\u2063\u200c\u200b\u2064":
                     message = message.replace(goofy_unicode, "")
-                likes = int(review.find(is_class("f95rv-vote")).get_text().split(" ")[-1])
+                likes = int(
+                    review.find(is_class("f95rv-vote")).get_text().split(" ")[-1]
+                )
                 timestamp = int(review.find(is_class("u-dt")).get("data-timestamp"))
                 parsed_review = ParsedReview(
                     user=user,
@@ -565,12 +646,15 @@ def reviews(res: bytes) -> ParsedReviews | ParserError:
                     timestamp=timestamp,
                 )
                 parsed_reviews.append(parsed_review)
-        match = re.search(r"reviews\s*\(([\d,]+)\)", html.find(is_class("tabs")).get_text(), re.M | re.I)
+        match = re.search(
+            r"reviews\s*\(([\d,]+)\)",
+            html.find(is_class("tabs")).get_text(),
+            re.MULTILINE | re.IGNORECASE,
+        )
         total = int(match.group(1).replace(",", ""))
     except Exception:
         e = ParserError(
-            message=f"Unhandled exception: {error.text()}",
-            dump=error.traceback()
+            message=f"Unhandled exception: {error.text()}", dump=error.traceback()
         )
         return e
     ret = ParsedReviews(

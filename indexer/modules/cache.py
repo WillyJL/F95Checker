@@ -4,15 +4,15 @@ import datetime as dt
 import logging
 import time
 
+import f95zone
 import redis.asyncio as aredis
-
-from external import error
 from f95zone import (
     parser,
     scraper,
 )
+
+from external import error
 from modules import meta
-import f95zone
 
 CACHE_TTL = dt.timedelta(days=7).total_seconds()
 SHORT_TTL = dt.timedelta(days=2).total_seconds()
