@@ -1,33 +1,27 @@
-[submodule "subprojects/dcimgui/imgui"]
-	path = subprojects/dcimgui/imgui
-	url = https://github.com/ocornut/imgui.git
-[submodule "subprojects/sdl3"]
-	path = subprojects/sdl3
-	url = https://github.com/libsdl-org/SDL.git
-[submodule "subprojects/curl"]
-	path = subprojects/curl
-	url = https://github.com/curl/curl.git
-[submodule "subprojects/dcimgui/dear_bindings"]
-	path = subprojects/dcimgui/dear_bindings
-	url = https://github.com/dearimgui/dear_bindings.git
-[submodule "subprojects/mlib"]
-	path = subprojects/mlib
-	url = https://github.com/P-p-H-d/mlib.git
-[submodule "subprojects/cwalk"]
-	path = subprojects/cwalk
-	url = https://github.com/likle/cwalk.git
-[submodule "subprojects/json-c"]
-	path = subprojects/json-c
-	url = https://github.com/json-c/json-c.git
-[submodule "subprojects/bc7e/bc7e_ispc"]
-	path = subprojects/bc7e/bc7e_ispc
-	url = https://github.com/BinomialLLC/bc7e.git
-[submodule "subprojects/wolfssl"]
-	path = subprojects/wolfssl
-	url = https://github.com/wolfSSL/wolfssl.git
-[submodule "subprojects/shlex/shlex_cpp"]
-	path = subprojects/shlex/shlex_cpp
-	url = https://github.com/shogo82148/shlex.cpp.git
-[submodule "subprojects/c7zip/7zip"]
-	path = subprojects/c7zip/7zip
+[submodule "lib/c7zip/7zip"]
+	path = lib/c7zip/7zip
 	url = https://github.com/ip7z/7zip.git
+[submodule "lib/curl"]
+	path = lib/curl
+	url = https://github.com/curl/curl.git
+[submodule "lib/dcimgui/dear_bindings"]
+	path = lib/dcimgui/dear_bindings
+	url = https://github.com/dearimgui/dear_bindings.git
+[submodule "lib/dcimgui/imgui"]
+	path = lib/dcimgui/imgui
+	url = https://github.com/ocornut/imgui.git
+[submodule "lib/json-c"]
+	path = lib/json-c
+	url = https://github.com/json-c/json-c.git
+[submodule "lib/plat"]
+	path = lib/plat
+	url = https://github.com/WillyJL/plat.c.git
+[submodule "lib/sdl3"]
+	path = lib/sdl3
+	url = https://github.com/libsdl-org/SDL.git
+[submodule "lib/shlex/shlex_cpp"]
+	path = lib/shlex/shlex_cpp
+	url = https://github.com/shogo82148/shlex.cpp.git
+[submodule "lib/wolfssl"]
+	path = lib/wolfssl
+	url = https://github.com/wolfSSL/wolfssl.git

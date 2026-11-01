@@ -1,6 +1,6 @@
-#include "../ui_i.h"
+#include "../_ui.h"
 
-bool gui_ui_checkbox(Gui* gui, const char* label, bool* value) {
+bool gui_ui_checkbox(gui_t* gui, const char* label, bool* value) {
     const bool patch_colors = *value;
 
     if(patch_colors) {

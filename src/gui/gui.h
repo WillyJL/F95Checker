@@ -1,15 +1,23 @@
 #pragma once
 
-#include "game/game.h"
-#include "types/tab.h"
-
 #include <dcimgui/dcimgui.h>
 #include <fonts/mdi.h>
+#include <plat/plat.h>
 #include <SDL3/SDL.h>
 
-#include <std.h>
+#include "db/db.h"
+#include "game/game.h"
+#include "settings/settings.h"
+#include "types/label.h"
+#include "types/tab.h"
 
 typedef struct {
+    db_t* db;
+    settings_t* settings;
+    game_ptr_dict_ptr games;
+    label_list_ptr labels;
+    tab_list_ptr tabs;
+
     SDL_Tray* tray;
     SDL_TrayMenu* tray_menu;
     struct {
@@ -31,19 +39,19 @@ typedef struct {
     SDL_GPUDevice* window_gpu;
     struct {
         ImVec2 scroll_energy;
-        Vec2 prev_size;
+        SDL_Point prev_size;
     } window_state;
 
     ImGuiIO* io;
     ImGuiStyle* style;
 
     struct {
-        Tab_ptr current_tab;
-        Tab_ptr dragging_tab;
-        GameIndex game_index;
+        tab_ptr current_tab;
+        tab_ptr dragging_tab;
+        game_index_t game_index;
         bool need_game_index_rebuild;
         bool is_filtering;
-        f32 ghost_columns_enabled_count;
+        float32_t ghost_columns_enabled_count;
         bool columns_enabled[22];
         bool prev_manual_sort;
     } ui_state;
@@ -62,15 +70,18 @@ typedef struct {
 
     bool should_close;
     bool background_mode;
-} Gui;
+} gui_t;
 
-Gui* gui_init(void);
+gui_t* gui_init(
+    db_t* db,
+    settings_t* settings,
+    game_ptr_dict_ptr games,
+    label_list_ptr labels,
+    tab_list_ptr tabs);
 
-bool gui_should_close(Gui* gui);
-void gui_tick(Gui* gui);
+bool gui_should_close(gui_t* gui);
+void gui_tick(gui_t* gui);
 
-void gui_free(Gui* gui);
+void gui_free(gui_t* gui);
 
-static inline void gui_perror(const char* s) {
-    custom_perror(s, SDL_GetError());
-}
+#define gui_perror(s) PLAT_LOG_E("GUI", "%s: %s", s, SDL_GetError())

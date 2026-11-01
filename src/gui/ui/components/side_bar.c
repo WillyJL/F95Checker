@@ -1,5 +1,5 @@
-#include "../ui_i.h"
+#include "../_ui.h"
 
-void gui_ui_side_bar(Gui* gui) {
+void gui_ui_side_bar(gui_t* gui) {
     UNUSED(gui);
 }

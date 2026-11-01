@@ -1,8 +1,6 @@
-#include "../ui_i.h"
+#include "../_ui.h"
 
-#include <globals.h>
-
-void gui_ui_game_icons(Gui* gui, Game* game) {
+void gui_ui_game_icons(gui_t* gui, game_t* game) {
     UNUSED(gui);
 
     if(game->archived) {
@@ -10,9 +8,9 @@ void gui_ui_game_icons(Gui* gui, Game* game) {
         if(ImGui_IsItemClickedEx(ImGuiMouseButton_Middle) ||
            (ImGui_IsKeyDown(ImGuiKey_LeftAlt) && ImGui_IsItemClicked())) {
             game->archived = false;
-            db_save_game(db, game, GamesColumn_archived);
+            db_save_game(gui->db, game, DB_GAMES_COLUMN_archived);
             gui->ui_state.need_game_index_rebuild = true;
-        } else if(settings->quick_filters && ImGui_IsItemClicked()) {
+        } else if(gui->settings->quick_filters && ImGui_IsItemClicked()) {
             // TODO: add archived filter
         }
         if(ImGui_BeginItemTooltip()) {
@@ -33,9 +31,9 @@ void gui_ui_game_icons(Gui* gui, Game* game) {
         if(ImGui_IsItemClickedEx(ImGuiMouseButton_Middle) ||
            (ImGui_IsKeyDown(ImGuiKey_LeftAlt) && ImGui_IsItemClicked())) {
             game->updated = false;
-            db_save_game(db, game, GamesColumn_updated);
+            db_save_game(gui->db, game, DB_GAMES_COLUMN_updated);
             gui->ui_state.need_game_index_rebuild = true;
-        } else if(settings->quick_filters && ImGui_IsItemClicked()) {
+        } else if(gui->settings->quick_filters && ImGui_IsItemClicked()) {
             // TODO: add updated filter
         }
         if(ImGui_BeginItemTooltip()) {
@@ -62,27 +60,27 @@ void gui_ui_game_icons(Gui* gui, Game* game) {
         if(ImGui_IsItemClickedEx(ImGuiMouseButton_Middle) ||
            (ImGui_IsKeyDown(ImGuiKey_LeftAlt) && ImGui_IsItemClicked())) {
             game->unknown_tags_flag = false;
-            db_save_game(db, game, GamesColumn_unknown_tags_flag);
+            db_save_game(gui->db, game, DB_GAMES_COLUMN_unknown_tags_flag);
             gui->ui_state.need_game_index_rebuild = true;
         } else if(ImGui_IsKeyDown(ImGuiKey_LeftShift) && ImGui_IsItemClicked()) {
             m_string_t unknown_tags;
             m_string_init(unknown_tags);
-            for each(m_string_ptr, unknown_tag, m_string_list_t, game->unknown_tags) {
+            for each(m_string_t*, unknown_tag, m_string_list_t, game->unknown_tags) {
                 if(!m_string_empty_p(unknown_tags)) {
                     m_string_cat(unknown_tags, ", ");
                 }
-                m_string_cat(unknown_tags, unknown_tag);
+                m_string_cat(unknown_tags, *unknown_tag);
             }
             ImGui_SetClipboardText(m_string_get_cstr(unknown_tags));
             m_string_clear(unknown_tags);
-        } else if(settings->quick_filters && ImGui_IsItemClicked()) {
+        } else if(gui->settings->quick_filters && ImGui_IsItemClicked()) {
             // TODO: add unknown tags filter
         }
         if(ImGui_BeginItemTooltip()) {
             ImGui_PushStyleVarImVec2(ImGuiStyleVar_ItemSpacing, (ImVec2){0, 0});
             ImGui_TextUnformatted("This game has new tags F95Checker did not recognize:");
-            for each(m_string_ptr, unknown_tag, m_string_list_t, game->unknown_tags) {
-                ImGui_TextDisabled(" - %s", m_string_get_cstr(unknown_tag));
+            for each(m_string_t*, unknown_tag, m_string_list_t, game->unknown_tags) {
+                ImGui_TextDisabled(" - %s", m_string_get_cstr(*unknown_tag));
             }
             ImGui_PopStyleVar();
             ImGui_Spacing();

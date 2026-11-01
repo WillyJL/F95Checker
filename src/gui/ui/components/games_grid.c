@@ -1,10 +1,8 @@
-#include "../ui_i.h"
+#include "../_ui.h"
 
-#include "games_list_i.h"
+#include "_games_list.h"
 
-#include <globals.h>
-
-void gui_ui_games_grid(Gui* gui) {
-    gui_ui_games_list_tick_columns(gui, settings->table_header_outside_list);
+void gui_ui_games_grid(gui_t* gui) {
+    gui_ui_games_list_tick_columns(gui, gui->settings->table_header_outside_list);
     // FIXME: implement grid view
 }

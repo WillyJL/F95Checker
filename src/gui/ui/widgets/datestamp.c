@@ -1,8 +1,6 @@
-#include "../ui_i.h"
+#include "../_ui.h"
 
-#include <globals.h>
-
-void gui_ui_datestamp(Gui* gui, Datestamp datestamp, const char* alt) {
+void gui_ui_datestamp(gui_t* gui, datestamp_t datestamp, const char* alt) {
     ImGui_PushFont(gui->fonts.mono);
 
     // FIXME: check if this is converting correctly from UTC
@@ -11,9 +9,12 @@ void gui_ui_datestamp(Gui* gui, Datestamp datestamp, const char* alt) {
     } else {
         char date[32];
         struct tm* tp = localtime(&datestamp);
-        size_t res =
-            strftime(date, sizeof(date), m_string_get_cstr(settings->datestamp_format), tp);
-        if(res == 0 && !m_string_empty_p(settings->datestamp_format)) {
+        size_t res = strftime(
+            date,
+            sizeof(date),
+            m_string_get_cstr(gui->settings->datestamp_format),
+            tp);
+        if(res == 0 && !m_string_empty_p(gui->settings->datestamp_format)) {
             ImGui_TextUnformatted("Bad strftime() format!");
         } else {
             ImGui_TextUnformatted(date);

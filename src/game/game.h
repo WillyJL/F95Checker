@@ -1,75 +1,83 @@
 #pragma once
 
+#include <plat/plat.h>
+
 #include "types.h"
 
 #include "types/datetime.h"
 #include "types/label.h"
 #include "types/tab.h"
 
-#include <std.h>
+#define GAME_IMAGE_URL_MISSING ("missing")
 
-#define GAME_IMAGE_URL_MISSING "missing"
+typedef int32_t game_id_t;
+#define M_OPL_game_id_t() M_INT_OPLIST(int32_t)
 
-typedef i32 GameId;
-#define M_OPL_GameId() M_INT_EX_OPL(i32)
-
-M_ARRAY_EX_DEF(game_id_array, GameIdArray, GameId)
-#define M_OPL_GameIdArray() M_ARRAY_EX_OPL(game_id_array, M_OPL_GameId())
+M_ARRAY_DEF(game_id_array, game_id_t)
+#define M_OPL_game_id_array_t() M_ARRAY_OPLIST(game_id_array, M_OPL_game_id_t())
 
 typedef struct {
-    GameId id;
+    // FIXME: update from python version
+    game_id_t id;
     bool custom;
     m_string_t name;
     m_string_t version;
     m_string_t developer;
-    GameType type;
-    GameStatus status;
+    game_type_t type;
+    game_status_t status;
     m_string_t url;
-    Datestamp added_on;
-    Datestamp last_updated;
-    Timestamp last_full_check;
+    datestamp_t added_on;
+    datestamp_t last_updated;
+    timestamp_t last_full_check;
     m_string_t last_check_version;
-    Datestamp last_launched;
-    f32 score;
-    u32 votes;
-    f32 rating;
+    datestamp_t last_launched;
+    float32_t score;
+    uint32_t votes;
+    float32_t rating;
     m_string_t finished;
     m_string_t installed;
     bool updated;
     bool archived;
-    GameExecutableList executables;
+    m_string_list_t executables;
     m_string_t description;
     m_string_t changelog;
     m_bitset_t tags;
     m_string_list_t unknown_tags;
     bool unknown_tags_flag;
-    LabelPtrList labels;
-    Tab_ptr tab;
+    label_ptr_list_t labels;
+    tab_ptr tab;
     m_string_t notes;
     m_string_t image_url;
     m_string_list_t previews_urls;
-    GameDownloadList downloads;
-    u32 reviews_total;
-    GameReviewList reviews;
-    GameTimelineEventList timeline_events;
+    game_download_list_t downloads;
+    uint32_t reviews_total;
+    game_review_list_t reviews;
+    game_timeline_event_list_t timeline_events;
 
     // bool = False selected;
     // "imagehelper.ImageHelper" = None image;
     // list[bool] = None executables_valids;
     // bool = None executables_valid;
-} Game;
-#define M_OPL_Game_ptr() M_OPEXTEND(M_PTR_OPLIST, CMP(M_CMP_DEFAULT))
+} game_t;
+typedef game_t* game_ptr;
+#define M_OPL_game_ptr() M_OPEXTEND(M_PTR_OPLIST, CMP(M_CMP_DEFAULT))
 
-Game* game_init(void);
-void game_free(Game* game);
+game_t* game_init();
+void game_free(game_t* game);
 
-M_DICT_OA_EX_DEF(game_dict, GameDict, GameId, M_OPL_GameId(), Game*, M_OPL_Game_ptr())
-#define M_OPL_GameDict() M_DICT_OA_EX_OPL(game_dict, M_OPL_GameId(), M_OPL_Game_ptr())
+M_DICT_OA_DEF2(game_ptr_dict, game_id_t, game_ptr)
+#define M_OPL_game_ptr_dict_t() M_DICT_OPLIST(game_ptr_dict, M_OPL_game_id_t(), M_OPL_game_ptr())
 
-M_ARRAY_EX_DEF(game_array, GameArray, Game*, M_OPL_Game_ptr())
-#define M_OPL_GameArray() M_ARRAY_EX_OPL(game_array, M_OPL_Game_ptr())
+M_ARRAY_DEF(game_ptr_array, game_ptr, M_OPL_game_ptr()) // FIXME: huh
+#define M_OPL_game_ptr_array_t() M_ARRAY_OPLIST(game_ptr_array, M_OPL_game_ptr())
 
-M_DICT_OA_EX_DEF(game_index, GameIndex, TabId, GameArray)
-#define M_OPL_GameIndex() M_DICT_OA_EX_OPL(game_index, M_OPL_TabId(), M_OPL_GameArray())
+M_DICT_OA_DEF2(game_index, tab_id_t, game_ptr_array_t)
+#define M_OPL_game_index_t() M_DICT_OPLIST(game_index, M_OPL_tab_id_t(), M_OPL_game_ptr_array_t())
 
-void game_index_rebuild(GameIndex_ptr game_index, ImGuiTableSortSpecs* sort_specs);
+// Pass manual_sort_list to use manual sorting, missing games are appended to it and true is returned
+bool game_index_rebuild(
+    game_index_ptr game_index,
+    ImGuiTableSortSpecs* sort_specs,
+    game_ptr_dict_ptr games,
+    tab_list_ptr tabs,
+    game_ptr_array_ptr manual_sort_list);

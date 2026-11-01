@@ -3,9 +3,7 @@
 #include "tray.h"
 #include "window.h"
 
-#include <globals.h>
-
-bool gui_backend_init(Gui* gui) {
+bool gui_backend_init(gui_t* gui) {
     UNUSED(gui);
 
     // From 2.0.18: Enable native IME.
@@ -33,7 +31,7 @@ bool gui_backend_init(Gui* gui) {
     return true;
 }
 
-void gui_backend_process_events(Gui* gui) {
+void gui_backend_process_events(gui_t* gui) {
     SDL_Event event;
     while(SDL_PollEvent(&event)) {
         if(event.type == SDL_EVENT_QUIT) {
@@ -45,7 +43,7 @@ void gui_backend_process_events(Gui* gui) {
         if(event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
            event.window.windowID == SDL_GetWindowID(gui->window)) {
             // Window was closed, respect background mode settings
-            if(settings->background_on_close) {
+            if(gui->settings->background_on_close) {
                 SDL_HideWindow(gui->window);
             } else {
                 gui->should_close = true;
@@ -64,13 +62,13 @@ void gui_backend_process_events(Gui* gui) {
     }
 }
 
-void gui_backend_wait_idle_time(Gui* gui) {
+void gui_backend_wait_idle_time(gui_t* gui) {
     UNUSED(gui);
 
     SDL_WaitEventTimeout(NULL, 10);
 }
 
-void gui_backend_free(Gui* gui) {
+void gui_backend_free(gui_t* gui) {
     UNUSED(gui);
 
     SDL_Quit();

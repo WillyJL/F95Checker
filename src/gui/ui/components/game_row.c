@@ -1,81 +1,79 @@
-#include "../ui_i.h"
+#include "../_ui.h"
 
-#include "games_list_i.h"
+#include "_games_list.h"
 
-#include <globals.h>
-
-void gui_ui_game_row(Gui* gui, Game* game) {
+void gui_ui_game_row(gui_t* gui, game_t* game) {
     ImGui_PushIDInt(game->id);
 
     // Base row height with a buttom to align the following text calls to center vertically
-    ImGui_TableSetColumnIndex(GamesListColumn_Separator);
+    ImGui_TableSetColumnIndex(GAMES_LIST_COLUMN_SEPARATOR);
     ImGui_ButtonEx("###game_row", (ImVec2){FLT_MIN, 0});
 
-    for(GamesListColumn col = GamesListColumn_min(); col <= GamesListColumn_max(); col++) {
+    for(games_list_column_t col = 0; col < _GAMES_LIST_COLUMN_MAX; col++) {
         if(!gui->ui_state.columns_enabled[col]) continue;
         ImGui_TableSetColumnIndex(col);
 
         switch(col) {
-        case GamesListColumn_COUNT:
-        case GamesListColumn_ManualSort:
-        case GamesListColumn_Version:
-        case GamesListColumn_FinishedVersion:
-        case GamesListColumn_InstalledVersion:
-        case GamesListColumn_StatusAfterName:
-        case GamesListColumn_Separator:
+        case _GAMES_LIST_COLUMN_MAX:
+        case GAMES_LIST_COLUMN_MANUAL_SORT:
+        case GAMES_LIST_COLUMN_VERSION:
+        case GAMES_LIST_COLUMN_FINISHED_VERSION:
+        case GAMES_LIST_COLUMN_INSTALLED_VERSION:
+        case GAMES_LIST_COLUMN_STATUS_AFTER_NAME:
+        case GAMES_LIST_COLUMN_SEPARATOR:
             // Ghost columns
             break;
-        case GamesListColumn_LaunchButton:
+        case GAMES_LIST_COLUMN_LAUNCH_BUTTON:
             gui_ui_game_launch_button(gui, game);
             break;
-        case GamesListColumn_Type:
+        case GAMES_LIST_COLUMN_TYPE:
             gui_ui_game_type(gui, game);
             break;
-        case GamesListColumn_Name:
-            if(settings->show_remove_btn) {
+        case GAMES_LIST_COLUMN_NAME:
+            if(gui->settings->show_remove_btn) {
                 gui_ui_game_remove_button(gui, game);
                 ImGui_SameLine();
             }
             gui_ui_game_icons(gui, game);
             gui_ui_game_name(gui, game);
             break;
-        case GamesListColumn_Developer:
+        case GAMES_LIST_COLUMN_DEVELOPER:
             gui_ui_game_developer(gui, game);
             break;
-        case GamesListColumn_LastUpdated:
+        case GAMES_LIST_COLUMN_LAST_UPDATED:
             gui_ui_game_last_updated(gui, game);
             break;
-        case GamesListColumn_LastLaunched:
+        case GAMES_LIST_COLUMN_LAST_LAUNCHED:
             gui_ui_game_last_launched(gui, game);
             break;
-        case GamesListColumn_AddedOn:
+        case GAMES_LIST_COLUMN_ADDED_ON:
             gui_ui_game_added_on(gui, game);
             break;
-        case GamesListColumn_FinishedCheckbox:
+        case GAMES_LIST_COLUMN_FINISHED_CHECKBOX:
             gui_ui_game_finished_checkbox(gui, game);
             break;
-        case GamesListColumn_InstalledCheckbox:
+        case GAMES_LIST_COLUMN_INSTALLED_CHECKBOX:
             gui_ui_game_installed_checkbox(gui, game);
             break;
-        case GamesListColumn_Rating:
+        case GAMES_LIST_COLUMN_RATING:
             gui_ui_game_rating(gui, game);
             break;
-        case GamesListColumn_Notes:
+        case GAMES_LIST_COLUMN_NOTES:
             gui_ui_game_notes(gui, game);
             break;
-        case GamesListColumn_OpenUrlButton:
+        case GAMES_LIST_COLUMN_OPEN_URL_BUTTON:
             gui_ui_game_open_url_button(gui, game);
             break;
-        case GamesListColumn_CopyUrlButton:
+        case GAMES_LIST_COLUMN_COPY_URL_BUTTON:
             gui_ui_game_copy_url_button(gui, game);
             break;
-        case GamesListColumn_OpenFolderButton:
+        case GAMES_LIST_COLUMN_OPEN_FOLDER_BUTTON:
             gui_ui_game_open_folder_button(gui, game);
             break;
-        case GamesListColumn_StatusOwnColumn:
+        case GAMES_LIST_COLUMN_STATUS_OWN_COLUMN:
             gui_ui_game_status(gui, game);
             break;
-        case GamesListColumn_Score:
+        case GAMES_LIST_COLUMN_SCORE:
             gui_ui_game_score(gui, game);
             break;
         }

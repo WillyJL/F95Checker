@@ -1,4 +1,5 @@
 /build/
+/.clangd
 
 # Remove when rewrite is complete
 .idea/

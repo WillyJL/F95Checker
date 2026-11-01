@@ -1,10 +1,8 @@
 #include "ui.h"
 
-#include "ui_i.h"
+#include "_ui.h"
 
-#include <globals.h>
-
-void gui_ui_init(Gui* gui) {
+void gui_ui_init(gui_t* gui) {
     gui->ui_state.current_tab = NULL;
     gui->ui_state.dragging_tab = NULL;
     game_index_init(gui->ui_state.game_index);
@@ -14,13 +12,13 @@ void gui_ui_init(Gui* gui) {
     gui->ui_state.prev_manual_sort = false;
 }
 
-f32 gui_ui_size(Gui* gui, f32 size) {
+float32_t gui_ui_size(gui_t* gui, float32_t size) {
     UNUSED(gui);
 
-    return size * settings->interface_scaling;
+    return size * gui->settings->interface_scaling;
 }
 
-ImColor4 gui_ui_color_alpha(Gui* gui, ImColor4 color, f32 alpha) {
+ImColor4 gui_ui_color_alpha(gui_t* gui, ImColor4 color, float32_t alpha) {
     UNUSED(gui);
 
     ImColor4 color_alpha = color;
@@ -28,26 +26,26 @@ ImColor4 gui_ui_color_alpha(Gui* gui, ImColor4 color, f32 alpha) {
     return color_alpha;
 }
 
-ImColor4 gui_ui_color_text(Gui* gui, ImColor4 background_color) {
+ImColor4 gui_ui_color_text(gui_t* gui, ImColor4 background_color) {
     UNUSED(gui);
 
     // https://www.w3.org/TR/2008/REC-WCAG20-20081211/#relativeluminancedef
-    static const f32 gamma = 2.2f;
-    static const f32 threshold = 0.2176376f; // powf(0.5f, gamma)
-    const f32 luma = 0.2126f * powf(background_color.x, gamma) +
-                     0.7152f * powf(background_color.y, gamma) +
-                     0.0722f * powf(background_color.z, gamma);
+    static const float32_t gamma = 2.2f;
+    static const float32_t threshold = 0.2176376f; // powf(0.5f, gamma)
+    const float32_t luma = 0.2126f * powf(background_color.x, gamma) +
+                           0.7152f * powf(background_color.y, gamma) +
+                           0.0722f * powf(background_color.z, gamma);
     return luma > threshold ? (ImColor4){0.04f, 0.04f, 0.04f, 1.0f} :
                               (ImColor4){1.0f, 1.0f, 1.0f, 1.0f};
 }
 
-bool gui_ui_is_topmost(Gui* gui) {
+bool gui_ui_is_topmost(gui_t* gui) {
     UNUSED(gui);
 
     return !ImGui_IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
 }
 
-bool gui_ui_should_close_weak_modal(Gui* gui) {
+bool gui_ui_should_close_weak_modal(gui_t* gui) {
     if(!gui_ui_is_topmost(gui)) {
         return false;
     }
@@ -67,7 +65,7 @@ bool gui_ui_should_close_weak_modal(Gui* gui) {
     return false;
 }
 
-void gui_ui_apply_styles(Gui* gui) {
+void gui_ui_apply_styles(gui_t* gui) {
     gui->io->ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     gui->io->ConfigDragClickToInputText = true;
     gui->io->ConfigScrollbarScrollByPage = false;
@@ -98,7 +96,7 @@ void gui_ui_apply_styles(Gui* gui) {
         gui->style->Colors[ImGuiCol_TabUnfocusedActive] =
         gui->style->Colors[ImGuiCol_TextSelectedBg] =
         gui->style->Colors[ImGuiCol_TitleBgActive] =
-    settings->style_accent;
+    gui->settings->style_accent;
     // clang-format on
 
     // clang-format off
@@ -106,13 +104,13 @@ void gui_ui_apply_styles(Gui* gui) {
         gui->style->Colors[ImGuiCol_ResizeGrip] =
         gui->style->Colors[ImGuiCol_Tab] =
         gui->style->Colors[ImGuiCol_TabUnfocused] =
-    gui_ui_color_alpha(gui, settings->style_accent, 0.25f);
+    gui_ui_color_alpha(gui, gui->settings->style_accent, 0.25f);
     // clang-format on
 
     // clang-format off
         gui->style->Colors[ImGuiCol_TableHeaderBg] =
         gui->style->Colors[ImGuiCol_TableRowBgAlt] =
-    settings->style_alt_bg;
+    gui->settings->style_alt_bg;
     // clang-format on
 
     // clang-format off
@@ -125,13 +123,13 @@ void gui_ui_apply_styles(Gui* gui) {
         gui->style->Colors[ImGuiCol_SliderGrabActive] =
         gui->style->Colors[ImGuiCol_TitleBg] =
         gui->style->Colors[ImGuiCol_WindowBg] =
-    settings->style_bg;
+    gui->settings->style_bg;
     // clang-format on
 
     // clang-format off
         gui->style->Colors[ImGuiCol_Border] =
         gui->style->Colors[ImGuiCol_Separator] =
-    settings->style_border;
+    gui->settings->style_border;
     // clang-format on
 
     // clang-format off
@@ -142,22 +140,22 @@ void gui_ui_apply_styles(Gui* gui) {
         gui->style->ScrollbarRounding =
         gui->style->TabRounding =
         gui->style->WindowRounding =
-    gui_ui_size(gui, (f32)settings->style_corner_radius);
+    gui_ui_size(gui, (float32_t)gui->settings->style_corner_radius);
     // clang-format on
 
     // clang-format off
         gui->style->Colors[ImGuiCol_Text] =
-    settings->style_text;
+    gui->settings->style_text;
     // clang-format on
 
     // clang-format off
         gui->style->Colors[ImGuiCol_TextDisabled] =
-    settings->style_text_dim;
+    gui->settings->style_text_dim;
     // clang-format on
 }
 
-void gui_ui_draw(Gui* gui) {
-    const f32 sidebar_width = gui_ui_size(gui, 250.0f);
+void gui_ui_draw(gui_t* gui) {
+    const float32_t sidebar_width = gui_ui_size(gui, 250.0f);
 
     // Main pane
 
@@ -169,15 +167,15 @@ void gui_ui_draw(Gui* gui) {
 
     gui_ui_tab_bar(gui);
 
-    switch(settings->display_mode) {
+    switch(gui->settings->display_mode) {
     default:
-    case DisplayMode_List:
+    case DISPLAY_MODE_LIST:
         gui_ui_games_list(gui);
         break;
-    case DisplayMode_Grid:
+    case DISPLAY_MODE_GRID:
         gui_ui_games_grid(gui);
         break;
-    case DisplayMode_Kanban:
+    case DISPLAY_MODE_KANBAN:
         gui_ui_games_kanban(gui);
         break;
     }
@@ -208,7 +206,7 @@ void gui_ui_draw(Gui* gui) {
 
     ImGui_Text("Version: " F95CHECKER_VERSION " WIP");
 
-    ImGui_Text("FPS: %.1f", (f64)gui->io->Framerate);
+    ImGui_Text("FPS: %.1f", (float64_t)gui->io->Framerate);
 
     ImGui_Spacing();
 
@@ -221,10 +219,10 @@ void gui_ui_draw(Gui* gui) {
     gui_ui_input_text(
         gui,
         "###browser_custom_arguments",
-        settings->browser_custom_arguments,
+        gui->settings->browser_custom_arguments,
         ImGuiInputTextFlags_None);
     if(ImGui_IsItemDeactivatedAfterEdit()) {
-        db_save_setting(db, settings, SettingsColumn_browser_custom_arguments);
+        db_save_setting(gui->db, gui->settings, DB_SETTINGS_COLUMN_browser_custom_arguments);
     }
 
     ImGui_AlignTextToFramePadding();
@@ -233,64 +231,68 @@ void gui_ui_draw(Gui* gui) {
     ImGui_SetNextItemWidth(100.0f);
     ImGui_DragIntEx(
         "###bg_refresh_interval",
-        &settings->bg_refresh_interval,
+        &gui->settings->bg_refresh_interval,
         4.0,
         30,
         1440,
         "%d min",
         ImGuiSliderFlags_None);
     if(ImGui_IsItemDeactivatedAfterEdit()) {
-        db_save_setting(db, settings, SettingsColumn_bg_refresh_interval);
+        db_save_setting(gui->db, gui->settings, DB_SETTINGS_COLUMN_bg_refresh_interval);
     }
 
     ImGui_AlignTextToFramePadding();
     ImGui_Text("Vsync:");
     ImGui_SameLine();
-    if(gui_ui_checkbox(gui, "###vsync", &settings->vsync)) {
-        db_save_setting(db, settings, SettingsColumn_vsync);
+    if(gui_ui_checkbox(gui, "###vsync", &gui->settings->vsync)) {
+        db_save_setting(gui->db, gui->settings, DB_SETTINGS_COLUMN_vsync);
         // gui_window_set_vsync(gui, settings->vsync);
     }
 
     ImGui_AlignTextToFramePadding();
     ImGui_Text("BG on Close:");
     ImGui_SameLine();
-    if(gui_ui_checkbox(gui, "###background_on_close", &settings->background_on_close)) {
-        db_save_setting(db, settings, SettingsColumn_background_on_close);
+    if(gui_ui_checkbox(gui, "###background_on_close", &gui->settings->background_on_close)) {
+        db_save_setting(gui->db, gui->settings, DB_SETTINGS_COLUMN_background_on_close);
     }
 
     ImGui_AlignTextToFramePadding();
     ImGui_Text("Accent color:");
     ImGui_SameLine();
     ImGui_SetNextItemWidth(200.0f);
-    ImGui_ColorEdit3("###style_accent", (f32*)&settings->style_accent, ImGuiColorEditFlags_None);
+    ImGui_ColorEdit3(
+        "###style_accent",
+        (float32_t*)&gui->settings->style_accent,
+        ImGuiColorEditFlags_None);
     if(ImGui_IsItemDeactivatedAfterEdit()) {
-        db_save_setting(db, settings, SettingsColumn_style_accent);
+        db_save_setting(gui->db, gui->settings, DB_SETTINGS_COLUMN_style_accent);
     }
 
     if(ImGui_Button("Test save JSON fields")) {
-        db_save_setting(db, settings, SettingsColumn_default_exe_dir);
-        db_save_setting(db, settings, SettingsColumn_downloads_dir);
-        db_save_setting(db, settings, SettingsColumn_tags_highlights);
-        db_save_setting(db, settings, SettingsColumn_manual_sort_list);
-        db_save_setting(db, settings, SettingsColumn_hidden_timeline_events);
+        db_save_setting(gui->db, gui->settings, DB_SETTINGS_COLUMN_default_exe_dir);
+        db_save_setting(gui->db, gui->settings, DB_SETTINGS_COLUMN_downloads_dir);
+        db_save_setting(gui->db, gui->settings, DB_SETTINGS_COLUMN_tags_highlights);
+        db_save_setting(gui->db, gui->settings, DB_SETTINGS_COLUMN_manual_sort_list);
+        db_save_setting(gui->db, gui->settings, DB_SETTINGS_COLUMN_hidden_timeline_events);
     }
 
     ImGui_BeginGroup();
     ImGui_AlignTextToFramePadding();
     ImGui_Text("Tabs:");
     if(ImGui_Button("Test add new tab")) {
-        Tab_ptr tab = db_create_tab(db, tabs);
+        tab_ptr tab = db_create_tab(gui->db, gui->tabs);
         UNUSED(tab);
     }
-    for each(Tab_ptr, tab, TabList, tabs) {
-        ImGui_PushIDInt(tab->id);
+    for each(tab_t*, tab, tab_list_t, gui->tabs) {
+        ImGui_PushIDInt((*tab)->id);
         bool do_delete = ImGui_Button(mdi_trash_can_outline);
         ImGui_SameLine();
-        ImGui_Text("%d %d %s", tab->position, tab->id, m_string_get_cstr(tab->name));
+        ImGui_Text("%d %d %s", (*tab)->position, (*tab)->id, m_string_get_cstr((*tab)->name));
         ImGui_PopID();
         if(do_delete) {
+            tab_ptr delete_tab = *tab;
             tab_list_next(tab_it);
-            db_delete_tab(db, tab, tabs);
+            db_delete_tab(gui->db, delete_tab, gui->tabs);
         }
     }
     ImGui_EndGroup();
@@ -301,32 +303,33 @@ void gui_ui_draw(Gui* gui) {
     ImGui_AlignTextToFramePadding();
     ImGui_Text("Labels:");
     if(ImGui_Button("Test add new label")) {
-        Label_ptr label = db_create_label(db, labels);
+        label_ptr label = db_create_label(gui->db, gui->labels);
         UNUSED(label);
     }
-    for each(Label_ptr, label, LabelList, labels) {
-        ImGui_PushIDInt(label->id);
+    for each(label_t*, label, label_list_t, gui->labels) {
+        ImGui_PushIDInt((*label)->id);
         bool do_delete = ImGui_Button(mdi_trash_can_outline);
         ImGui_SameLine();
-        ImGui_Text("%d %d %s", label->position, label->id, m_string_get_cstr(label->name));
+        ImGui_Text("%d %d %s", (*label)->position, (*label)->id, m_string_get_cstr((*label)->name));
         ImGui_PopID();
         if(do_delete) {
+            label_ptr delete_label = *label;
             label_list_next(label_it);
-            db_delete_label(db, label, labels);
+            db_delete_label(gui->db, delete_label, gui->labels);
         }
     }
     ImGui_EndGroup();
 
-    for each(GameDict_pair, pair, GameDict, games) {
-        Game* game = pair.value;
+    for each(const game_ptr_dict_itref_t*, pair, game_ptr_dict_t, gui->games) {
+        game_t* game = pair->value;
         ImGui_Text("%d %s", game->id, m_string_get_cstr(game->name));
-        for each(Label_ptr, label, LabelPtrList, game->labels) {
+        for each(label_ptr*, label, label_ptr_list_t, game->labels) {
             ImGui_SameLine();
-            ImGui_TextUnformatted(m_string_get_cstr(label->name));
+            ImGui_TextUnformatted(m_string_get_cstr((*label)->name));
         }
     }
 }
 
-void gui_ui_free(Gui* gui) {
+void gui_ui_free(gui_t* gui) {
     game_index_clear(gui->ui_state.game_index);
 }

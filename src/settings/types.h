@@ -1,46 +1,38 @@
 #pragma once
 
 #include <dcimgui/dcimgui.h>
-#include <smart_enum/smart_enum.h>
+#include <plat/plat.h>
 
-#include <std.h>
-
-#define _DisplayMode(_, $) \
-    _($, List, 1)          \
-    _($, Grid, 2)          \
-    _($, Kanban, 3)
-SMARTENUM_DECLARE(_DisplayMode, DisplayMode)
+typedef enum : uint8_t {
+    DISPLAY_MODE_LIST = 1,
+    DISPLAY_MODE_GRID = 2,
+    DISPLAY_MODE_KANBAN = 3,
+} display_mode_t;
 typedef struct {
     const char* icon;
-} DisplayModeInfo;
-extern const DisplayModeInfo display_mode[1 + DisplayMode_COUNT];
+} display_mode_info_t;
+extern const display_mode_info_t display_mode[];
 
-#define _Os(_, $)    \
-    _($, Windows, 1) \
-    _($, Linux, 2)   \
-    _($, MacOS, 3)
-SMARTENUM_DECLARE(_Os, Os)
+typedef enum : uint8_t {
+    PROXY_TYPE_DISABLED = 1,
+    PROXY_TYPE_SOCKS4 = 2,
+    PROXY_TYPE_SOCKS5 = 3,
+    PROXY_TYPE_HTTP = 4,
+} proxy_type_t;
 
-#define _ProxyType(_, $) \
-    _($, Disabled, 1)    \
-    _($, SOCKS4, 2)      \
-    _($, SOCKS5, 3)      \
-    _($, HTTP, 4)
-SMARTENUM_DECLARE(_ProxyType, ProxyType)
-
-#define _TagHighlight(_, $) \
-    _($, None, 0)           \
-    _($, Positive, 1)       \
-    _($, Negative, 2)       \
-    _($, Critical, 3)
-SMARTENUM_DECLARE(_TagHighlight, TagHighlight)
+typedef enum : uint8_t {
+    TAG_HIGHLIGHT_NONE = 0,
+    TAG_HIGHLIGHT_POSITIVE = 1,
+    TAG_HIGHLIGHT_NEGATIVE = 2,
+    TAG_HIGHLIGHT_CRITICAL = 3,
+} tag_highlight_t;
 typedef struct {
     ImColor4 color;
-} TagHighlightInfo;
-extern const TagHighlightInfo tag_highlight[TagHighlight_COUNT];
+} tag_highlight_info_t;
+extern const tag_highlight_info_t tag_highlight[];
 
-#define _TexCompress(_, $) \
-    _($, Disabled, 1)      \
-    _($, ASTC, 2)          \
-    _($, BC7, 3)
-SMARTENUM_DECLARE(_TexCompress, TexCompress)
+typedef enum : uint8_t {
+    TEX_COMPRESS_DISABLED = 1,
+    TEX_COMPRESS_ASTC = 2,
+    TEX_COMPRESS_BC7 = 3,
+} tex_compress_t;

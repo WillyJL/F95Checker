@@ -6,12 +6,20 @@
 #include "ui/ui.h"
 #include "window.h"
 
-#include <globals.h>
-
-Gui* gui_init(void) {
-    Gui* gui = malloc(sizeof(Gui));
+gui_t* gui_init(
+    db_t* db,
+    settings_t* settings,
+    game_ptr_dict_ptr games,
+    label_list_ptr labels,
+    tab_list_ptr tabs) {
+    gui_t* gui = malloc(sizeof(gui_t));
+    gui->db = db;
+    gui->settings = settings;
+    gui->games = games;
+    gui->labels = labels;
+    gui->tabs = tabs;
     gui->should_close = false;
-    gui->background_mode = settings->start_in_background;
+    gui->background_mode = gui->settings->start_in_background;
 
     if(!gui_backend_init(gui)) {
         free(gui);
@@ -42,11 +50,11 @@ Gui* gui_init(void) {
     return gui;
 }
 
-bool gui_should_close(Gui* gui) {
+bool gui_should_close(gui_t* gui) {
     return gui->should_close;
 }
 
-void gui_tick(Gui* gui) {
+void gui_tick(gui_t* gui) {
     gui_backend_process_events(gui);
     if(gui->should_close) {
         return;
@@ -60,7 +68,7 @@ void gui_tick(Gui* gui) {
     gui_window_render(gui);
 }
 
-void gui_free(Gui* gui) {
+void gui_free(gui_t* gui) {
     gui_ui_free(gui);
     gui_window_free(gui);
     gui_tray_free(gui);

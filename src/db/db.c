@@ -1,35 +1,49 @@
 #include "db.h"
 
-#include "db_i.h"
+#include "_db.h"
 
-#include "path/path.h"
+#define PFX "Db"
 
-#include <globals.h>
+#define DB_FILE         "temp.sqlite3" // TODO: change when its ready
+#define DB_THREAD_STACK (1024 * 1024)
 
-#define DB_FILE "temp.sqlite3" // TODO: change when its ready
+static plat_thread_result_t db_thread(void* ctx);
+static bool db_handle_message(db_t* db, const db_message_t* message);
 
-static void db_thread(void* ctx);
+static plat_path_t* db_data_dir() {
+#if PLAT_OS == PLAT_OS_WINDOWS
+    plat_path_t* path = plat_path_init(getenv("USERPROFILE"));
+    plat_path_join(path, "AppData/Roaming/f95checker");
+#elif PLAT_OS == PLAT_OS_LINUX
+    plat_path_t* path = plat_path_init(getenv("HOME"));
+    plat_path_join(path, ".config/f95checker");
+#elif PLAT_OS == PLAT_OS_MACOS
+    plat_path_t* path = plat_path_init(getenv("HOME"));
+    plat_path_join(path, "Library/Application Support/f95checker");
+#endif
+    return path;
+}
 
-Db* db_init(void) {
-    Db* db = malloc(sizeof(Db));
-    i32 res;
+db_t* db_init() {
+    db_t* db = malloc(sizeof(db_t));
+    int32_t res;
 
     res = sqlite3_initialize();
     if(res != SQLITE_OK) {
-        custom_perror("sqlite3_initialize()", sqlite3_errstr(res));
+        PLAT_LOG_E(PFX, "sqlite3_initialize(): %s", sqlite3_errstr(res));
         free(db);
         return NULL;
     }
 
-    db->path = path_init_data_dir();
-    path_mkdir(db->path, true);
-    path_join(db->path, DB_FILE);
-    res = sqlite3_open(path_cstr(db->path), &db->conn);
+    db->path = db_data_dir();
+    plat_path_mkdir(db->path, true);
+    plat_path_join(db->path, DB_FILE);
+    res = sqlite3_open(plat_path_cstr(db->path), &db->conn);
 
     if(res != SQLITE_OK) {
-        db_perror(db, "sqlite3_open()");
+        PLAT_LOG_E(PFX, "sqlite3_open(): %s", sqlite3_errmsg(db->conn));
         sqlite3_close(db->conn);
-        path_free(db->path);
+        plat_path_free(db->path);
         free(db);
         return NULL;
     }
@@ -49,78 +63,85 @@ Db* db_init(void) {
 
     db->did_migration_backup = false;
     db_message_queue_init(db->queue, 100);
-    m_thread_create(db->thread, db_thread, db);
+    db->thread = plat_thread_start("db", db_thread, db, DB_THREAD_STACK);
 
     return db;
 }
 
-static void db_send_message_async(Db* db, const DbMessage message) {
+static void db_send_message_async(db_t* db, const db_message_t message) {
+    // Messages from the db thread to itself are handled inline, queueing could deadlock if full
+    if(plat_thread_get_current() == db->thread) {
+        db_handle_message(db, &message);
+        return;
+    }
     db_message_queue_push(db->queue, message);
 }
 
-static void db_send_message_blocking(Db* db, DbMessage message) {
-    m_eflag_t eflag;
-    m_eflag_init(eflag);
-    message.eflag = eflag;
+static void db_send_message_blocking(db_t* db, db_message_t message) {
+    if(plat_thread_get_current() == db->thread) {
+        db_handle_message(db, &message);
+        return;
+    }
+    message.done = plat_semaphore_alloc(1, 0);
     db_send_message_async(db, message);
-    m_eflag_wait(eflag);
-    m_eflag_clear(eflag);
+    plat_semaphore_take(message.done, PLAT_TIMEOUT_FOREVER);
+    plat_semaphore_free(message.done);
 }
 
 static void db_append_backup_id(m_string_ptr str) {
-    struct timespec ts;
-    timespec_get(&ts, TIME_UTC);
-    struct tm* tp = localtime(&ts.tv_sec);
+    plat_time_spec_t ts = plat_time_get_real();
+    struct tm tm;
+    localtime_r(&ts.tv_sec, &tm);
     m_string_t id_str;
     m_string_init_printf(
         id_str,
-        "_v%s_%04d%02d%02d_%02d%02d%02d_%d",
+        "_v%s_%04d%02d%02d_%02d%02d%02d_%ld",
         F95CHECKER_VERSION,
-        tp->tm_year + 1900,
-        tp->tm_mon + 1,
-        tp->tm_mday,
-        tp->tm_hour,
-        tp->tm_min,
-        tp->tm_sec,
+        tm.tm_year + 1900,
+        tm.tm_mon + 1,
+        tm.tm_mday,
+        tm.tm_hour,
+        tm.tm_min,
+        tm.tm_sec,
         ts.tv_nsec);
     m_string_replace_all_cstr(id_str, ".", "");
     m_string_cat(str, id_str);
     m_string_clear(id_str);
 }
 
-void db_backup(Db* db) {
-    const DbMessage message = {
-        .type = DbMessageType_Backup,
+void db_backup(db_t* db) {
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_BACKUP,
     };
     db_send_message_blocking(db, message);
 }
 
-static void db_do_backup(Db* db) {
-    i32 res;
+static void db_do_backup(db_t* db) {
+    int32_t res;
 
     res = sqlite3_wal_checkpoint_v2(db->conn, db->name, SQLITE_CHECKPOINT_TRUNCATE, NULL, NULL);
     db_assert(db, res, SQLITE_OK, "sqlite3_wal_checkpoint_v2()");
 
-    Path* backup = path_dup(db->path);
+    plat_path_t* backup = plat_path_dup(db->path);
     m_string_t name;
-    m_string_init_set(name, path_name(backup));
+    m_string_init_set(name, plat_path_name(backup));
     db_append_backup_id(name);
-    path_set_name(backup, m_string_get_cstr(name));
+    plat_path_set_name(backup, m_string_get_cstr(name));
     m_string_clear(name);
 
     m_bstring_t bytes;
     m_bstring_init(bytes);
-    if(path_read_bytes(db->path, bytes) && path_write_bytes(backup, bytes)) {
-        printf("Saved DB backup: %s\n", path_cstr(backup));
+    if(plat_path_read_bytes(db->path, bytes) && plat_path_write_bytes(backup, bytes)) {
+        PLAT_LOG_I(PFX, "Saved DB backup: %s", plat_path_cstr(backup));
     } else {
-        custom_perror(path_cstr(backup), "DB backup failed");
+        PLAT_LOG_E(PFX, "DB backup failed: %s", plat_path_cstr(backup));
     }
     m_bstring_clear(bytes);
 
-    path_free(backup);
+    plat_path_free(backup);
 }
 
-void db_append_column_names(m_string_ptr sql, const DbTable* table) {
+void db_append_column_names(m_string_ptr sql, const db_table_t* table) {
     for(size_t col = 0; col < table->columns_count; col++) {
         m_string_cat(sql, table->columns[col].name);
         m_string_cat(sql, ",");
@@ -128,10 +149,10 @@ void db_append_column_names(m_string_ptr sql, const DbTable* table) {
     m_string_strim(sql, ",");
 }
 
-static void db_append_column_spec(m_string_ptr sql, const DbColumn* column) {
+static void db_append_column_spec(m_string_ptr sql, const db_column_t* column) {
     m_string_cat_printf(sql, "%s %s", column->name, column->type);
-    if(column->dflt) {
-        m_string_cat_printf(sql, " DEFAULT %s", column->dflt);
+    if(column->def) {
+        m_string_cat_printf(sql, " DEFAULT %s", column->def);
     }
     if(column->primary_key) {
         m_string_cat(sql, " PRIMARY KEY");
@@ -144,22 +165,25 @@ static void db_append_column_spec(m_string_ptr sql, const DbColumn* column) {
     }
 }
 
-static void db_migration_prelude(Db* db, const char* format, ...) {
+static void db_migration_prelude(db_t* db, const char* format, ...)
+    PLAT_PRINTF(2) static void db_migration_prelude(db_t* db, const char* format, ...) {
     if(!db->did_migration_backup) {
-        printf("Saving DB backup before schema migration...\n");
+        PLAT_LOG_I(PFX, "Saving DB backup before schema migration...");
         db_do_backup(db);
         db->did_migration_backup = true;
     }
-    printf("DB schema migration: ");
+    m_string_t message;
+    m_string_init_set(message, "DB schema migration: ");
     va_list args;
     va_start(args, format);
-    vprintf(format, args);
+    m_string_cat_vprintf(message, format, args);
     va_end(args);
-    printf("\n");
+    PLAT_LOG_I(PFX, "%s", m_string_get_cstr(message));
+    m_string_clear(message);
 }
 
-void db_create_table(Db* db, const DbTable* table) {
-    i32 res;
+void db_create_table(db_t* db, const db_table_t* table) {
+    int32_t res;
     m_string_t sql;
     m_string_init(sql);
     sqlite3_stmt* stmt;
@@ -167,7 +191,7 @@ void db_create_table(Db* db, const DbTable* table) {
     // Create table
     m_string_printf(sql, "CREATE TABLE IF NOT EXISTS %s (", table->name);
     for(size_t col = 0; col < table->columns_count; col++) {
-        const DbColumn* column = &table->columns[col];
+        const db_column_t* column = &table->columns[col];
         db_append_column_spec(sql, column);
         m_string_cat(sql, ",");
     }
@@ -179,7 +203,7 @@ void db_create_table(Db* db, const DbTable* table) {
 
     // Rename columns
     for(size_t ren = 0; ren < table->renames_count; ren++) {
-        const DbRename* rename = &table->renames[ren];
+        const db_rename_t* rename = &table->renames[ren];
         res = sqlite3_table_column_metadata(
             db->conn,
             db->name,
@@ -213,7 +237,7 @@ void db_create_table(Db* db, const DbTable* table) {
 
     // Add columns
     for(size_t col = 0; col < table->columns_count; col++) {
-        const DbColumn* column = &table->columns[col];
+        const db_column_t* column = &table->columns[col];
         res = sqlite3_table_column_metadata(
             db->conn,
             db->name,
@@ -240,12 +264,15 @@ void db_create_table(Db* db, const DbTable* table) {
     res = sqlite3_prepare_v2(db->conn, m_string_get_cstr(sql), -1, &stmt, NULL);
     db_assert(db, res, SQLITE_OK, "sqlite3_prepare_v2()");
 
+    // Statement must be finalized before migrating, backup needs a WAL checkpoint
+    m_string_list_t unknown_columns;
+    m_string_list_init(unknown_columns);
     while((res = sqlite3_step(stmt)) != SQLITE_DONE) {
         db_assert(db, res, SQLITE_ROW, "sqlite3_step()");
         const char* found_column = sqlite3_column_text(stmt, 1);
         bool is_known = false;
         for(size_t col = 0; col < table->columns_count; col++) {
-            const DbColumn* known_column = &table->columns[col];
+            const db_column_t* known_column = &table->columns[col];
             if(strcmp(known_column->name, found_column) == 0) {
                 is_known = true;
                 break;
@@ -254,15 +281,21 @@ void db_create_table(Db* db, const DbTable* table) {
         if(is_known) {
             continue; // Should exist, nothing to remove
         }
+        m_string_set(*m_string_list_push_back_new(unknown_columns), found_column);
+    }
+
+    res = sqlite3_finalize(stmt);
+    db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
+
+    for each(m_string_t*, unknown_column, m_string_list_t, unknown_columns) {
+        const char* found_column = m_string_get_cstr(*unknown_column);
         db_migration_prelude(db, "Removing '%s.%s'", table->name, found_column);
 
         m_string_printf(sql, "ALTER TABLE %s DROP COLUMN %s", table->name, found_column);
         res = sqlite3_exec(db->conn, m_string_get_cstr(sql), NULL, NULL, NULL);
         db_assert(db, res, SQLITE_OK, "sqlite3_exec()");
     }
-
-    res = sqlite3_finalize(stmt);
-    db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
+    m_string_list_clear(unknown_columns);
 
     // Update column defs
     m_string_printf(sql, "PRAGMA table_info(%s)", table->name);
@@ -273,29 +306,29 @@ void db_create_table(Db* db, const DbTable* table) {
     while((res = sqlite3_step(stmt)) != SQLITE_DONE) {
         db_assert(db, res, SQLITE_ROW, "sqlite3_step()");
         const char* found_column = sqlite3_column_text(stmt, 1);
-        const DbColumn* column = NULL;
+        const db_column_t* column = NULL;
         for(size_t col = 0; col < table->columns_count; col++) {
-            const DbColumn* known_column = &table->columns[col];
+            const db_column_t* known_column = &table->columns[col];
             if(strcmp(known_column->name, found_column) == 0) {
                 column = known_column;
                 break;
             }
         }
-        assert(column != NULL);
+        plat_assert(column != NULL);
 
         const char* found_type = sqlite3_column_text(stmt, 2);
-        const char* found_dflt = sqlite3_column_text(stmt, 4);
+        const char* found_def = sqlite3_column_text(stmt, 4);
         bool changed_type = (column->type == NULL) != (found_type == NULL);
-        bool changed_dflt = (column->dflt == NULL) != (found_dflt == NULL);
+        bool changed_def = (column->def == NULL) != (found_def == NULL);
         if(column->type != NULL && found_type != NULL) {
             changed_type = strcasecmp(column->type, found_type) != 0;
         }
-        if(column->dflt != NULL && found_dflt != NULL) {
-            changed_type = strcasecmp(column->dflt, found_dflt) != 0;
+        if(column->def != NULL && found_def != NULL) {
+            changed_def = strcasecmp(column->def, found_def) != 0;
         }
         bool changed_primary_key = column->primary_key != (sqlite3_column_int(stmt, 5) != 0);
 
-        if(changed_type || changed_dflt || changed_primary_key) {
+        if(changed_type || changed_def || changed_primary_key) {
             recreate = true;
             break;
         }
@@ -339,48 +372,53 @@ void db_create_table(Db* db, const DbTable* table) {
     m_string_clear(sql);
 }
 
-ImColor4 sqlite3_column_imcolor4(sqlite3_stmt* stmt, i32 col) {
+ImColor4 sqlite3_column_imcolor4(sqlite3_stmt* stmt, int32_t col) {
     const char* hex_color = sqlite3_column_text(stmt, col);
-    u8 r, g, b;
-    i32 res = sscanf(hex_color, "#%02hhx%02hhx%02hhx", &r, &g, &b);
+    uint8_t r, g, b;
+    int32_t res = sscanf(hex_color, "#%02hhx%02hhx%02hhx", &r, &g, &b);
     if(res != 3) {
         r = g = b = 255;
     }
     ImColor4 im_color = {
-        .x = (f32)r / 255,
-        .y = (f32)g / 255,
-        .z = (f32)b / 255,
+        .x = (float32_t)r / 255,
+        .y = (float32_t)g / 255,
+        .z = (float32_t)b / 255,
         .w = 1.0,
     };
     return im_color;
 }
 
-i32 sqlite3_bind_imcolor4(sqlite3_stmt* stmt, i32 param, ImColor4 im_color) {
+int32_t sqlite3_bind_imcolor4(sqlite3_stmt* stmt, int32_t param, ImColor4 im_color) {
     char hex_color[8];
-    i32 res = snprintf(
+    int32_t res = snprintf(
         hex_color,
         sizeof(hex_color),
         "#%02hhx%02hhx%02hhx",
-        (u8)(im_color.x * 255),
-        (u8)(im_color.y * 255),
-        (u8)(im_color.z * 255));
+        (uint8_t)(im_color.x * 255),
+        (uint8_t)(im_color.y * 255),
+        (uint8_t)(im_color.z * 255));
     if(res != sizeof(hex_color) - 1) {
         strlcpy(hex_color, "#FFFFFF", sizeof(hex_color));
     }
     return sqlite3_bind_text(stmt, param, hex_color, -1, SQLITE_TRANSIENT);
 }
 
-void db_load_settings(Db* db, Settings* settings) {
-    const DbMessage message = {
-        .type = DbMessageType_LoadSettings,
-        .load.settings = settings,
+void db_load_settings(db_t* db, settings_t* settings, browser_list_ptr browsers, tab_list_ptr tabs) {
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_LOAD_SETTINGS,
+        .load.settings =
+            {
+                .ptr = settings,
+                .browsers = browsers,
+                .tabs = tabs,
+            },
     };
     db_send_message_blocking(db, message);
 }
 
-void db_save_setting(Db* db, Settings* settings, SettingsColumn column) {
-    const DbMessage message = {
-        .type = DbMessageType_SaveSetting,
+void db_save_setting(db_t* db, settings_t* settings, db_settings_column_t column) {
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_SAVE_SETTING,
         .save.setting =
             {
                 .ptr = settings,
@@ -390,17 +428,22 @@ void db_save_setting(Db* db, Settings* settings, SettingsColumn column) {
     db_send_message_async(db, message);
 }
 
-void db_load_games(Db* db, GameDict_ptr games) {
-    const DbMessage message = {
-        .type = DbMessageType_LoadGames,
-        .load.games = games,
+void db_load_games(db_t* db, game_ptr_dict_ptr games, label_list_ptr labels, tab_list_ptr tabs) {
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_LOAD_GAMES,
+        .load.games =
+            {
+                .ptr = games,
+                .labels = labels,
+                .tabs = tabs,
+            },
     };
     db_send_message_blocking(db, message);
 }
 
-void db_save_game(Db* db, Game* game, GamesColumn column) {
-    const DbMessage message = {
-        .type = DbMessageType_SaveGame,
+void db_save_game(db_t* db, game_t* game, db_games_column_t column) {
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_SAVE_GAME,
         .save.game =
             {
                 .ptr = game,
@@ -410,10 +453,10 @@ void db_save_game(Db* db, Game* game, GamesColumn column) {
     db_send_message_async(db, message);
 }
 
-Game* db_create_game(Db* db, GameDict_ptr games, GameId id) {
-    Game* game;
-    const DbMessage message = {
-        .type = DbMessageType_CreateGame,
+game_t* db_create_game(db_t* db, game_ptr_dict_ptr games, game_id_t id) {
+    game_t* game;
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_CREATE_GAME,
         .create.game =
             {
                 .games = games,
@@ -425,9 +468,9 @@ Game* db_create_game(Db* db, GameDict_ptr games, GameId id) {
     return game;
 }
 
-void db_delete_game(Db* db, Game* game, GameDict_ptr games) {
-    const DbMessage message = {
-        .type = DbMessageType_DeleteGame,
+void db_delete_game(db_t* db, game_t* game, game_ptr_dict_ptr games) {
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_DELETE_GAME,
         .delete.game =
             {
                 .ptr = game,
@@ -437,14 +480,14 @@ void db_delete_game(Db* db, Game* game, GameDict_ptr games) {
     db_send_message_blocking(db, message);
 }
 
-GameTimelineEvent_ptr db_create_game_timeline_event(
-    Db* db,
-    Game* game,
-    GameTimelineEventType type,
+game_timeline_event_ptr db_create_game_timeline_event(
+    db_t* db,
+    game_t* game,
+    game_timeline_event_type_t type,
     m_string_list_ptr arguments) {
-    GameTimelineEvent_ptr timeline_event;
-    const DbMessage message = {
-        .type = DbMessageType_CreateGameTimelineEvent,
+    game_timeline_event_ptr timeline_event;
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_CREATE_GAME_TIMELINE_EVENT,
         .create.game_timeline_event =
             {
                 .game = game,
@@ -457,17 +500,17 @@ GameTimelineEvent_ptr db_create_game_timeline_event(
     return timeline_event;
 }
 
-void db_load_tabs(Db* db, TabList_ptr tabs) {
-    const DbMessage message = {
-        .type = DbMessageType_LoadTabs,
+void db_load_tabs(db_t* db, tab_list_ptr tabs) {
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_LOAD_TABS,
         .load.tabs = tabs,
     };
     db_send_message_blocking(db, message);
 }
 
-void db_save_tab(Db* db, Tab_ptr tab, TabsColumn column) {
-    const DbMessage message = {
-        .type = DbMessageType_SaveTab,
+void db_save_tab(db_t* db, tab_ptr tab, db_tabs_column_t column) {
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_SAVE_TAB,
         .save.tab =
             {
                 .ptr = tab,
@@ -477,10 +520,10 @@ void db_save_tab(Db* db, Tab_ptr tab, TabsColumn column) {
     db_send_message_async(db, message);
 }
 
-Tab_ptr db_create_tab(Db* db, TabList_ptr tabs) {
-    Tab_ptr tab;
-    const DbMessage message = {
-        .type = DbMessageType_CreateTab,
+tab_ptr db_create_tab(db_t* db, tab_list_ptr tabs) {
+    tab_ptr tab;
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_CREATE_TAB,
         .create.tab =
             {
                 .tabs = tabs,
@@ -491,9 +534,9 @@ Tab_ptr db_create_tab(Db* db, TabList_ptr tabs) {
     return tab;
 }
 
-void db_delete_tab(Db* db, Tab_ptr tab, TabList_ptr tabs) {
-    const DbMessage message = {
-        .type = DbMessageType_DeleteTab,
+void db_delete_tab(db_t* db, tab_ptr tab, tab_list_ptr tabs) {
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_DELETE_TAB,
         .delete.tab =
             {
                 .ptr = tab,
@@ -503,17 +546,17 @@ void db_delete_tab(Db* db, Tab_ptr tab, TabList_ptr tabs) {
     db_send_message_blocking(db, message);
 }
 
-void db_load_labels(Db* db, LabelList_ptr labels) {
-    const DbMessage message = {
-        .type = DbMessageType_LoadLabels,
+void db_load_labels(db_t* db, label_list_ptr labels) {
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_LOAD_LABELS,
         .load.labels = labels,
     };
     db_send_message_blocking(db, message);
 }
 
-void db_save_label(Db* db, Label_ptr label, LabelsColumn column) {
-    const DbMessage message = {
-        .type = DbMessageType_SaveLabel,
+void db_save_label(db_t* db, label_ptr label, db_labels_column_t column) {
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_SAVE_LABEL,
         .save.label =
             {
                 .ptr = label,
@@ -523,10 +566,10 @@ void db_save_label(Db* db, Label_ptr label, LabelsColumn column) {
     db_send_message_async(db, message);
 }
 
-Label_ptr db_create_label(Db* db, LabelList_ptr labels) {
-    Label_ptr label;
-    const DbMessage message = {
-        .type = DbMessageType_CreateLabel,
+label_ptr db_create_label(db_t* db, label_list_ptr labels) {
+    label_ptr label;
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_CREATE_LABEL,
         .create.label =
             {
                 .labels = labels,
@@ -537,9 +580,9 @@ Label_ptr db_create_label(Db* db, LabelList_ptr labels) {
     return label;
 }
 
-void db_delete_label(Db* db, Label_ptr label, LabelList_ptr labels) {
-    const DbMessage message = {
-        .type = DbMessageType_DeleteLabel,
+void db_delete_label(db_t* db, label_ptr label, label_list_ptr labels) {
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_DELETE_LABEL,
         .delete.label =
             {
                 .ptr = label,
@@ -549,17 +592,17 @@ void db_delete_label(Db* db, Label_ptr label, LabelList_ptr labels) {
     db_send_message_blocking(db, message);
 }
 
-void db_load_cookies(Db* db, CookieDict_ptr cookies) {
-    const DbMessage message = {
-        .type = DbMessageType_LoadCookies,
+void db_load_cookies(db_t* db, cookie_dict_ptr cookies) {
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_LOAD_COOKIES,
         .load.cookies = cookies,
     };
     db_send_message_blocking(db, message);
 }
 
-void db_save_cookies(Db* db, CookieDict_ptr cookies) {
-    const DbMessage message = {
-        .type = DbMessageType_SaveCookies,
+void db_save_cookies(db_t* db, cookie_dict_ptr cookies) {
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_SAVE_COOKIES,
         .save.cookies =
             {
                 .ptr = cookies,
@@ -568,100 +611,117 @@ void db_save_cookies(Db* db, CookieDict_ptr cookies) {
     db_send_message_blocking(db, message);
 }
 
-static void db_thread(void* ctx) {
-    Db* db = ctx;
-    bool quit = false;
+static bool db_handle_message(db_t* db, const db_message_t* message) {
+    switch(message->type) {
+    case DB_MESSAGE_TYPE_QUIT:
+        return true;
+    case DB_MESSAGE_TYPE_BACKUP:
+        db_do_backup(db);
+        break;
 
-    DbMessage message;
-    while(db_message_queue_pop_blocking(&message, db->queue, !quit)) {
-        switch(message.type) {
-        case DbMessageType_Quit:
-            quit = true;
-            break;
-        case DbMessageType_Backup:
-            db_do_backup(db);
-            break;
+    case DB_MESSAGE_TYPE_LOAD_SETTINGS:
+        db_do_load_settings(
+            db,
+            message->load.settings.ptr,
+            message->load.settings.browsers,
+            message->load.settings.tabs);
+        break;
+    case DB_MESSAGE_TYPE_SAVE_SETTING:
+        db_do_save_setting(db, message->save.setting.ptr, message->save.setting.column);
+        break;
 
-        case DbMessageType_LoadSettings:
-            db_do_load_settings(db, message.load.settings);
-            break;
-        case DbMessageType_SaveSetting:
-            db_do_save_setting(db, message.save.setting.ptr, message.save.setting.column);
-            break;
+    case DB_MESSAGE_TYPE_LOAD_GAMES:
+        db_do_load_games(
+            db,
+            message->load.games.ptr,
+            message->load.games.labels,
+            message->load.games.tabs);
+        break;
+    case DB_MESSAGE_TYPE_SAVE_GAME:
+        db_do_save_game(db, message->save.game.ptr, message->save.game.column);
+        break;
+    case DB_MESSAGE_TYPE_CREATE_GAME:
+        *message->create.game.out = db_do_create_game(
+            db,
+            message->create.game.games,
+            message->create.game.id);
+        break;
+    case DB_MESSAGE_TYPE_DELETE_GAME:
+        db_do_delete_game(db, message->delete.game.ptr, message->delete.game.games);
+        break;
 
-        case DbMessageType_LoadGames:
-            db_do_load_games(db, message.load.games);
-            break;
-        case DbMessageType_SaveGame:
-            db_do_save_game(db, message.save.game.ptr, message.save.game.column);
-            break;
-        case DbMessageType_CreateGame:
-            *message.create.game.out =
-                db_do_create_game(db, message.create.game.games, message.create.game.id);
-            break;
-        case DbMessageType_DeleteGame:
-            db_do_delete_game(db, message.delete.game.ptr, message.delete.game.games);
-            break;
+    case DB_MESSAGE_TYPE_CREATE_GAME_TIMELINE_EVENT:
+        *message->create.game_timeline_event.out = db_do_create_game_timeline_event(
+            db,
+            message->create.game_timeline_event.game,
+            message->create.game_timeline_event.type,
+            message->create.game_timeline_event.arguments);
+        break;
 
-        case DbMessageType_CreateGameTimelineEvent:
-            *message.create.game_timeline_event.out = db_do_create_game_timeline_event(
-                db,
-                message.create.game_timeline_event.game,
-                message.create.game_timeline_event.type,
-                message.create.game_timeline_event.arguments);
-            break;
+    case DB_MESSAGE_TYPE_LOAD_TABS:
+        db_do_load_tabs(db, message->load.tabs);
+        break;
+    case DB_MESSAGE_TYPE_SAVE_TAB:
+        db_do_save_tab(db, message->save.tab.ptr, message->save.tab.column);
+        break;
+    case DB_MESSAGE_TYPE_CREATE_TAB:
+        *message->create.tab.out = db_do_create_tab(db, message->create.tab.tabs);
+        break;
+    case DB_MESSAGE_TYPE_DELETE_TAB:
+        db_do_delete_tab(db, message->delete.tab.ptr, message->delete.tab.tabs);
+        break;
 
-        case DbMessageType_LoadTabs:
-            db_do_load_tabs(db, message.load.tabs);
-            break;
-        case DbMessageType_SaveTab:
-            db_do_save_tab(db, message.save.tab.ptr, message.save.tab.column);
-            break;
-        case DbMessageType_CreateTab:
-            *message.create.tab.out = db_do_create_tab(db, message.create.tab.tabs);
-            break;
-        case DbMessageType_DeleteTab:
-            db_do_delete_tab(db, message.delete.tab.ptr, message.delete.tab.tabs);
-            break;
+    case DB_MESSAGE_TYPE_LOAD_LABELS:
+        db_do_load_labels(db, message->load.labels);
+        break;
+    case DB_MESSAGE_TYPE_SAVE_LABEL:
+        db_do_save_label(db, message->save.label.ptr, message->save.label.column);
+        break;
+    case DB_MESSAGE_TYPE_CREATE_LABEL:
+        *message->create.label.out = db_do_create_label(db, message->create.label.labels);
+        break;
+    case DB_MESSAGE_TYPE_DELETE_LABEL:
+        db_do_delete_label(db, message->delete.label.ptr, message->delete.label.labels);
+        break;
 
-        case DbMessageType_LoadLabels:
-            db_do_load_labels(db, message.load.labels);
-            break;
-        case DbMessageType_SaveLabel:
-            db_do_save_label(db, message.save.label.ptr, message.save.label.column);
-            break;
-        case DbMessageType_CreateLabel:
-            *message.create.label.out = db_do_create_label(db, message.create.label.labels);
-            break;
-        case DbMessageType_DeleteLabel:
-            db_do_delete_label(db, message.delete.label.ptr, message.delete.label.labels);
-            break;
-
-        case DbMessageType_LoadCookies:
-            db_do_load_cookies(db, message.load.cookies);
-            break;
-        case DbMessageType_SaveCookies:
-            db_do_save_cookies(db, message.save.cookies.ptr);
-            break;
-        }
-
-        if(message.eflag != NULL) {
-            m_eflag_broadcast(message.eflag);
-        }
+    case DB_MESSAGE_TYPE_LOAD_COOKIES:
+        db_do_load_cookies(db, message->load.cookies);
+        break;
+    case DB_MESSAGE_TYPE_SAVE_COOKIES:
+        db_do_save_cookies(db, message->save.cookies.ptr);
+        break;
     }
+    return false;
 }
 
-void db_free(Db* db) {
-    const DbMessage message = {
-        .type = DbMessageType_Quit,
+static plat_thread_result_t db_thread(void* ctx) {
+    db_t* db = ctx;
+    bool quit = false;
+
+    db_message_t message;
+    while(db_message_queue_pop_blocking(&message, db->queue, !quit)) {
+        if(db_handle_message(db, &message)) {
+            quit = true;
+        }
+        if(message.done != NULL) {
+            plat_semaphore_give(message.done);
+        }
+    }
+
+    return 0;
+}
+
+void db_free(db_t* db) {
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_QUIT,
     };
     db_send_message_async(db, message);
-    m_thread_join(db->thread);
+    plat_thread_join(db->thread, NULL, PLAT_TIMEOUT_FOREVER);
     db_message_queue_clear(db->queue);
 
     free((char*)db->name);
     sqlite3_close(db->conn);
-    path_free(db->path);
+    plat_path_free(db->path);
     sqlite3_shutdown();
     free(db);
 }

@@ -2,11 +2,9 @@
 
 #include "_table.h"
 
-#include <std.h>
-
-#define _LABELS($, COLUMN, RENAME)                                               \
-    COLUMN($, id, .type = "INTEGER", .primary_key = true, .autoincrement = true) \
-    COLUMN($, name, .type = "TEXT", .dflt = "''")                                \
-    COLUMN($, color, .type = "TEXT", .dflt = "'" LABEL_DFLT_COLOR "'")           \
-    COLUMN($, position, .type = "INTEGER", .dflt = "0")
-DB_TABLE_DECLARE(_LABELS, labels, LabelsColumn)
+#define _LABELS(__, COLUMN, RENAME)                                               \
+    COLUMN(__, id, .type = "INTEGER", .primary_key = true, .autoincrement = true) \
+    COLUMN(__, name, .type = "TEXT", .def = "''")                                 \
+    COLUMN(__, color, .type = "TEXT", .def = DB_DEF_TEXT(LABEL_DEF_COLOR))        \
+    COLUMN(__, position, .type = "INTEGER", .def = "0")
+DB_TABLE_DECLARE(_LABELS, labels, LABELS)

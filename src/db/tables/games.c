@@ -1,10 +1,13 @@
-#include "../db_i.h"
+#include "../_db.h"
 
-#include <globals.h>
+DB_TABLE_DEFINE(_GAMES, games, GAMES)
 
-DB_TABLE_DEFINE(_GAMES, games, GamesColumn)
-
-static void db_parse_game(Db* db, sqlite3_stmt* stmt, Game* game) {
+static void db_parse_game(
+    db_t* db,
+    sqlite3_stmt* stmt,
+    game_t* game,
+    label_list_ptr labels,
+    tab_list_ptr tabs) {
     UNUSED(db);
     size_t col = 0;
 
@@ -46,33 +49,13 @@ static void db_parse_game(Db* db, sqlite3_stmt* stmt, Game* game) {
         json_object* executables_json = json_tokener_parse(executables_text);
         for(size_t i = 0; i < json_object_array_length(executables_json); i++) {
             json_object* executable = json_object_array_get_idx(executables_json, i);
-            if(json_object_is_type(executable, json_type_array)) {
-                m_string_list_t executable_args;
-                m_string_list_init(executable_args);
-                for(size_t j = 0; j < json_object_array_length(executable); j++) {
-                    json_object* executable_arg = json_object_array_get_idx(executable, j);
-                    m_string_t executable_arg_str;
-                    m_string_init_set(executable_arg_str, json_object_get_string(executable_arg));
-                    m_string_list_push_back_move(executable_args, &executable_arg_str);
-                }
-                game_executable_list_push_back_move(game->executables, &executable_args);
-            } else {
-                m_string_list_t executable_args;
-                m_string_list_init(executable_args);
-                m_string_t executable_arg_str;
-                m_string_init_set(executable_arg_str, json_object_get_string(executable));
-                m_string_list_push_back_move(executable_args, &executable_arg_str);
-                game_executable_list_push_back_move(game->executables, &executable_args);
-            }
+            m_string_set(
+                *m_string_list_push_back_new(game->executables),
+                json_object_get_string(executable));
         }
         json_object_put(executables_json);
     } else if(executables_text[0] != '\0') {
-        m_string_list_t executable_args;
-        m_string_list_init(executable_args);
-        m_string_t executable_arg_str;
-        m_string_init_set(executable_arg_str, executables_text);
-        m_string_list_push_back_move(executable_args, &executable_arg_str);
-        game_executable_list_push_back_move(game->executables, &executable_args);
+        m_string_set(*m_string_list_push_back_new(game->executables), executables_text);
     }
 
     m_string_set(game->description, sqlite3_column_text(stmt, col++));
@@ -81,7 +64,9 @@ static void db_parse_game(Db* db, sqlite3_stmt* stmt, Game* game) {
     json_object* tags_json = sqlite3_column_json(stmt, col++);
     for(size_t i = 0; i < json_object_array_length(tags_json); i++) {
         json_object* tag = json_object_array_get_idx(tags_json, i);
-        m_bitset_set_at(game->tags, json_object_get_int(tag), true);
+        int32_t tag_int = json_object_get_int(tag);
+        if(tag_int <= 0 || tag_int >= _GAME_TAG_MAX) continue;
+        m_bitset_set_at(game->tags, tag_int, true);
     }
     json_object_put(tags_json);
 
@@ -99,10 +84,10 @@ static void db_parse_game(Db* db, sqlite3_stmt* stmt, Game* game) {
     json_object* labels_json = sqlite3_column_json(stmt, col++);
     for(size_t i = 0; i < json_object_array_length(labels_json); i++) {
         json_object* label_id = json_object_array_get_idx(labels_json, i);
-        LabelId label_id_int = json_object_get_int(label_id);
-        for each(Label_ptr, label, LabelList, labels) {
-            if(label->id == label_id_int) {
-                label_ptr_list_push_back(game->labels, label);
+        label_id_t label_id_int = json_object_get_int(label_id);
+        for each(label_t*, label, label_list_t, labels) {
+            if((*label)->id == label_id_int) {
+                label_ptr_list_push_back(game->labels, *label);
             }
         }
     }
@@ -110,10 +95,10 @@ static void db_parse_game(Db* db, sqlite3_stmt* stmt, Game* game) {
 
     game->tab = NULL;
     if(sqlite3_column_type(stmt, col) != SQLITE_NULL) {
-        TabId tab_id = sqlite3_column_int(stmt, col);
-        for each(Tab_ptr, tab, TabList, tabs) {
-            if(tab->id == tab_id) {
-                game->tab = tab;
+        tab_id_t tab_id = sqlite3_column_int(stmt, col);
+        for each(tab_t*, tab, tab_list_t, tabs) {
+            if((*tab)->id == tab_id) {
+                game->tab = *tab;
                 break;
             }
         }
@@ -139,15 +124,15 @@ static void db_parse_game(Db* db, sqlite3_stmt* stmt, Game* game) {
     json_object* downloads_json = sqlite3_column_json(stmt, col++);
     for(size_t i = 0; i < json_object_array_length(downloads_json); i++) {
         json_object* download = json_object_array_get_idx(downloads_json, i);
-        GameDownload download_obj;
+        game_download_t download_obj;
         game_download_init(download_obj);
         m_string_set(
             download_obj->text,
             json_object_get_string(json_object_array_get_idx(download, 0)));
         json_object* download_links = json_object_array_get_idx(download, 1);
-        for(size_t i = 0; i < json_object_array_length(download_links); i++) {
-            json_object* download_link = json_object_array_get_idx(download_links, i);
-            GameDownloadLink download_link_obj;
+        for(size_t j = 0; j < json_object_array_length(download_links); j++) {
+            json_object* download_link = json_object_array_get_idx(download_links, j);
+            game_download_link_t download_link_obj;
             game_download_link_init(download_link_obj);
             m_string_set(
                 download_link_obj->label,
@@ -166,12 +151,12 @@ static void db_parse_game(Db* db, sqlite3_stmt* stmt, Game* game) {
     json_object* reviews_json = sqlite3_column_json(stmt, col++);
     for(size_t i = 0; i < json_object_array_length(reviews_json); i++) {
         json_object* review = json_object_array_get_idx(reviews_json, i);
-        GameReview review_obj;
+        game_review_t review_obj;
         game_review_init(review_obj);
         m_string_set(
             review_obj->user,
             json_object_get_string(json_object_object_get(review, "user")));
-        review_obj->score = json_object_get_int(json_object_object_get(review, "score"));
+        review_obj->score = json_object_get_double(json_object_object_get(review, "score"));
         m_string_set(
             review_obj->message,
             json_object_get_string(json_object_object_get(review, "message")));
@@ -182,7 +167,7 @@ static void db_parse_game(Db* db, sqlite3_stmt* stmt, Game* game) {
     json_object_put(reviews_json);
 
     if(migrate_custom) {
-        game->custom = game->status == GameStatus_Custom;
+        game->custom = game->status == GAME_STATUS_CUSTOM;
     }
     if(game->id < 0) {
         game->custom = true;
@@ -208,28 +193,28 @@ static void db_parse_game(Db* db, sqlite3_stmt* stmt, Game* game) {
     }
 }
 
-void db_do_load_games(Db* db, GameDict_ptr games) {
-    i32 res;
+void db_do_load_games(db_t* db, game_ptr_dict_ptr games, label_list_ptr labels, tab_list_ptr tabs) {
+    int32_t res;
     m_string_t sql;
     m_string_init(sql);
 
     // Create the table and handle schema migrations
-    db_create_table(db, &games_table);
+    db_create_table(db, &db_games_table);
 
     // Read all games
     m_string_set(sql, "SELECT ");
-    db_append_column_names(sql, &games_table);
-    m_string_cat_printf(sql, " FROM %s", games_table.name);
+    db_append_column_names(sql, &db_games_table);
+    m_string_cat_printf(sql, " FROM %s", db_games_table.name);
     sqlite3_stmt* stmt;
     res = sqlite3_prepare_v2(db->conn, m_string_get_cstr(sql), -1, &stmt, NULL);
     db_assert(db, res, SQLITE_OK, "sqlite3_prepare_v2()");
 
-    assert(sqlite3_column_count(stmt) == games_table.columns_count);
+    plat_assert(sqlite3_column_count(stmt) == db_games_table.columns_count);
     while((res = sqlite3_step(stmt)) != SQLITE_DONE) {
         db_assert(db, res, SQLITE_ROW, "sqlite3_step()");
-        Game* game = game_init();
-        db_parse_game(db, stmt, game);
-        game_dict_set_at(games, game->id, game);
+        game_t* game = game_init();
+        db_parse_game(db, stmt, game, labels, tabs);
+        game_ptr_dict_set_at(games, game->id, game);
     }
 
     res = sqlite3_finalize(stmt);
@@ -240,16 +225,16 @@ void db_do_load_games(Db* db, GameDict_ptr games) {
     db_do_load_game_timeline_events(db, games);
 }
 
-void db_do_save_game(Db* db, Game* game, GamesColumn column) {
-    i32 res;
+void db_do_save_game(db_t* db, game_t* game, db_games_column_t column) {
+    int32_t res;
     m_string_t sql;
     m_string_init(sql);
 
     m_string_printf(
         sql,
         "UPDATE %s SET %s=? WHERE id=?",
-        games_table.name,
-        games_table.columns[column].name);
+        db_games_table.name,
+        db_games_table.columns[column].name);
     sqlite3_stmt* stmt;
     res = sqlite3_prepare_v2(db->conn, m_string_get_cstr(sql), -1, &stmt, NULL);
     db_assert(db, res, SQLITE_OK, "sqlite3_prepare_v2()");
@@ -258,158 +243,158 @@ void db_do_save_game(Db* db, Game* game, GamesColumn column) {
     db_assert(db, res, SQLITE_OK, "sqlite3_bind_int()");
 
     switch(column) {
-    case GamesColumn_id:
+    case DB_GAMES_COLUMN_id:
         res = sqlite3_bind_int(stmt, 1, game->id);
         break;
-    case GamesColumn_custom:
+    case DB_GAMES_COLUMN_custom:
         res = sqlite3_bind_int(stmt, 1, game->custom);
         break;
-    case GamesColumn_name:
+    case DB_GAMES_COLUMN_name:
         res = sqlite3_bind_mstring(stmt, 1, game->name);
         break;
-    case GamesColumn_version:
+    case DB_GAMES_COLUMN_version:
         res = sqlite3_bind_mstring(stmt, 1, game->version);
         break;
-    case GamesColumn_developer:
+    case DB_GAMES_COLUMN_developer:
         res = sqlite3_bind_mstring(stmt, 1, game->developer);
         break;
-    case GamesColumn_type:
+    case DB_GAMES_COLUMN_type:
         res = sqlite3_bind_int(stmt, 1, game->type);
         break;
-    case GamesColumn_status:
+    case DB_GAMES_COLUMN_status:
         res = sqlite3_bind_int(stmt, 1, game->status);
         break;
-    case GamesColumn_url:
+    case DB_GAMES_COLUMN_url:
         res = sqlite3_bind_mstring(stmt, 1, game->url);
         break;
-    case GamesColumn_added_on:
+    case DB_GAMES_COLUMN_added_on:
         res = sqlite3_bind_int64(stmt, 1, game->added_on);
         break;
-    case GamesColumn_last_updated:
+    case DB_GAMES_COLUMN_last_updated:
         res = sqlite3_bind_int64(stmt, 1, game->last_updated);
         break;
-    case GamesColumn_last_full_check:
+    case DB_GAMES_COLUMN_last_full_check:
         res = sqlite3_bind_int64(stmt, 1, game->last_full_check);
         break;
-    case GamesColumn_last_check_version:
+    case DB_GAMES_COLUMN_last_check_version:
         res = sqlite3_bind_mstring(stmt, 1, game->last_check_version);
         break;
-    case GamesColumn_last_launched:
+    case DB_GAMES_COLUMN_last_launched:
         res = sqlite3_bind_int64(stmt, 1, game->last_launched);
         break;
-    case GamesColumn_score:
+    case DB_GAMES_COLUMN_score:
         res = sqlite3_bind_float(stmt, 1, game->score);
         break;
-    case GamesColumn_votes:
+    case DB_GAMES_COLUMN_votes:
         res = sqlite3_bind_int(stmt, 1, game->votes);
         break;
-    case GamesColumn_rating:
+    case DB_GAMES_COLUMN_rating:
         res = sqlite3_bind_float(stmt, 1, game->rating);
         break;
-    case GamesColumn_finished:
+    case DB_GAMES_COLUMN_finished:
         res = sqlite3_bind_mstring(stmt, 1, game->finished);
         break;
-    case GamesColumn_installed:
+    case DB_GAMES_COLUMN_installed:
         res = sqlite3_bind_mstring(stmt, 1, game->installed);
         break;
-    case GamesColumn_updated:
+    case DB_GAMES_COLUMN_updated:
         res = sqlite3_bind_int(stmt, 1, game->updated);
         break;
-    case GamesColumn_archived:
+    case DB_GAMES_COLUMN_archived:
         res = sqlite3_bind_int(stmt, 1, game->archived);
         break;
-    case GamesColumn_executables:
+    case DB_GAMES_COLUMN_executables:
         json_object* executables_json = json_object_new_array();
-        for each(m_string_list_ptr, executable, GameExecutableList, game->executables) {
-            json_object* executable_json = json_object_new_array();
-            for each(m_string_ptr, executable_arg, m_string_list_t, executable) {
-                json_object_array_add(
-                    executable_json,
-                    json_object_new_string(m_string_get_cstr(executable_arg)));
-            }
-            json_object_array_add(executables_json, executable_json);
+        for each(m_string_t*, executable, m_string_list_t, game->executables) {
+            json_object_array_add(
+                executables_json,
+                json_object_new_string(m_string_get_cstr(*executable)));
         }
         res = sqlite3_bind_json(stmt, 1, executables_json);
         json_object_put(executables_json);
         break;
-    case GamesColumn_description:
+    case DB_GAMES_COLUMN_description:
         res = sqlite3_bind_mstring(stmt, 1, game->description);
         break;
-    case GamesColumn_changelog:
+    case DB_GAMES_COLUMN_changelog:
         res = sqlite3_bind_mstring(stmt, 1, game->changelog);
         break;
-    case GamesColumn_tags:
+    case DB_GAMES_COLUMN_tags:
         json_object* tags_json = json_object_new_array();
-        for(GameTag tag = GameTag_min(); tag <= GameTag_max(); tag++) {
+        for(game_tag_t tag = 1; tag < _GAME_TAG_MAX; tag++) {
             if(m_bitset_get(game->tags, tag) == false) continue;
             json_object_array_add(tags_json, json_object_new_int(tag));
         }
         res = sqlite3_bind_json(stmt, 1, tags_json);
         json_object_put(tags_json);
         break;
-    case GamesColumn_unknown_tags:
+    case DB_GAMES_COLUMN_unknown_tags:
         json_object* unknown_tags_json = json_object_new_array();
-        for each(m_string_ptr, unknown_tag, m_string_list_t, game->unknown_tags) {
+        for each(m_string_t*, unknown_tag, m_string_list_t, game->unknown_tags) {
             json_object_array_add(
                 unknown_tags_json,
-                json_object_new_string(m_string_get_cstr(unknown_tag)));
+                json_object_new_string(m_string_get_cstr(*unknown_tag)));
         }
         res = sqlite3_bind_json(stmt, 1, unknown_tags_json);
         json_object_put(unknown_tags_json);
         break;
-    case GamesColumn_unknown_tags_flag:
+    case DB_GAMES_COLUMN_unknown_tags_flag:
         res = sqlite3_bind_int(stmt, 1, game->unknown_tags_flag);
         break;
-    case GamesColumn_labels:
+    case DB_GAMES_COLUMN_labels:
         json_object* labels_json = json_object_new_array();
-        for each(Label_ptr, label, LabelPtrList, game->labels) {
-            json_object_array_add(labels_json, json_object_new_int(label->id));
+        for each(label_ptr*, label, label_ptr_list_t, game->labels) {
+            json_object_array_add(labels_json, json_object_new_int((*label)->id));
         }
         res = sqlite3_bind_json(stmt, 1, labels_json);
         json_object_put(labels_json);
         break;
-    case GamesColumn_tab:
+    case DB_GAMES_COLUMN_tab:
         if(game->tab == NULL) {
             res = sqlite3_bind_null(stmt, 1);
         } else {
             res = sqlite3_bind_int(stmt, 1, game->tab->id);
         }
         break;
-    case GamesColumn_notes:
+    case DB_GAMES_COLUMN_notes:
         res = sqlite3_bind_mstring(stmt, 1, game->notes);
         break;
-    case GamesColumn_image_url:
+    case DB_GAMES_COLUMN_image_url:
         res = sqlite3_bind_mstring(stmt, 1, game->image_url);
         break;
-    case GamesColumn_previews_urls:
+    case DB_GAMES_COLUMN_previews_urls:
         json_object* previews_urls_json = json_object_new_array();
-        for each(m_string_ptr, preview_url, m_string_list_t, game->previews_urls) {
+        for each(m_string_t*, preview_url, m_string_list_t, game->previews_urls) {
             json_object_array_add(
                 previews_urls_json,
-                json_object_new_string(m_string_get_cstr(preview_url)));
+                json_object_new_string(m_string_get_cstr(*preview_url)));
         }
         res = sqlite3_bind_json(stmt, 1, previews_urls_json);
         json_object_put(previews_urls_json);
         break;
-    case GamesColumn_downloads:
+    case DB_GAMES_COLUMN_downloads:
         json_object* downloads_json = json_object_new_array();
-        for each(GameDownload_ptr, download, GameDownloadList, game->downloads) {
+        for each(game_download_t*, download, game_download_list_t, game->downloads) {
             json_object* download_json = json_object_new_array_ext(2);
             json_object_array_put_idx(
                 download_json,
                 0,
-                json_object_new_string(m_string_get_cstr(download->text)));
+                json_object_new_string(m_string_get_cstr((*download)->text)));
             json_object* download_links_json = json_object_new_array();
-            for each(GameDownloadLink_ptr, download_link, GameDownloadLinkList, download->links) {
+            for each(
+                game_download_link_t*,
+                download_link,
+                game_download_link_list_t,
+                (*download)->links) {
                 json_object* download_link_json = json_object_new_array_ext(2);
                 json_object_array_put_idx(
                     download_link_json,
                     0,
-                    json_object_new_string(m_string_get_cstr(download_link->label)));
+                    json_object_new_string(m_string_get_cstr((*download_link)->label)));
                 json_object_array_put_idx(
                     download_link_json,
                     1,
-                    json_object_new_string(m_string_get_cstr(download_link->url)));
+                    json_object_new_string(m_string_get_cstr((*download_link)->url)));
                 json_object_array_add(download_links_json, download_link_json);
             }
             json_object_array_put_idx(download_json, 1, download_links_json);
@@ -418,27 +403,30 @@ void db_do_save_game(Db* db, Game* game, GamesColumn column) {
         res = sqlite3_bind_json(stmt, 1, downloads_json);
         json_object_put(downloads_json);
         break;
-    case GamesColumn_reviews_total:
+    case DB_GAMES_COLUMN_reviews_total:
         res = sqlite3_bind_int(stmt, 1, game->reviews_total);
         break;
-    case GamesColumn_reviews:
+    case DB_GAMES_COLUMN_reviews:
         json_object* reviews_json = json_object_new_array();
-        for each(GameReview_ptr, review, GameReviewList, game->reviews) {
+        for each(game_review_t*, review, game_review_list_t, game->reviews) {
             json_object* review_json = json_object_new_object();
             json_object_object_add(
                 review_json,
                 "user",
-                json_object_new_string(m_string_get_cstr(review->user)));
-            json_object_object_add(review_json, "score", json_object_new_int(review->score));
+                json_object_new_string(m_string_get_cstr((*review)->user)));
+            json_object_object_add(
+                review_json,
+                "score",
+                json_object_new_int((int32_t)(*review)->score));
             json_object_object_add(
                 review_json,
                 "message",
-                json_object_new_string(m_string_get_cstr(review->message)));
-            json_object_object_add(review_json, "likes", json_object_new_int(review->likes));
+                json_object_new_string(m_string_get_cstr((*review)->message)));
+            json_object_object_add(review_json, "likes", json_object_new_int((*review)->likes));
             json_object_object_add(
                 review_json,
                 "timestamp",
-                json_object_new_int64(review->timestamp));
+                json_object_new_int64((*review)->timestamp));
             json_object_array_add(reviews_json, review_json);
         }
         res = sqlite3_bind_json(stmt, 1, reviews_json);
@@ -456,27 +444,27 @@ void db_do_save_game(Db* db, Game* game, GamesColumn column) {
     m_string_clear(sql);
 }
 
-Game* db_do_create_game(Db* db, GameDict_ptr games, GameId id) {
+game_t* db_do_create_game(db_t* db, game_ptr_dict_ptr games, game_id_t id) {
     bool custom = id < 0;
     if(custom) {
         id = -1;
-        for each(GameDict_pair, pair, GameDict, games) {
-            if(pair.key <= id) {
-                id = pair.key - 1;
+        for each(const game_ptr_dict_itref_t*, pair, game_ptr_dict_t, games) {
+            if(pair->key <= id) {
+                id = pair->key - 1;
             }
         }
-        assert(id < 0);
+        plat_assert(id < 0);
     }
 
-    i32 res;
+    int32_t res;
     m_string_t sql;
     m_string_init(sql);
 
     m_string_printf(
         sql,
         "INSERT INTO %s (id,custom,name,added_on) VALUES (?,?,?,?) RETURNING ",
-        games_table.name);
-    db_append_column_names(sql, &games_table);
+        db_games_table.name);
+    db_append_column_names(sql, &db_games_table);
     sqlite3_stmt* stmt;
     res = sqlite3_prepare_v2(db->conn, m_string_get_cstr(sql), -1, &stmt, NULL);
     db_assert(db, res, SQLITE_OK, "sqlite3_prepare_v2()");
@@ -497,18 +485,18 @@ Game* db_do_create_game(Db* db, GameDict_ptr games, GameId id) {
     m_string_clear(name);
 
     // added_on
-    struct timespec ts;
-    timespec_get(&ts, TIME_UTC);
+    plat_time_spec_t ts = plat_time_get_real();
     res = sqlite3_bind_int64(stmt, 4, ts.tv_sec);
     db_assert(db, res, SQLITE_OK, "sqlite3_bind_int()");
 
-    assert(sqlite3_column_count(stmt) == games_table.columns_count);
+    plat_assert(sqlite3_column_count(stmt) == db_games_table.columns_count);
     res = sqlite3_step(stmt);
     db_assert(db, res, SQLITE_ROW, "sqlite3_step()");
 
-    Game* game = game_init();
-    db_parse_game(db, stmt, game);
-    game_dict_set_at(games, game->id, game);
+    game_t* game = game_init();
+    // New rows have no labels and no tab, so there is nothing to resolve
+    db_parse_game(db, stmt, game, NULL, NULL);
+    game_ptr_dict_set_at(games, game->id, game);
 
     res = sqlite3_finalize(stmt);
     db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
@@ -517,19 +505,18 @@ Game* db_do_create_game(Db* db, GameDict_ptr games, GameId id) {
     return game;
 }
 
-void db_do_delete_game(Db* db, Game* game, GameDict_ptr games) {
-    GameId id = game->id;
-    bool removed = game_dict_erase(games, id);
+void db_do_delete_game(db_t* db, game_t* game, game_ptr_dict_ptr games) {
+    game_id_t id = game->id;
+    bool removed = game_ptr_dict_erase(games, id);
     db_do_delete_game_timeline_events(db, id);
     game_free(game);
-    assert(removed);
-    UNUSED(removed);
+    plat_assert(removed);
 
-    i32 res;
+    int32_t res;
     m_string_t sql;
     m_string_init(sql);
 
-    m_string_printf(sql, "DELETE FROM %s WHERE id=?", games_table.name);
+    m_string_printf(sql, "DELETE FROM %s WHERE id=?", db_games_table.name);
     sqlite3_stmt* stmt;
     res = sqlite3_prepare_v2(db->conn, m_string_get_cstr(sql), -1, &stmt, NULL);
     db_assert(db, res, SQLITE_OK, "sqlite3_prepare_v2()");

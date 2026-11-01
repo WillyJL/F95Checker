@@ -1,6 +1,6 @@
-#include "../ui_i.h"
+#include "../_ui.h"
 
-void gui_ui_game_developer(Gui* gui, Game* game) {
+void gui_ui_game_developer(gui_t* gui, game_t* game) {
     UNUSED(gui);
 
     ImGui_TextUnformatted(

@@ -1,27 +1,27 @@
 #include "settings.h"
 
-void settings_after_games_load(Settings* settings, GameDict_ptr games) {
-    for each(GameId, id, GameIdArray, settings->_manual_sort_list_temp) {
-        Game** game = game_dict_get(games, id);
+void settings_after_games_load(settings_t* settings, game_ptr_dict_ptr games) {
+    for each(game_id_t*, id, game_id_array_t, settings->_manual_sort_list_temp) {
+        game_ptr* game = game_ptr_dict_get(games, *id);
         if(game) {
-            game_array_push_back(settings->manual_sort_list, *game);
+            game_ptr_array_push_back(settings->manual_sort_list, *game);
         }
     }
 }
 
-Settings* settings_init(void) {
-    Settings* settings = malloc(sizeof(Settings));
+settings_t* settings_init() {
+    settings_t* settings = malloc(sizeof(settings_t));
 
     m_string_init(settings->browser_custom_arguments);
     m_string_init(settings->browser_custom_executable);
     m_string_init(settings->datestamp_format);
-    for(Os os = Os_min(); os <= Os_max(); os++) {
-        settings->default_exe_dir[os] = path_init("");
+    for(plat_os_t os = _PLAT_OS_MIN; os < _PLAT_OS_MAX; os++) {
+        settings->default_exe_dir[os] = plat_path_init("");
     }
-    for(Os os = Os_min(); os <= Os_max(); os++) {
-        settings->downloads_dir[os] = path_init("");
+    for(plat_os_t os = _PLAT_OS_MIN; os < _PLAT_OS_MAX; os++) {
+        settings->downloads_dir[os] = plat_path_init("");
     }
-    game_array_init(settings->manual_sort_list);
+    game_ptr_array_init(settings->manual_sort_list);
     m_string_init(settings->proxy_host);
     m_string_init(settings->proxy_username);
     m_string_init(settings->proxy_password);
@@ -34,17 +34,17 @@ Settings* settings_init(void) {
     return settings;
 }
 
-void settings_free(Settings* settings) {
+void settings_free(settings_t* settings) {
     m_string_clear(settings->browser_custom_arguments);
     m_string_clear(settings->browser_custom_executable);
     m_string_clear(settings->datestamp_format);
-    for(Os os = Os_min(); os <= Os_max(); os++) {
-        path_free(settings->default_exe_dir[os]);
+    for(plat_os_t os = _PLAT_OS_MIN; os < _PLAT_OS_MAX; os++) {
+        plat_path_free(settings->default_exe_dir[os]);
     }
-    for(Os os = Os_min(); os <= Os_max(); os++) {
-        path_free(settings->downloads_dir[os]);
+    for(plat_os_t os = _PLAT_OS_MIN; os < _PLAT_OS_MAX; os++) {
+        plat_path_free(settings->downloads_dir[os]);
     }
-    game_array_clear(settings->manual_sort_list);
+    game_ptr_array_clear(settings->manual_sort_list);
     m_string_clear(settings->proxy_host);
     m_string_clear(settings->proxy_username);
     m_string_clear(settings->proxy_password);

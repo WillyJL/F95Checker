@@ -1,16 +1,14 @@
-#include "../ui_i.h"
+#include "../_ui.h"
 
-#include "games_list_i.h"
+#include "_games_list.h"
 
-#include <globals.h>
+static const ImGuiTableColumnFlags
+    games_list_ghost_column_flags = ImGuiTableColumnFlags_NoHeaderWidth |
+                                    ImGuiTableColumnFlags_NoReorder |
+                                    ImGuiTableColumnFlags_NoResize | ImGuiTableColumnFlags_NoSort;
 
-static const ImGuiTableColumnFlags games_list_ghost_column_flags =
-    ImGuiTableColumnFlags_NoHeaderWidth | ImGuiTableColumnFlags_NoReorder |
-    ImGuiTableColumnFlags_NoResize | ImGuiTableColumnFlags_NoSort;
-
-SMARTENUM_DEFINE(_GamesListColumn, GamesListColumn)
-const GamesListColumnInfo games_list_column[GamesListColumn_COUNT] = {
-    [GamesListColumn_ManualSort] =
+const games_list_column_info_t games_list_column[] = {
+    [GAMES_LIST_COLUMN_MANUAL_SORT] =
         {
             .icon = mdi_cursor_move,
             .label = mdi_cursor_move " Manual Sort",
@@ -18,7 +16,7 @@ const GamesListColumnInfo games_list_column[GamesListColumn_COUNT] = {
             .flags = games_list_ghost_column_flags | ImGuiTableColumnFlags_DefaultHide,
             .ghost = true,
         },
-    [GamesListColumn_Version] =
+    [GAMES_LIST_COLUMN_VERSION] =
         {
             .icon = mdi_star_shooting,
             .label = mdi_star_shooting " Version",
@@ -26,7 +24,7 @@ const GamesListColumnInfo games_list_column[GamesListColumn_COUNT] = {
             .flags = games_list_ghost_column_flags,
             .ghost = true,
         },
-    [GamesListColumn_FinishedVersion] =
+    [GAMES_LIST_COLUMN_FINISHED_VERSION] =
         {
             .icon = mdi_flag_checkered,
             .label = mdi_flag_checkered " Finished Version",
@@ -34,7 +32,7 @@ const GamesListColumnInfo games_list_column[GamesListColumn_COUNT] = {
             .flags = games_list_ghost_column_flags | ImGuiTableColumnFlags_DefaultHide,
             .ghost = true,
         },
-    [GamesListColumn_InstalledVersion] =
+    [GAMES_LIST_COLUMN_INSTALLED_VERSION] =
         {
             .icon = mdi_download,
             .label = mdi_download " Installed Version",
@@ -42,7 +40,7 @@ const GamesListColumnInfo games_list_column[GamesListColumn_COUNT] = {
             .flags = games_list_ghost_column_flags | ImGuiTableColumnFlags_DefaultHide,
             .ghost = true,
         },
-    [GamesListColumn_StatusAfterName] =
+    [GAMES_LIST_COLUMN_STATUS_AFTER_NAME] =
         {
             .icon = mdi_checkbox_marked_circle,
             .label = mdi_checkbox_marked_circle " Status (after name)",
@@ -50,7 +48,7 @@ const GamesListColumnInfo games_list_column[GamesListColumn_COUNT] = {
             .flags = games_list_ghost_column_flags,
             .ghost = true,
         },
-    [GamesListColumn_Separator] =
+    [GAMES_LIST_COLUMN_SEPARATOR] =
         {
             .icon = "",
             .label = "-----------------------------------",
@@ -58,21 +56,21 @@ const GamesListColumnInfo games_list_column[GamesListColumn_COUNT] = {
             .flags = games_list_ghost_column_flags | ImGuiTableColumnFlags_NoHide,
             .ghost = true,
         },
-    [GamesListColumn_LaunchButton] =
+    [GAMES_LIST_COLUMN_LAUNCH_BUTTON] =
         {
             .icon = mdi_play,
             .label = mdi_play " Launch Button",
             .header = "##Launch Button",
             .flags = ImGuiTableColumnFlags_NoSort | ImGuiTableColumnFlags_NoResize,
         },
-    [GamesListColumn_Type] =
+    [GAMES_LIST_COLUMN_TYPE] =
         {
             .icon = mdi_book_information_variant,
             .label = mdi_book_information_variant " Type",
             .header = "Type",
             .flags = ImGuiTableColumnFlags_NoResize,
         },
-    [GamesListColumn_Name] =
+    [GAMES_LIST_COLUMN_NAME] =
         {
             .icon = mdi_gamepad_variant,
             .label = mdi_gamepad_variant " Name",
@@ -80,21 +78,21 @@ const GamesListColumnInfo games_list_column[GamesListColumn_COUNT] = {
             .flags = ImGuiTableColumnFlags_NoHide | ImGuiTableColumnFlags_WidthStretch |
                      ImGuiTableColumnFlags_DefaultSort,
         },
-    [GamesListColumn_Developer] =
+    [GAMES_LIST_COLUMN_DEVELOPER] =
         {
             .icon = mdi_account,
             .label = mdi_account " Developer",
             .header = "Developer",
             .flags = ImGuiTableColumnFlags_DefaultHide | ImGuiTableColumnFlags_WidthStretch,
         },
-    [GamesListColumn_LastUpdated] =
+    [GAMES_LIST_COLUMN_LAST_UPDATED] =
         {
             .icon = mdi_update,
             .label = mdi_update " Last Updated",
             .header = "Last Updated",
             .flags = ImGuiTableColumnFlags_PreferSortDescending | ImGuiTableColumnFlags_NoResize,
         },
-    [GamesListColumn_LastLaunched] =
+    [GAMES_LIST_COLUMN_LAST_LAUNCHED] =
         {
             .icon = mdi_play,
             .label = mdi_play " Last Launched",
@@ -102,7 +100,7 @@ const GamesListColumnInfo games_list_column[GamesListColumn_COUNT] = {
             .flags = ImGuiTableColumnFlags_DefaultHide |
                      ImGuiTableColumnFlags_PreferSortDescending | ImGuiTableColumnFlags_NoResize,
         },
-    [GamesListColumn_AddedOn] =
+    [GAMES_LIST_COLUMN_ADDED_ON] =
         {
             .icon = mdi_plus,
             .label = mdi_plus " Added On",
@@ -110,21 +108,21 @@ const GamesListColumnInfo games_list_column[GamesListColumn_COUNT] = {
             .flags = ImGuiTableColumnFlags_DefaultHide |
                      ImGuiTableColumnFlags_PreferSortDescending | ImGuiTableColumnFlags_NoResize,
         },
-    [GamesListColumn_FinishedCheckbox] =
+    [GAMES_LIST_COLUMN_FINISHED_CHECKBOX] =
         {
             .icon = mdi_flag_checkered,
             .label = mdi_flag_checkered " Finished Checkbox",
             .header = mdi_flag_checkered,
             .flags = ImGuiTableColumnFlags_NoResize,
         },
-    [GamesListColumn_InstalledCheckbox] =
+    [GAMES_LIST_COLUMN_INSTALLED_CHECKBOX] =
         {
             .icon = mdi_download,
             .label = mdi_download " Installed Checkbox",
             .header = mdi_download,
             .flags = ImGuiTableColumnFlags_NoResize,
         },
-    [GamesListColumn_Rating] =
+    [GAMES_LIST_COLUMN_RATING] =
         {
             .icon = mdi_star,
             .label = mdi_star " Rating",
@@ -132,21 +130,21 @@ const GamesListColumnInfo games_list_column[GamesListColumn_COUNT] = {
             .flags = ImGuiTableColumnFlags_DefaultHide |
                      ImGuiTableColumnFlags_PreferSortDescending | ImGuiTableColumnFlags_NoResize,
         },
-    [GamesListColumn_Notes] =
+    [GAMES_LIST_COLUMN_NOTES] =
         {
             .icon = mdi_draw_pen,
             .label = mdi_draw_pen " Notes",
             .header = "Notes",
             .flags = ImGuiTableColumnFlags_DefaultHide | ImGuiTableColumnFlags_WidthStretch,
         },
-    [GamesListColumn_OpenUrlButton] =
+    [GAMES_LIST_COLUMN_OPEN_URL_BUTTON] =
         {
             .icon = mdi_open_in_new,
             .label = mdi_open_in_new " Open URL Button",
             .header = "##Open URL Button",
             .flags = ImGuiTableColumnFlags_NoSort | ImGuiTableColumnFlags_NoResize,
         },
-    [GamesListColumn_CopyUrlButton] =
+    [GAMES_LIST_COLUMN_COPY_URL_BUTTON] =
         {
             .icon = mdi_content_copy,
             .label = mdi_content_copy " Copy URL Button",
@@ -154,7 +152,7 @@ const GamesListColumnInfo games_list_column[GamesListColumn_COUNT] = {
             .flags = ImGuiTableColumnFlags_DefaultHide | ImGuiTableColumnFlags_NoSort |
                      ImGuiTableColumnFlags_NoResize,
         },
-    [GamesListColumn_OpenFolderButton] =
+    [GAMES_LIST_COLUMN_OPEN_FOLDER_BUTTON] =
         {
             .icon = mdi_folder_open_outline,
             .label = mdi_folder_open_outline " Open Folder Button",
@@ -162,14 +160,14 @@ const GamesListColumnInfo games_list_column[GamesListColumn_COUNT] = {
             .flags = ImGuiTableColumnFlags_DefaultHide | ImGuiTableColumnFlags_NoSort |
                      ImGuiTableColumnFlags_NoResize,
         },
-    [GamesListColumn_StatusOwnColumn] =
+    [GAMES_LIST_COLUMN_STATUS_OWN_COLUMN] =
         {
             .icon = mdi_checkbox_marked_circle,
             .label = mdi_checkbox_marked_circle " Status (own column)",
             .header = "##Status (own column)",
             .flags = ImGuiTableColumnFlags_DefaultHide | ImGuiTableColumnFlags_NoResize,
         },
-    [GamesListColumn_Score] =
+    [GAMES_LIST_COLUMN_SCORE] =
         {
             .icon = mdi_message_star,
             .label = mdi_message_star " Forum Score",
@@ -179,8 +177,8 @@ const GamesListColumnInfo games_list_column[GamesListColumn_COUNT] = {
         },
 };
 
-static void gui_ui_games_list_tick_index(Gui* gui, ImGuiTableSortSpecs* sort_specs) {
-    const bool is_manual_sort = gui->ui_state.columns_enabled[GamesListColumn_ManualSort];
+static void gui_ui_games_list_tick_index(gui_t* gui, ImGuiTableSortSpecs* sort_specs) {
+    const bool is_manual_sort = gui->ui_state.columns_enabled[GAMES_LIST_COLUMN_MANUAL_SORT];
     if(gui->ui_state.prev_manual_sort != is_manual_sort) {
         gui->ui_state.prev_manual_sort = is_manual_sort;
         gui->ui_state.need_game_index_rebuild = true;
@@ -195,13 +193,25 @@ static void gui_ui_games_list_tick_index(Gui* gui, ImGuiTableSortSpecs* sort_spe
 
     if(gui->ui_state.need_game_index_rebuild) {
         gui->ui_state.need_game_index_rebuild = false;
-        game_index_rebuild(gui->ui_state.game_index, sort_specs);
+        const bool manual_sort_list_changed = game_index_rebuild(
+            gui->ui_state.game_index,
+            sort_specs,
+            gui->games,
+            gui->tabs,
+            is_manual_sort ? gui->settings->manual_sort_list : NULL);
+        if(manual_sort_list_changed) {
+            db_save_setting(gui->db, gui->settings, DB_SETTINGS_COLUMN_manual_sort_list);
+        }
     }
 }
 
-static bool gui_ui_games_list_begin(Gui* gui, bool draw_header, bool can_reorder, f32 height) {
+static bool gui_ui_games_list_begin(
+    gui_t* gui,
+    bool draw_header,
+    bool can_reorder,
+    float32_t height) {
     m_string_t table_id;
-    if(settings->independent_tab_views) {
+    if(gui->settings->independent_tab_views) {
         m_string_init_printf(
             table_id,
             "###game_list%d",
@@ -212,13 +222,13 @@ static bool gui_ui_games_list_begin(Gui* gui, bool draw_header, bool can_reorder
 
     // HACK: custom toggles in table header right click menu by adding tiny empty "ghost" columns
     // and hiding them by starting the table render before the content region.
-    f32 ghost_column_size = gui->style->FramePadding.x + gui->style->CellPadding.x * 2;
-    f32 table_offset = ghost_column_size * gui->ui_state.ghost_columns_enabled_count;
+    float32_t ghost_column_size = gui->style->FramePadding.x + gui->style->CellPadding.x * 2;
+    float32_t table_offset = ghost_column_size * gui->ui_state.ghost_columns_enabled_count;
     ImGui_SetCursorPosX(ImGui_GetCursorPosX() - table_offset);
 
     bool ret = ImGui_BeginTableEx(
         m_string_get_cstr(table_id),
-        GamesListColumn_COUNT,
+        _GAMES_LIST_COLUMN_MAX,
         ImGuiTableFlags_Hideable | ImGuiTableFlags_NoBordersInBodyUntilResize |
             ImGuiTableFlags_NoHostExtendY | ImGuiTableFlags_Reorderable |
             ImGuiTableFlags_Resizable | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
@@ -227,18 +237,18 @@ static bool gui_ui_games_list_begin(Gui* gui, bool draw_header, bool can_reorder
         0);
     if(ret) {
         // Setup columns
-        u8 ghost_columns_enabled_count = 0;
+        uint8_t ghost_columns_enabled_count = 0;
         ImGuiTableColumnFlags extra_flags = can_reorder ? ImGuiTableColumnFlags_None :
                                                           ImGuiTableColumnFlags_NoReorder;
-        for(GamesListColumn col = GamesListColumn_min(); col <= GamesListColumn_max(); col++) {
-            const GamesListColumnInfo* column = &games_list_column[col];
+        for(games_list_column_t col = 0; col < _GAMES_LIST_COLUMN_MAX; col++) {
+            const games_list_column_info_t* column = &games_list_column[col];
             ImGui_TableSetupColumn(column->label, column->flags | extra_flags);
             const bool is_enabled = ImGui_TableGetColumnFlags(col) &
                                     ImGuiTableColumnFlags_IsEnabled;
             gui->ui_state.columns_enabled[col] = is_enabled;
             if(is_enabled && column->ghost) {
                 ghost_columns_enabled_count += 1;
-                if(col == GamesListColumn_ManualSort) {
+                if(col == GAMES_LIST_COLUMN_MANUAL_SORT) {
                     // Manual sorting enabled, disable sorting for all other columns
                     extra_flags |= ImGuiTableColumnFlags_NoSort;
                 }
@@ -250,7 +260,7 @@ static bool gui_ui_games_list_begin(Gui* gui, bool draw_header, bool can_reorder
         if(draw_header) {
             ImGui_TableSetupScrollFreeze(0, 1);
             ImGui_TableNextRowEx(ImGuiTableRowFlags_Headers, 0);
-            for(GamesListColumn col = GamesListColumn_min(); col <= GamesListColumn_max(); col++) {
+            for(games_list_column_t col = 0; col < _GAMES_LIST_COLUMN_MAX; col++) {
                 ImGui_TableSetColumnIndex(col);
                 ImGui_TableHeader(games_list_column[col].header);
             }
@@ -264,27 +274,27 @@ static bool gui_ui_games_list_begin(Gui* gui, bool draw_header, bool can_reorder
     return ret;
 }
 
-void gui_ui_games_list(Gui* gui) {
-    const f32 bottom_bar_height = ImGui_GetFrameHeightWithSpacing();
+void gui_ui_games_list(gui_t* gui) {
+    const float32_t bottom_bar_height = ImGui_GetFrameHeightWithSpacing();
     if(gui_ui_games_list_begin(gui, true, true, -bottom_bar_height)) {
         // FIXME: sync scroll with other view modes
 
-        TabId tab_id = gui->ui_state.current_tab == NULL ? TAB_ID_NULL :
-                                                           gui->ui_state.current_tab->id;
-        GameArray_ptr game_array = *game_index_get(gui->ui_state.game_index, tab_id);
+        tab_id_t tab_id = gui->ui_state.current_tab == NULL ? TAB_ID_NULL :
+                                                              gui->ui_state.current_tab->id;
+        game_ptr_array_ptr game_array = *game_index_get(gui->ui_state.game_index, tab_id);
 
         ImGuiListClipper clipper = {0};
         ImGuiListClipper_Begin(
             &clipper,
-            game_array_size(game_array),
+            game_ptr_array_size(game_array),
             ImGui_GetFrameHeightWithSpacing());
 
         while(ImGuiListClipper_Step(&clipper)) {
-            for(i32 clip_i = clipper.DisplayStart;
-                clip_i < clipper.DisplayEnd && clip_i < (i32)game_array_size(game_array);
+            for(int32_t clip_i = clipper.DisplayStart;
+                clip_i < clipper.DisplayEnd && clip_i < (int32_t)game_ptr_array_size(game_array);
                 clip_i++) {
                 ImGui_TableNextRow();
-                gui_ui_game_row(gui, *game_array_get(game_array, clip_i));
+                gui_ui_game_row(gui, *game_ptr_array_get(game_array, clip_i));
             }
         }
 
@@ -292,10 +302,10 @@ void gui_ui_games_list(Gui* gui) {
     }
 }
 
-void gui_ui_games_list_tick_columns(Gui* gui, bool draw_header) {
+void gui_ui_games_list_tick_columns(gui_t* gui, bool draw_header) {
     // HACK: get sort and column specs for list mode in grid and kanban mode
-    const f32 prev_pos_y = ImGui_GetCursorPosY();
-    const f32 header_height = draw_header ? ImGui_GetTextLineHeightWithSpacing() : -FLT_MIN;
+    const float32_t prev_pos_y = ImGui_GetCursorPosY();
+    const float32_t header_height = draw_header ? ImGui_GetTextLineHeightWithSpacing() : -FLT_MIN;
     if(gui_ui_games_list_begin(gui, draw_header, false, header_height)) {
         ImGui_EndTable();
     }

@@ -1,6 +1,6 @@
-#include "../ui_i.h"
+#include "../_ui.h"
 
-void gui_ui_game_notes(Gui* gui, Game* game) {
+void gui_ui_game_notes(gui_t* gui, game_t* game) {
     UNUSED(gui);
     UNUSED(game);
 }

@@ -1,0 +1,5 @@
+CompileFlags:
+  CompilationDatabase: "@CMAKE_BINARY_DIR@"
+  Remove: [-Wfatal-errors]
+Completion:
+  HeaderInsertion: Never

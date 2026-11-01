@@ -2,8 +2,6 @@
 
 #include "gui.h"
 
-#include <std.h>
+void gui_icons_init(gui_t* gui);
 
-void gui_icons_init(Gui* gui);
-
-void gui_icons_free(Gui* gui);
+void gui_icons_free(gui_t* gui);

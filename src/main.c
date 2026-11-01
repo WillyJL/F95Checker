@@ -1,87 +1,79 @@
-#include <globals.h>
+#include "f95checker.h"
 
-#if OS == OS_WINDOWS
-Os os = Os_Windows;
-#elif OS == OS_LINUX
-Os os = Os_Linux;
-#elif OS == OS_MACOS
-Os os = Os_MacOS;
-#endif
-BrowserList browsers;
-Db* db;
-GameDict games;
-Gui* gui;
-Settings* settings;
-CookieDict cookies;
-LabelList labels;
-TabList tabs;
-
-i32 main(i32 argc, char** argv) {
+int main(int argc, char** argv) {
     UNUSED(argc);
     UNUSED(argv);
-    i32 ret = 0;
+    int ret = 0;
+    f95checker_t f95checker;
 
-    browser_list_init(browsers);
-    browser_discover_installed(browsers);
+    plat_init();
 
-    db = db_init();
-    if(db == NULL) {
+    browser_list_init(f95checker.browsers);
+    browser_discover_installed(f95checker.browsers);
+
+    f95checker.db = db_init();
+    if(f95checker.db == NULL) {
         ret = 1;
         goto exit_db;
     }
 
-    tab_list_init(tabs);
-    db_load_tabs(db, tabs);
+    tab_list_init(f95checker.tabs);
+    db_load_tabs(f95checker.db, f95checker.tabs);
 
-    label_list_init(labels);
-    db_load_labels(db, labels);
+    label_list_init(f95checker.labels);
+    db_load_labels(f95checker.db, f95checker.labels);
 
-    settings = settings_init();
-    db_load_settings(db, settings);
+    f95checker.settings = settings_init();
+    db_load_settings(f95checker.db, f95checker.settings, f95checker.browsers, f95checker.tabs);
 
-    game_dict_init(games);
-    db_load_games(db, games);
-    settings_after_games_load(settings, games);
+    game_ptr_dict_init(f95checker.games);
+    db_load_games(f95checker.db, f95checker.games, f95checker.labels, f95checker.tabs);
+    settings_after_games_load(f95checker.settings, f95checker.games);
 
-    cookie_dict_init(cookies);
-    db_load_cookies(db, cookies);
+    cookie_dict_init(f95checker.cookies);
+    db_load_cookies(f95checker.db, f95checker.cookies);
 
-    gui = gui_init();
-    if(gui == NULL) {
+    f95checker.gui = gui_init(
+        f95checker.db,
+        f95checker.settings,
+        f95checker.games,
+        f95checker.labels,
+        f95checker.tabs);
+    if(f95checker.gui == NULL) {
         ret = 1;
         goto exit_gui;
     }
 
     // Draw first frame while hidden to avoid flashbang
-    gui_tick(gui);
-    if(!gui->background_mode) {
-        SDL_ShowWindow(gui->window);
+    gui_tick(f95checker.gui);
+    if(!f95checker.gui->background_mode) {
+        SDL_ShowWindow(f95checker.gui->window);
     }
 
-    while(!gui_should_close(gui)) {
-        gui_tick(gui);
+    while(!gui_should_close(f95checker.gui)) {
+        gui_tick(f95checker.gui);
     }
 
-    gui_free(gui);
+    gui_free(f95checker.gui);
 exit_gui:
 
-    db_free(db);
+    db_free(f95checker.db);
 
-    cookie_dict_clear(cookies);
+    cookie_dict_clear(f95checker.cookies);
 
-    for each(GameDict_pair, pair, GameDict, games) {
-        game_free(pair.value);
+    for each(const game_ptr_dict_itref_t*, pair, game_ptr_dict_t, f95checker.games) {
+        game_free(pair->value);
     }
-    game_dict_clear(games);
+    game_ptr_dict_clear(f95checker.games);
 
-    settings_free(settings);
+    settings_free(f95checker.settings);
 
-    label_list_clear(labels);
+    label_list_clear(f95checker.labels);
 
-    tab_list_clear(tabs);
+    tab_list_clear(f95checker.tabs);
 exit_db:
 
-    browser_list_clear(browsers);
+    browser_list_clear(f95checker.browsers);
 
     return ret;
 }

@@ -18,6 +18,7 @@ static const ImFontConfig karla_cfg = {
     .GlyphRanges = (ImWchar[]){0x1, 0x25ca, 0},
     .GlyphMinAdvanceX = 0.0f,
     .GlyphMaxAdvanceX = FLT_MAX,
+    .ExtraSizeScale = 1.0f,
     .RasterizerMultiply = 1.0f,
     .RasterizerDensity = 1.0f,
 };
@@ -28,6 +29,7 @@ static const ImFontConfig jbm_cfg = {
     .GlyphRanges = (ImWchar[]){0x1, 0x2b58, 0},
     .GlyphMinAdvanceX = 0.0f,
     .GlyphMaxAdvanceX = FLT_MAX,
+    .ExtraSizeScale = 1.0f,
     .RasterizerMultiply = 1.0f,
     .RasterizerDensity = 1.0f,
 };
@@ -38,11 +40,12 @@ static const ImFontConfig mdi_cfg = {
     .GlyphRanges = (ImWchar[]){mdi_char_min, mdi_char_max, 0},
     .GlyphMinAdvanceX = 0.0f,
     .GlyphMaxAdvanceX = FLT_MAX,
+    .ExtraSizeScale = 1.0f,
     .RasterizerMultiply = 1.0f,
     .RasterizerDensity = 1.0f,
 };
 
-void gui_fonts_init(Gui* gui) {
+void gui_fonts_init(gui_t* gui) {
     ImFontAtlas* f = gui->io->Fonts;
 
     gui->fonts.base = ImFontAtlas_AddFontFromEmbeddedTTF(f, karla_regular, 18, karla_cfg);
@@ -53,6 +56,6 @@ void gui_fonts_init(Gui* gui) {
     // FIXME: load missing fonts
 }
 
-void gui_fonts_free(Gui* gui) {
+void gui_fonts_free(gui_t* gui) {
     ImFontAtlas_Clear(gui->io->Fonts);
 }

@@ -1,9 +1,9 @@
 #pragma once
 
-#include <std.h>
+#include <plat/plat.h>
 
-typedef time_t Timestamp;
-#define M_OPL_Timestamp() M_INT_EX_OPL(i64)
+typedef time_t timestamp_t;
+#define M_OPL_timestamp_t() M_INT_OPLIST(int64_t)
 
-typedef time_t Datestamp;
-#define M_OPL_Datestamp() M_INT_EX_OPL(i64)
+typedef time_t datestamp_t;
+#define M_OPL_datestamp_t() M_INT_OPLIST(int64_t)

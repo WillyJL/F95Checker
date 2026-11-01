@@ -1,7 +1,7 @@
 #include "game.h"
 
-Game* game_init(void) {
-    Game* game = malloc(sizeof(Game));
+game_t* game_init() {
+    game_t* game = malloc(sizeof(game_t));
 
     m_string_init(game->name);
     m_string_init(game->version);
@@ -11,13 +11,13 @@ Game* game_init(void) {
     m_string_init(game->finished);
     m_string_init(game->installed);
 
-    game_executable_list_init(game->executables);
+    m_string_list_init(game->executables);
 
     m_string_init(game->description);
     m_string_init(game->changelog);
 
     m_bitset_init(game->tags);
-    m_bitset_resize(game->tags, 1 + GameTag_COUNT);
+    m_bitset_resize(game->tags, _GAME_TAG_MAX);
 
     m_string_list_init(game->unknown_tags);
 
@@ -37,7 +37,7 @@ Game* game_init(void) {
     return game;
 }
 
-void game_free(Game* game) {
+void game_free(game_t* game) {
     m_string_clear(game->name);
     m_string_clear(game->version);
     m_string_clear(game->developer);
@@ -46,7 +46,7 @@ void game_free(Game* game) {
     m_string_clear(game->finished);
     m_string_clear(game->installed);
 
-    game_executable_list_clear(game->executables);
+    m_string_list_clear(game->executables);
 
     m_string_clear(game->description);
     m_string_clear(game->changelog);

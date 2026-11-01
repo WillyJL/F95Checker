@@ -1,0 +1,166 @@
+cmake_minimum_required(VERSION 3.22)
+find_package(Python)
+
+project(
+    F95Checker
+    VERSION 12.0.0
+    SPDX_LICENSE GPL-3.0
+    LANGUAGES C CXX
+)
+
+# Global compiler options
+set(CMAKE_C_STANDARD 23)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS ON)
+include_directories(
+    # Source code
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/lib"
+    # Generated code
+    "${CMAKE_CURRENT_BINARY_DIR}/lib"
+)
+add_compile_options(
+    # Show colors through Ninja pipes
+    "-fdiagnostics-color=always"
+    # Stop on first error
+    "-Wfatal-errors"
+    # Relative path for __FILE__
+    "-fmacro-prefix-map=${CMAKE_SOURCE_DIR}=."
+)
+
+# Main executable
+file(GLOB_RECURSE sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h")
+add_executable(${PROJECT_NAME} "${sources}")
+target_compile_options(${PROJECT_NAME} PRIVATE "-Wall" "-Wextra" "-Werror")
+target_compile_options(${PROJECT_NAME} PRIVATE "-Wno-error=unused-function" "-Wno-error=unused-label" "-Wno-error=unused-parameter" "-Wno-error=unused-variable" "-Wno-error=unused-but-set-variable")
+target_compile_options(${PROJECT_NAME} PRIVATE "-flto=auto")
+target_link_options(${PROJECT_NAME} PRIVATE "-fuse-ld=lld")
+string(TOUPPER "${PROJECT_NAME}" PROJECT_NAME_UPPER)
+target_compile_definitions(${PROJECT_NAME} PRIVATE ${PROJECT_NAME_UPPER}_VERSION="${CMAKE_PROJECT_VERSION}")
+target_link_libraries(${PROJECT_NAME} "-static-libgcc" "-static-libstdc++")
+
+# Clangd
+configure_file(${CMAKE_CURRENT_SOURCE_DIR}/.clangd.in ${CMAKE_CURRENT_SOURCE_DIR}/.clangd @ONLY)
+
+# Current build symlink
+add_custom_target(
+    build-current
+    COMMAND "${CMAKE_COMMAND}" -E create_symlink "${CMAKE_BINARY_DIR}" "${CMAKE_SOURCE_DIR}/build/current"
+)
+add_dependencies(${PROJECT_NAME} build-current)
+
+# Python (needed for codegen)
+execute_process(
+    COMMAND "${Python_EXECUTABLE}" -m venv "${CMAKE_CURRENT_BINARY_DIR}/venv"
+    COMMAND_ERROR_IS_FATAL ANY
+)
+set(Python_EXECUTABLE "${CMAKE_CURRENT_BINARY_DIR}/venv/bin/python")
+
+# plat
+add_subdirectory(lib/plat EXCLUDE_FROM_ALL)
+target_compile_definitions(plat PRIVATE PLAT_APP_VERSION="${PROJECT_NAME} ${CMAKE_PROJECT_VERSION}")
+target_link_libraries(${PROJECT_NAME} plat)
+
+# c7zip (7zip wrapped to C)
+add_subdirectory(lib/c7zip EXCLUDE_FROM_ALL)
+target_link_libraries(c7zip plat)
+target_link_libraries(${PROJECT_NAME} c7zip)
+
+# cURL
+set(BUILD_CURL_EXE OFF)
+set(BUILD_LIBCURL_DOCS OFF)
+set(BUILD_MISC_DOCS OFF)
+set(BUILD_STATIC_CURL ON)
+set(CURL_BROTLI "OFF" CACHE STRING "NO BROTLI")
+set(CURL_DISABLE_INSTALL ON)
+set(CURL_USE_LIBPSL OFF)
+set(CURL_USE_LIBSSH2 OFF)
+set(CURL_USE_OPENSSL OFF)
+set(CURL_USE_WOLFSSL ON)
+set(CURL_ZLIB "OFF" CACHE STRING "NO ZLIB")
+set(CURL_ZSTD "OFF" CACHE STRING "NO ZSTD")
+set(ENABLE_CURL_MANUAL OFF)
+set(HTTP_ONLY ON)
+set(PERL_EXECUTABLE OFF)
+set(USE_LIBIDN2 OFF)
+set(USE_NGHTTP2 OFF)
+add_subdirectory(lib/curl EXCLUDE_FROM_ALL)
+target_compile_options(libcurl_static PRIVATE "-Wno-reserved-identifier")
+target_link_libraries(${PROJECT_NAME} libcurl_static)
+
+# dcimgui (ImGui via dear_bindings)
+add_subdirectory(lib/dcimgui EXCLUDE_FROM_ALL)
+target_link_libraries(${PROJECT_NAME} dcimgui)
+
+# Fonts (generate embedded C sources)
+add_subdirectory(lib/fonts EXCLUDE_FROM_ALL)
+target_link_libraries(${PROJECT_NAME} fonts)
+
+# Icons (generate embedded C sources)
+add_subdirectory(lib/icons EXCLUDE_FROM_ALL)
+target_link_libraries(${PROJECT_NAME} icons)
+
+# json-c
+add_subdirectory(lib/json-c EXCLUDE_FROM_ALL)
+target_link_libraries(${PROJECT_NAME} json-c)
+
+# SDL3
+set(SDL_AUDIO OFF)
+set(SDL_CAMERA OFF)
+set(SDL_DIALOG OFF)
+set(SDL_GPU ON)
+set(SDL_HAPTIC OFF)
+set(SDL_INSTALL OFF)
+set(SDL_POWER OFF)
+set(SDL_RENDER OFF)
+set(SDL_SENSOR OFF)
+set(SDL_STATIC ON)
+set(SDL_TEST_LIBRARY OFF)
+set(SDL_TESTS OFF)
+set(SDL_UNINSTALL OFF)
+add_subdirectory(lib/sdl3 EXCLUDE_FROM_ALL)
+target_compile_options(SDL3-static PRIVATE "-Wno-unused-but-set-global")
+target_link_libraries(${PROJECT_NAME} SDL3-static)
+
+# shlex (port from Python to C++ and wrapped to C)
+add_subdirectory(lib/shlex EXCLUDE_FROM_ALL)
+target_link_libraries(shlex plat)
+target_link_libraries(${PROJECT_NAME} shlex)
+
+# SQLite3
+add_subdirectory(lib/sqlite3 EXCLUDE_FROM_ALL)
+target_link_libraries(${PROJECT_NAME} sqlite3)
+
+# wolfSSL
+set(WOLFSSL_CRYPT_TESTS OFF)
+set(WOLFSSL_CURL ON)
+set(WOLFSSL_EXAMPLES OFF)
+add_subdirectory(lib/wolfssl EXCLUDE_FROM_ALL)
+target_link_libraries(${PROJECT_NAME} wolfssl)
+
+# Run targets
+add_custom_target(run
+    COMMAND ./${PROJECT_NAME}
+    DEPENDS ${PROJECT_NAME}
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+    USES_TERMINAL
+)
+add_custom_target(gdb
+    COMMAND gdb -q ./${PROJECT_NAME}
+    DEPENDS ${PROJECT_NAME}
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+    USES_TERMINAL
+)
+
+# Format sources
+add_custom_target(
+    format
+    DEPENDS c7zip-format dcimgui-format plat-format shlex-format
+    COMMAND clang-format -i -- ${sources}
+)
+# Check that formatting is correct
+add_custom_target(
+    lint
+    DEPENDS c7zip-lint dcimgui-lint plat-lint shlex-lint
+    COMMAND clang-format -n -Werror -- ${sources}
+)

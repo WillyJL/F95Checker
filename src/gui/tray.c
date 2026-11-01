@@ -4,10 +4,8 @@
 
 #include "types/datetime.h"
 
-#include <globals.h>
-
 static void gui_tray_callback_watermark(void* ctx, SDL_TrayEntry* invoker) {
-    Gui* gui = ctx;
+    gui_t* gui = ctx;
     UNUSED(invoker);
 
     gui_window_show(gui);
@@ -15,7 +13,7 @@ static void gui_tray_callback_watermark(void* ctx, SDL_TrayEntry* invoker) {
 
 static bool refreshing = false;
 static void gui_tray_callback_refresh_now(void* ctx, SDL_TrayEntry* invoker) {
-    Gui* gui = ctx;
+    gui_t* gui = ctx;
     UNUSED(invoker);
 
     // FIXME: hook into refresh system
@@ -25,7 +23,7 @@ static void gui_tray_callback_refresh_now(void* ctx, SDL_TrayEntry* invoker) {
 
 static bool refresh_paused = false;
 static void gui_tray_callback_toggle_pause(void* ctx, SDL_TrayEntry* invoker) {
-    Gui* gui = ctx;
+    gui_t* gui = ctx;
     UNUSED(gui);
     UNUSED(invoker);
 
@@ -35,7 +33,7 @@ static void gui_tray_callback_toggle_pause(void* ctx, SDL_TrayEntry* invoker) {
 }
 
 static void gui_tray_callback_toggle_gui(void* ctx, SDL_TrayEntry* invoker) {
-    Gui* gui = ctx;
+    gui_t* gui = ctx;
     UNUSED(invoker);
 
     if(gui->background_mode) {
@@ -46,7 +44,7 @@ static void gui_tray_callback_toggle_gui(void* ctx, SDL_TrayEntry* invoker) {
 }
 
 static void gui_tray_callback_quit(void* ctx, SDL_TrayEntry* invoker) {
-    Gui* gui = ctx;
+    gui_t* gui = ctx;
     UNUSED(gui);
     UNUSED(invoker);
 
@@ -55,7 +53,7 @@ static void gui_tray_callback_quit(void* ctx, SDL_TrayEntry* invoker) {
     SDL_PushEvent(&event);
 }
 
-bool gui_tray_init(Gui* gui) {
+bool gui_tray_init(gui_t* gui) {
     gui->tray = SDL_CreateTray(gui->icons.logo, "F95Checker WIP C Rewrite");
     if(gui->tray == NULL) {
         gui_perror("SDL_CreateTray()");
@@ -118,16 +116,15 @@ bool gui_tray_init(Gui* gui) {
     return true;
 }
 
-static void gui_tray_update_next_refresh(Gui* gui) {
+static void gui_tray_update_next_refresh(gui_t* gui) {
     m_string_t next_refresh_str;
     m_string_init_set(next_refresh_str, "Next Refresh: ");
 
-    struct timespec ts;
-    timespec_get(&ts, TIME_UTC);
-    Timestamp now = ts.tv_sec;
+    plat_time_spec_t ts = plat_time_get_real();
+    timestamp_t now = ts.tv_sec;
 
     // FIXME: hook into refresh system and timer
-    Timestamp next_refresh = ts.tv_sec + (rand() % (settings->bg_refresh_interval * 60));
+    timestamp_t next_refresh = ts.tv_sec + (rand() % (gui->settings->bg_refresh_interval * 60));
     if(refreshing) {
         m_string_cat(next_refresh_str, "Now");
     } else if(refresh_paused) {
@@ -137,22 +134,22 @@ static void gui_tray_update_next_refresh(Gui* gui) {
     } else if(next_refresh == now) {
         m_string_cat(next_refresh_str, "Soon");
     } else {
-        u32 seconds = next_refresh - now;
-        const u32 SECOND = 1;
-        const u32 MINUTE = 60 * SECOND;
-        const u32 HOUR = 60 * MINUTE;
-        const u32 DAY = 24 * HOUR;
+        uint32_t seconds = next_refresh - now;
+        const uint32_t SECOND = 1;
+        const uint32_t MINUTE = 60 * SECOND;
+        const uint32_t HOUR = 60 * MINUTE;
+        const uint32_t DAY = 24 * HOUR;
         m_string_cat(next_refresh_str, "in ");
         if(seconds < MINUTE) {
             m_string_cat_printf(next_refresh_str, "%d second%s", seconds, seconds == 1 ? "" : "s");
         } else if(seconds < HOUR) {
-            u32 minutes = seconds / MINUTE;
+            uint32_t minutes = seconds / MINUTE;
             m_string_cat_printf(next_refresh_str, "%d minute%s", minutes, minutes == 1 ? "" : "s");
         } else if(seconds < DAY) {
-            u32 hours = seconds / HOUR;
+            uint32_t hours = seconds / HOUR;
             m_string_cat_printf(next_refresh_str, "%d hour%s", hours, hours == 1 ? "" : "s");
         } else {
-            u32 days = seconds / DAY;
+            uint32_t days = seconds / DAY;
             m_string_cat_printf(next_refresh_str, "%d days%s", days, days == 1 ? "" : "s");
         }
     }
@@ -163,7 +160,7 @@ static void gui_tray_update_next_refresh(Gui* gui) {
         m_string_get_cstr(gui->tray_state.next_refresh_str));
 }
 
-void gui_tray_update(Gui* gui) {
+void gui_tray_update(gui_t* gui) {
     if(gui->tray_state.prev_bg != gui->background_mode) {
         gui->tray_state.prev_bg = gui->background_mode;
         SDL_SetTrayEntryLabel(
@@ -233,7 +230,7 @@ void gui_tray_update(Gui* gui) {
     }
 }
 
-void gui_tray_free(Gui* gui) {
+void gui_tray_free(gui_t* gui) {
     // Menu and entries tied to the tray are destroyed automatically
     SDL_DestroyTray(gui->tray);
 

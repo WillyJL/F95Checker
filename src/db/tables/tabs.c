@@ -1,8 +1,8 @@
-#include "../db_i.h"
+#include "../_db.h"
 
-DB_TABLE_DEFINE(_TABS, tabs, TabsColumn)
+DB_TABLE_DEFINE(_TABS, tabs, TABS)
 
-static void db_parse_tab(Db* db, sqlite3_stmt* stmt, Tab_ptr tab) {
+static void db_parse_tab(db_t* db, sqlite3_stmt* stmt, tab_ptr tab) {
     UNUSED(db);
     size_t col = 0;
 
@@ -20,26 +20,26 @@ static void db_parse_tab(Db* db, sqlite3_stmt* stmt, Tab_ptr tab) {
     tab->position = sqlite3_column_int(stmt, col++);
 }
 
-void db_do_load_tabs(Db* db, TabList_ptr tabs) {
-    i32 res;
+void db_do_load_tabs(db_t* db, tab_list_ptr tabs) {
+    int32_t res;
     m_string_t sql;
     m_string_init(sql);
 
     // Create the table and handle schema migrations
-    db_create_table(db, &tabs_table);
+    db_create_table(db, &db_tabs_table);
 
     // Read all tabs
     m_string_set(sql, "SELECT ");
-    db_append_column_names(sql, &tabs_table);
-    m_string_cat_printf(sql, " FROM %s ORDER BY position ASC", tabs_table.name);
+    db_append_column_names(sql, &db_tabs_table);
+    m_string_cat_printf(sql, " FROM %s ORDER BY position ASC", db_tabs_table.name);
     sqlite3_stmt* stmt;
     res = sqlite3_prepare_v2(db->conn, m_string_get_cstr(sql), -1, &stmt, NULL);
     db_assert(db, res, SQLITE_OK, "sqlite3_prepare_v2()");
 
-    assert(sqlite3_column_count(stmt) == tabs_table.columns_count);
+    plat_assert(sqlite3_column_count(stmt) == db_tabs_table.columns_count);
     while((res = sqlite3_step(stmt)) != SQLITE_DONE) {
         db_assert(db, res, SQLITE_ROW, "sqlite3_step()");
-        Tab tab;
+        tab_t tab;
         tab_init(tab);
         db_parse_tab(db, stmt, tab);
         tab_list_push_back_move(tabs, &tab);
@@ -50,19 +50,19 @@ void db_do_load_tabs(Db* db, TabList_ptr tabs) {
 
     m_string_clear(sql);
 
-    tab_list_update_positions(tabs);
+    tab_list_update_positions(tabs, db);
 }
 
-void db_do_save_tab(Db* db, Tab_ptr tab, TabsColumn column) {
-    i32 res;
+void db_do_save_tab(db_t* db, tab_ptr tab, db_tabs_column_t column) {
+    int32_t res;
     m_string_t sql;
     m_string_init(sql);
 
     m_string_printf(
         sql,
         "UPDATE %s SET %s=? WHERE id=?",
-        tabs_table.name,
-        tabs_table.columns[column].name);
+        db_tabs_table.name,
+        db_tabs_table.columns[column].name);
     sqlite3_stmt* stmt;
     res = sqlite3_prepare_v2(db->conn, m_string_get_cstr(sql), -1, &stmt, NULL);
     db_assert(db, res, SQLITE_OK, "sqlite3_prepare_v2()");
@@ -71,23 +71,23 @@ void db_do_save_tab(Db* db, Tab_ptr tab, TabsColumn column) {
     db_assert(db, res, SQLITE_OK, "sqlite3_bind_int()");
 
     switch(column) {
-    case TabsColumn_id:
+    case DB_TABS_COLUMN_id:
         res = sqlite3_bind_int(stmt, 1, tab->id);
         break;
-    case TabsColumn_name:
+    case DB_TABS_COLUMN_name:
         res = sqlite3_bind_mstring(stmt, 1, tab->name);
         break;
-    case TabsColumn_icon:
+    case DB_TABS_COLUMN_icon:
         res = sqlite3_bind_mstring(stmt, 1, tab->icon);
         break;
-    case TabsColumn_color:
+    case DB_TABS_COLUMN_color:
         if(tab->color.w == 0) {
             res = sqlite3_bind_null(stmt, 1);
         } else {
             res = sqlite3_bind_imcolor4(stmt, 1, tab->color);
         }
         break;
-    case TabsColumn_position:
+    case DB_TABS_COLUMN_position:
         res = sqlite3_bind_int(stmt, 1, tab->position);
         break;
     }
@@ -102,40 +102,40 @@ void db_do_save_tab(Db* db, Tab_ptr tab, TabsColumn column) {
     m_string_clear(sql);
 }
 
-Tab_ptr db_do_create_tab(Db* db, TabList_ptr tabs) {
-    i32 res;
+tab_ptr db_do_create_tab(db_t* db, tab_list_ptr tabs) {
+    int32_t res;
     m_string_t sql;
     m_string_init(sql);
 
-    m_string_printf(sql, "INSERT INTO %s DEFAULT VALUES RETURNING ", tabs_table.name);
-    db_append_column_names(sql, &tabs_table);
+    m_string_printf(sql, "INSERT INTO %s DEFAULT VALUES RETURNING ", db_tabs_table.name);
+    db_append_column_names(sql, &db_tabs_table);
     sqlite3_stmt* stmt;
     res = sqlite3_prepare_v2(db->conn, m_string_get_cstr(sql), -1, &stmt, NULL);
     db_assert(db, res, SQLITE_OK, "sqlite3_prepare_v2()");
 
-    assert(sqlite3_column_count(stmt) == tabs_table.columns_count);
+    plat_assert(sqlite3_column_count(stmt) == db_tabs_table.columns_count);
     res = sqlite3_step(stmt);
     db_assert(db, res, SQLITE_ROW, "sqlite3_step()");
 
-    Tab tab;
+    tab_t tab;
     tab_init(tab);
     db_parse_tab(db, stmt, tab);
     tab_list_push_back_move(tabs, &tab);
-    Tab_ptr tab_ptr = *tab_list_back(tabs);
+    tab_ptr new_tab = *tab_list_back(tabs);
 
     res = sqlite3_finalize(stmt);
     db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
 
     m_string_clear(sql);
 
-    tab_list_update_positions(tabs);
-    return tab_ptr;
+    tab_list_update_positions(tabs, db);
+    return new_tab;
 }
 
-void db_do_delete_tab(Db* db, Tab_ptr tab, TabList_ptr tabs) {
-    TabId id = tab->id;
+void db_do_delete_tab(db_t* db, tab_ptr tab, tab_list_ptr tabs) {
+    tab_id_t id = tab->id;
     bool removed = false;
-    TabList_it it;
+    tab_list_it_t it;
     for(tab_list_it(it, tabs); !tab_list_end_p(it); tab_list_next(it)) {
         if(*tab_list_cref(it) == tab) {
             tab_list_remove(tabs, it);
@@ -143,14 +143,13 @@ void db_do_delete_tab(Db* db, Tab_ptr tab, TabList_ptr tabs) {
             break;
         }
     }
-    assert(removed);
-    UNUSED(removed);
+    plat_assert(removed);
 
-    i32 res;
+    int32_t res;
     m_string_t sql;
     m_string_init(sql);
 
-    m_string_printf(sql, "DELETE FROM %s WHERE id=?", tabs_table.name);
+    m_string_printf(sql, "DELETE FROM %s WHERE id=?", db_tabs_table.name);
     sqlite3_stmt* stmt;
     res = sqlite3_prepare_v2(db->conn, m_string_get_cstr(sql), -1, &stmt, NULL);
     db_assert(db, res, SQLITE_OK, "sqlite3_prepare_v2()");
@@ -166,5 +165,5 @@ void db_do_delete_tab(Db* db, Tab_ptr tab, TabList_ptr tabs) {
 
     m_string_clear(sql);
 
-    tab_list_update_positions(tabs);
+    tab_list_update_positions(tabs, db);
 }

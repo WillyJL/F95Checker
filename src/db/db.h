@@ -1,5 +1,7 @@
 #pragma once
 
+#include <plat/plat.h>
+
 #include "tables/_tables.h"
 
 #include "game/game.h"
@@ -8,39 +10,37 @@
 #include "types/label.h"
 #include "types/tab.h"
 
-#include <std.h>
+typedef struct db_t db_t;
 
-typedef struct Db Db;
+db_t* db_init();
 
-Db* db_init(void);
+void db_backup(db_t* db);
 
-void db_backup(Db* db);
+void db_load_settings(db_t* db, settings_t* settings, browser_list_ptr browsers, tab_list_ptr tabs);
+void db_save_setting(db_t* db, settings_t* settings, db_settings_column_t column);
 
-void db_load_settings(Db* db, Settings* settings);
-void db_save_setting(Db* db, Settings* settings, SettingsColumn column);
+void db_load_games(db_t* db, game_ptr_dict_ptr games, label_list_ptr labels, tab_list_ptr tabs);
+void db_save_game(db_t* db, game_t* game, db_games_column_t column);
+game_t* db_create_game(db_t* db, game_ptr_dict_ptr games, game_id_t id);
+void db_delete_game(db_t* db, game_t* game, game_ptr_dict_ptr games);
 
-void db_load_games(Db* db, GameDict_ptr games);
-void db_save_game(Db* db, Game* game, GamesColumn column);
-Game* db_create_game(Db* db, GameDict_ptr games, GameId id);
-void db_delete_game(Db* db, Game* game, GameDict_ptr games);
-
-GameTimelineEvent_ptr db_create_game_timeline_event(
-    Db* db,
-    Game* game,
-    GameTimelineEventType type,
+game_timeline_event_ptr db_create_game_timeline_event(
+    db_t* db,
+    game_t* game,
+    game_timeline_event_type_t type,
     m_string_list_ptr arguments);
 
-void db_load_tabs(Db* db, TabList_ptr tabs);
-void db_save_tab(Db* db, Tab_ptr tab, TabsColumn column);
-Tab_ptr db_create_tab(Db* db, TabList_ptr tabs);
-void db_delete_tab(Db* db, Tab_ptr tab, TabList_ptr tabs);
+void db_load_tabs(db_t* db, tab_list_ptr tabs);
+void db_save_tab(db_t* db, tab_ptr tab, db_tabs_column_t column);
+tab_ptr db_create_tab(db_t* db, tab_list_ptr tabs);
+void db_delete_tab(db_t* db, tab_ptr tab, tab_list_ptr tabs);
 
-void db_load_labels(Db* db, LabelList_ptr labels);
-void db_save_label(Db* db, Label_ptr label, LabelsColumn column);
-Label_ptr db_create_label(Db* db, LabelList_ptr labels);
-void db_delete_label(Db* db, Label_ptr label, LabelList_ptr labels);
+void db_load_labels(db_t* db, label_list_ptr labels);
+void db_save_label(db_t* db, label_ptr label, db_labels_column_t column);
+label_ptr db_create_label(db_t* db, label_list_ptr labels);
+void db_delete_label(db_t* db, label_ptr label, label_list_ptr labels);
 
-void db_load_cookies(Db* db, CookieDict_ptr cookies);
-void db_save_cookies(Db* db, CookieDict_ptr cookies);
+void db_load_cookies(db_t* db, cookie_dict_ptr cookies);
+void db_save_cookies(db_t* db, cookie_dict_ptr cookies);
 
-void db_free(Db* db);
+void db_free(db_t* db);

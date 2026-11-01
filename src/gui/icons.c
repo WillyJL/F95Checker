@@ -12,7 +12,7 @@
         (void*)icon_##icon_name##_pixels,            \
         icon_##icon_name##_width * 4);
 
-void gui_icons_init(Gui* gui) {
+void gui_icons_init(gui_t* gui) {
     gui->icons.icon = SDL_CreateSurfaceFromEmbeddedIcon(icon);
     gui->icons.logo = SDL_CreateSurfaceFromEmbeddedIcon(logo);
     gui->icons.paused = SDL_CreateSurfaceFromEmbeddedIcon(paused);
@@ -34,11 +34,11 @@ void gui_icons_init(Gui* gui) {
     gui->icons.refreshing[15] = SDL_CreateSurfaceFromEmbeddedIcon(refreshing16);
 }
 
-void gui_icons_free(Gui* gui) {
+void gui_icons_free(gui_t* gui) {
     SDL_DestroySurface(gui->icons.icon);
     SDL_DestroySurface(gui->icons.logo);
     SDL_DestroySurface(gui->icons.paused);
-    for(size_t i = 0; i < COUNT_OF(gui->icons.refreshing); i++) {
+    for(size_t i = 0; i < ARRAY_LEN(gui->icons.refreshing); i++) {
         SDL_DestroySurface(gui->icons.refreshing[i]);
     }
 }

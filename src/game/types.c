@@ -2,318 +2,490 @@
 
 #include <fonts/mdi.h>
 
-SMARTENUM_DEFINE(_GameCategory, GameCategory)
-
-SMARTENUM_DEFINE(_GameStatus, GameStatus)
-const GameStatusInfo game_status[1 + GameStatus_COUNT] = {
-    // clang-format off
-    [GameStatus_Normal] = {.color = {0.95f, 0.95f, 0.95f, 1.0f}, .icon = mdi_lightning_bolt_circle},
-    [GameStatus_Completed] = {.color = {0.0f, 0.87f, 0.0f, 1.0f}, .icon = mdi_checkbox_marked_circle},
-    [GameStatus_OnHold] = {.color = {0.0f, 0.5f, 0.95f, 1.0f}, .icon = mdi_pause_circle},
-    [GameStatus_Abandoned] = {.color = {0.87f, 0.2f, 0.2f, 1.0f}, .icon = mdi_close_circle},
-    [GameStatus_Unchecked] = {.color = {0.5f, 0.5f, 0.5f, 1.0f}, .icon = mdi_alert_circle},
-    [GameStatus_Custom] = {.color = {0.95f, 0.5f, 0.0f, 1.0f}, .icon = mdi_dots_horizontal_circle},
-    // clang-format on
-};
-
-SMARTENUM_DEFINE(_GameTag, GameTag)
-const GameTagInfo game_tag[1 + GameTag_COUNT] = {
-    [GameTag_2dGame] = {.text = "2d game"},
-    [GameTag_2dcg] = {.text = "2dcg"},
-    [GameTag_3dGame] = {.text = "3d game"},
-    [GameTag_3dcg] = {.text = "3dcg"},
-    [GameTag_Adventure] = {.text = "adventure"},
-    [GameTag_Ahegao] = {.text = "ahegao"},
-    [GameTag_AiCg] = {.text = "ai cg"},
-    [GameTag_AnalSex] = {.text = "anal sex"},
-    [GameTag_Animated] = {.text = "animated"},
-    [GameTag_AssetAddon] = {.text = "asset-addon"},
-    [GameTag_AssetAiShoujo] = {.text = "asset-ai-shoujo"},
-    [GameTag_AssetAnimal] = {.text = "asset-animal"},
-    [GameTag_AssetAnimation] = {.text = "asset-animation"},
-    [GameTag_AssetAudio] = {.text = "asset-audio"},
-    [GameTag_AssetBundle] = {.text = "asset-bundle"},
-    [GameTag_AssetCharacter] = {.text = "asset-character"},
-    [GameTag_AssetClothing] = {.text = "asset-clothing"},
-    [GameTag_AssetDazGen1] = {.text = "asset-daz-gen1"},
-    [GameTag_AssetDazGen2] = {.text = "asset-daz-gen2"},
-    [GameTag_AssetDazGen3] = {.text = "asset-daz-gen3"},
-    [GameTag_AssetDazGen8] = {.text = "asset-daz-gen8"},
-    [GameTag_AssetDazGen81] = {.text = "asset-daz-gen81"},
-    [GameTag_AssetDazGen9] = {.text = "asset-daz-gen9"},
-    [GameTag_AssetDazM4] = {.text = "asset-daz-m4"},
-    [GameTag_AssetDazV4] = {.text = "asset-daz-v4"},
-    [GameTag_AssetEnvironment] = {.text = "asset-environment"},
-    [GameTag_AssetExpression] = {.text = "asset-expression"},
-    [GameTag_AssetFemale] = {.text = "asset-female"},
-    [GameTag_AssetHair] = {.text = "asset-hair"},
-    [GameTag_AssetHdri] = {.text = "asset-hdri"},
-    [GameTag_AssetHoneySelect] = {.text = "asset-honey-select"},
-    [GameTag_AssetHoneySelect2] = {.text = "asset-honey-select2"},
-    [GameTag_AssetKoikatu] = {.text = "asset-koikatu"},
-    [GameTag_AssetLight] = {.text = "asset-light"},
-    [GameTag_AssetMale] = {.text = "asset-male"},
-    [GameTag_AssetMorph] = {.text = "asset-morph"},
-    [GameTag_AssetNonbinary] = {.text = "asset-nonbinary"},
-    [GameTag_AssetPlayhome] = {.text = "asset-playhome"},
-    [GameTag_AssetPlugin] = {.text = "asset-plugin"},
-    [GameTag_AssetPose] = {.text = "asset-pose"},
-    [GameTag_AssetProp] = {.text = "asset-prop"},
-    [GameTag_AssetScene] = {.text = "asset-scene"},
-    [GameTag_AssetScript] = {.text = "asset-script"},
-    [GameTag_AssetShader] = {.text = "asset-shader"},
-    [GameTag_AssetTexture] = {.text = "asset-texture"},
-    [GameTag_AssetUtility] = {.text = "asset-utility"},
-    [GameTag_AssetVehicle] = {.text = "asset-vehicle"},
-    [GameTag_Bdsm] = {.text = "bdsm"},
-    [GameTag_Bestiality] = {.text = "bestiality"},
-    [GameTag_BigAss] = {.text = "big ass"},
-    [GameTag_BigTits] = {.text = "big tits"},
-    [GameTag_Blackmail] = {.text = "blackmail"},
-    [GameTag_Bukkake] = {.text = "bukkake"},
-    [GameTag_Censored] = {.text = "censored"},
-    [GameTag_CharacterCreation] = {.text = "character creation"},
-    [GameTag_Cheating] = {.text = "cheating"},
-    [GameTag_Combat] = {.text = "combat"},
-    [GameTag_Corruption] = {.text = "corruption"},
-    [GameTag_Cosplay] = {.text = "cosplay"},
-    [GameTag_Creampie] = {.text = "creampie"},
-    [GameTag_DatingSim] = {.text = "dating sim"},
-    [GameTag_Dilf] = {.text = "dilf"},
-    [GameTag_Drugs] = {.text = "drugs"},
-    [GameTag_DystopianSetting] = {.text = "dystopian setting"},
-    [GameTag_Exhibitionism] = {.text = "exhibitionism"},
-    [GameTag_Fantasy] = {.text = "fantasy"},
-    [GameTag_FemaleProtagonist] = {.text = "female protagonist"},
-    [GameTag_Femaledomination] = {.text = "female domination"},
-    [GameTag_Footjob] = {.text = "footjob"},
-    [GameTag_Furry] = {.text = "furry"},
-    [GameTag_FutaTrans] = {.text = "futa/trans"},
-    [GameTag_FutaTransProtagonist] = {.text = "futa/trans protagonist"},
-    [GameTag_Gay] = {.text = "gay"},
-    [GameTag_GraphicViolence] = {.text = "graphic violence"},
-    [GameTag_Groping] = {.text = "groping"},
-    [GameTag_GroupSex] = {.text = "group sex"},
-    [GameTag_Handjob] = {.text = "handjob"},
-    [GameTag_Harem] = {.text = "harem"},
-    [GameTag_Horror] = {.text = "horror"},
-    [GameTag_Humiliation] = {.text = "humiliation"},
-    [GameTag_Humor] = {.text = "humor"},
-    [GameTag_Incest] = {.text = "incest"},
-    [GameTag_InternalView] = {.text = "internal view"},
-    [GameTag_Interracial] = {.text = "interracial"},
-    [GameTag_JapaneseGame] = {.text = "japanese game"},
-    [GameTag_KineticNovel] = {.text = "kinetic novel"},
-    [GameTag_Lactation] = {.text = "lactation"},
-    [GameTag_Lesbian] = {.text = "lesbian"},
-    [GameTag_Loli] = {.text = "loli"},
-    [GameTag_MaleProtagonist] = {.text = "male protagonist"},
-    [GameTag_Maledomination] = {.text = "male domination"},
-    [GameTag_Management] = {.text = "management"},
-    [GameTag_Masturbation] = {.text = "masturbation"},
-    [GameTag_Milf] = {.text = "milf"},
-    [GameTag_MindControl] = {.text = "mind control"},
-    [GameTag_MobileGame] = {.text = "mobile game"},
-    [GameTag_Monster] = {.text = "monster"},
-    [GameTag_MonsterGirl] = {.text = "monster girl"},
-    [GameTag_MultipleEndings] = {.text = "multiple endings"},
-    [GameTag_MultiplePenetration] = {.text = "multiple penetration"},
-    [GameTag_MultipleProtagonist] = {.text = "multiple protagonist"},
-    [GameTag_Necrophilia] = {.text = "necrophilia"},
-    [GameTag_NoSexualContent] = {.text = "no sexual content"},
-    [GameTag_Ntr] = {.text = "netorare"},
-    [GameTag_OralSex] = {.text = "oral sex"},
-    [GameTag_Paranormal] = {.text = "paranormal"},
-    [GameTag_Parody] = {.text = "parody"},
-    [GameTag_Platformer] = {.text = "platformer"},
-    [GameTag_PointClick] = {.text = "point & click"},
-    [GameTag_Possession] = {.text = "possession"},
-    [GameTag_Pov] = {.text = "pov"},
-    [GameTag_Pregnancy] = {.text = "pregnancy"},
-    [GameTag_Prostitution] = {.text = "prostitution"},
-    [GameTag_Puzzle] = {.text = "puzzle"},
-    [GameTag_Rape] = {.text = "rape"},
-    [GameTag_RealPorn] = {.text = "real porn"},
-    [GameTag_Religion] = {.text = "religion"},
-    [GameTag_Romance] = {.text = "romance"},
-    [GameTag_Rpg] = {.text = "rpg"},
-    [GameTag_Sandbox] = {.text = "sandbox"},
-    [GameTag_Scat] = {.text = "scat"},
-    [GameTag_SchoolSetting] = {.text = "school setting"},
-    [GameTag_SciFi] = {.text = "sci-fi"},
-    [GameTag_SexToys] = {.text = "sex toys"},
-    [GameTag_SexualHarassment] = {.text = "sexual harassment"},
-    [GameTag_Shooter] = {.text = "shooter"},
-    [GameTag_Shota] = {.text = "shota"},
-    [GameTag_SideScroller] = {.text = "side-scroller"},
-    [GameTag_Simulator] = {.text = "simulator"},
-    [GameTag_Sissification] = {.text = "sissification"},
-    [GameTag_Slave] = {.text = "slave"},
-    [GameTag_SleepSex] = {.text = "sleep sex"},
-    [GameTag_Spanking] = {.text = "spanking"},
-    [GameTag_Strategy] = {.text = "strategy"},
-    [GameTag_Stripping] = {.text = "stripping"},
-    [GameTag_Superpowers] = {.text = "superpowers"},
-    [GameTag_Swinging] = {.text = "swinging"},
-    [GameTag_Teasing] = {.text = "teasing"},
-    [GameTag_Tentacles] = {.text = "tentacles"},
-    [GameTag_TextBased] = {.text = "text based"},
-    [GameTag_Titfuck] = {.text = "titfuck"},
-    [GameTag_Trainer] = {.text = "trainer"},
-    [GameTag_Transformation] = {.text = "transformation"},
-    [GameTag_Trap] = {.text = "trap"},
-    [GameTag_TurnBasedCombat] = {.text = "turn based combat"},
-    [GameTag_Twins] = {.text = "twins"},
-    [GameTag_Urination] = {.text = "urination"},
-    [GameTag_VaginalSex] = {.text = "vaginal sex"},
-    [GameTag_Virgin] = {.text = "virgin"},
-    [GameTag_VirtualReality] = {.text = "virtual reality"},
-    [GameTag_Voiced] = {.text = "voiced"},
-    [GameTag_Vore] = {.text = "vore"},
-    [GameTag_Voyeurism] = {.text = "voyeurism"},
-};
-
-SMARTENUM_DEFINE(_GameTimelineEventType, GameTimelineEventType)
-const GameTimelineEventTypeInfo game_timeline_event_type[1 + GameTimelineEventType_COUNT] = {
-    // FIXME: update format specifiers for sprintf
-    [GameTimelineEventType_Added] =
+const game_status_info_t game_status[] = {
+    [GAME_STATUS_NORMAL] =
         {
-            .display = "Added",
+            .color = {0.95f, 0.95f, 0.95f, 1.0f},
+            .icon = mdi_lightning_bolt_circle,
+        },
+    [GAME_STATUS_COMPLETED] =
+        {
+            .color = {0.0f, 0.87f, 0.0f, 1.0f},
+            .icon = mdi_checkbox_marked_circle,
+        },
+    [GAME_STATUS_ON_HOLD] =
+        {
+            .color = {0.0f, 0.5f, 0.95f, 1.0f},
+            .icon = mdi_pause_circle,
+        },
+    [GAME_STATUS_ABANDONED] =
+        {
+            .color = {0.87f, 0.2f, 0.2f, 1.0f},
+            .icon = mdi_close_circle,
+        },
+    [GAME_STATUS_UNCHECKED] =
+        {
+            .color = {0.5f, 0.5f, 0.5f, 1.0f},
+            .icon = mdi_alert_circle,
+        },
+    [GAME_STATUS_CUSTOM] =
+        {
+            .color = {0.95f, 0.5f, 0.0f, 1.0f},
+            .icon = mdi_dots_horizontal_circle,
+        },
+    [GAME_STATUS_UNKNOWN] =
+        {
+            .color = {0.5f, 0.5f, 0.5f, 1.0f},
+            .icon = mdi_alert_circle,
+        },
+};
+
+const game_tag_info_t game_tag[] = {
+    [GAME_TAG_2D_GAME] = {.name = "2d game"},
+    [GAME_TAG_2DCG] = {.name = "2dcg"},
+    [GAME_TAG_3D_GAME] = {.name = "3d game"},
+    [GAME_TAG_3DCG] = {.name = "3dcg"},
+    [GAME_TAG_ADVENTURE] = {.name = "adventure"},
+    [GAME_TAG_AHEGAO] = {.name = "ahegao"},
+    [GAME_TAG_AI_CG] = {.name = "ai cg"},
+    [GAME_TAG_ANAL_SEX] = {.name = "anal sex"},
+    [GAME_TAG_ANIMATED] = {.name = "animated"},
+    [GAME_TAG_ASSET_ADDON] = {.name = "asset-addon"},
+    [GAME_TAG_ASSET_AI_SHOUJO] = {.name = "asset-ai-shoujo"},
+    [GAME_TAG_ASSET_ANIMAL] = {.name = "asset-animal"},
+    [GAME_TAG_ASSET_ANIMATION] = {.name = "asset-animation"},
+    [GAME_TAG_ASSET_AUDIO] = {.name = "asset-audio"},
+    [GAME_TAG_ASSET_BUNDLE] = {.name = "asset-bundle"},
+    [GAME_TAG_ASSET_CHARACTER] = {.name = "asset-character"},
+    [GAME_TAG_ASSET_CLOTHING] = {.name = "asset-clothing"},
+    [GAME_TAG_ASSET_DAZ_GEN1] = {.name = "asset-daz-gen1"},
+    [GAME_TAG_ASSET_DAZ_GEN2] = {.name = "asset-daz-gen2"},
+    [GAME_TAG_ASSET_DAZ_GEN3] = {.name = "asset-daz-gen3"},
+    [GAME_TAG_ASSET_DAZ_GEN8] = {.name = "asset-daz-gen8"},
+    [GAME_TAG_ASSET_DAZ_GEN81] = {.name = "asset-daz-gen81"},
+    [GAME_TAG_ASSET_DAZ_GEN9] = {.name = "asset-daz-gen9"},
+    [GAME_TAG_ASSET_DAZ_M4] = {.name = "asset-daz-m4"},
+    [GAME_TAG_ASSET_DAZ_V4] = {.name = "asset-daz-v4"},
+    [GAME_TAG_ASSET_ENVIRONMENT] = {.name = "asset-environment"},
+    [GAME_TAG_ASSET_EXPRESSION] = {.name = "asset-expression"},
+    [GAME_TAG_ASSET_FEMALE] = {.name = "asset-female"},
+    [GAME_TAG_ASSET_HAIR] = {.name = "asset-hair"},
+    [GAME_TAG_ASSET_HDRI] = {.name = "asset-hdri"},
+    [GAME_TAG_ASSET_HONEY_SELECT] = {.name = "asset-honey-select"},
+    [GAME_TAG_ASSET_HONEY_SELECT2] = {.name = "asset-honey-select2"},
+    [GAME_TAG_ASSET_KOIKATU] = {.name = "asset-koikatu"},
+    [GAME_TAG_ASSET_LIGHT] = {.name = "asset-light"},
+    [GAME_TAG_ASSET_MALE] = {.name = "asset-male"},
+    [GAME_TAG_ASSET_MORPH] = {.name = "asset-morph"},
+    [GAME_TAG_ASSET_NONBINARY] = {.name = "asset-nonbinary"},
+    [GAME_TAG_ASSET_PLAYHOME] = {.name = "asset-playhome"},
+    [GAME_TAG_ASSET_PLUGIN] = {.name = "asset-plugin"},
+    [GAME_TAG_ASSET_POSE] = {.name = "asset-pose"},
+    [GAME_TAG_ASSET_PROP] = {.name = "asset-prop"},
+    [GAME_TAG_ASSET_SCENE] = {.name = "asset-scene"},
+    [GAME_TAG_ASSET_SCRIPT] = {.name = "asset-script"},
+    [GAME_TAG_ASSET_SHADER] = {.name = "asset-shader"},
+    [GAME_TAG_ASSET_TEXTURE] = {.name = "asset-texture"},
+    [GAME_TAG_ASSET_UTILITY] = {.name = "asset-utility"},
+    [GAME_TAG_ASSET_VEHICLE] = {.name = "asset-vehicle"},
+    [GAME_TAG_BDSM] = {.name = "bdsm"},
+    [GAME_TAG_BESTIALITY] = {.name = "bestiality"},
+    [GAME_TAG_BIG_ASS] = {.name = "big ass"},
+    [GAME_TAG_BIG_TITS] = {.name = "big tits"},
+    [GAME_TAG_BLACKMAIL] = {.name = "blackmail"},
+    [GAME_TAG_BUKKAKE] = {.name = "bukkake"},
+    [GAME_TAG_CENSORED] = {.name = "censored"},
+    [GAME_TAG_CHARACTER_CREATION] = {.name = "character creation"},
+    [GAME_TAG_CHEATING] = {.name = "cheating"},
+    [GAME_TAG_COMBAT] = {.name = "combat"},
+    [GAME_TAG_CORRUPTION] = {.name = "corruption"},
+    [GAME_TAG_COSPLAY] = {.name = "cosplay"},
+    [GAME_TAG_CREAMPIE] = {.name = "creampie"},
+    [GAME_TAG_DATING_SIM] = {.name = "dating sim"},
+    [GAME_TAG_DILF] = {.name = "dilf"},
+    [GAME_TAG_DRUGS] = {.name = "drugs"},
+    [GAME_TAG_DYSTOPIAN_SETTING] = {.name = "dystopian setting"},
+    [GAME_TAG_EXHIBITIONISM] = {.name = "exhibitionism"},
+    [GAME_TAG_FANTASY] = {.name = "fantasy"},
+    [GAME_TAG_FEMALE_PROTAGONIST] = {.name = "female protagonist"},
+    [GAME_TAG_FEMALEDOMINATION] = {.name = "female domination"},
+    [GAME_TAG_FOOTJOB] = {.name = "footjob"},
+    [GAME_TAG_FURRY] = {.name = "furry"},
+    [GAME_TAG_FUTA_TRANS] = {.name = "futa/trans"},
+    [GAME_TAG_FUTA_TRANS_PROTAGONIST] = {.name = "futa/trans protagonist"},
+    [GAME_TAG_GAY] = {.name = "gay"},
+    [GAME_TAG_GRAPHIC_VIOLENCE] = {.name = "graphic violence"},
+    [GAME_TAG_GROPING] = {.name = "groping"},
+    [GAME_TAG_GROUP_SEX] = {.name = "group sex"},
+    [GAME_TAG_HANDJOB] = {.name = "handjob"},
+    [GAME_TAG_HAREM] = {.name = "harem"},
+    [GAME_TAG_HORROR] = {.name = "horror"},
+    [GAME_TAG_HUMILIATION] = {.name = "humiliation"},
+    [GAME_TAG_HUMOR] = {.name = "humor"},
+    [GAME_TAG_INCEST] = {.name = "incest"},
+    [GAME_TAG_INTERNAL_VIEW] = {.name = "internal view"},
+    [GAME_TAG_INTERRACIAL] = {.name = "interracial"},
+    [GAME_TAG_JAPANESE_GAME] = {.name = "japanese game"},
+    [GAME_TAG_KINETIC_NOVEL] = {.name = "kinetic novel"},
+    [GAME_TAG_LACTATION] = {.name = "lactation"},
+    [GAME_TAG_LESBIAN] = {.name = "lesbian"},
+    [GAME_TAG_LOLI] = {.name = "loli"},
+    [GAME_TAG_MALE_PROTAGONIST] = {.name = "male protagonist"},
+    [GAME_TAG_MALEDOMINATION] = {.name = "male domination"},
+    [GAME_TAG_MANAGEMENT] = {.name = "management"},
+    [GAME_TAG_MASTURBATION] = {.name = "masturbation"},
+    [GAME_TAG_MILF] = {.name = "milf"},
+    [GAME_TAG_MIND_CONTROL] = {.name = "mind control"},
+    [GAME_TAG_MOBILE_GAME] = {.name = "mobile game"},
+    [GAME_TAG_MONSTER] = {.name = "monster"},
+    [GAME_TAG_MONSTER_GIRL] = {.name = "monster girl"},
+    [GAME_TAG_MULTIPLE_ENDINGS] = {.name = "multiple endings"},
+    [GAME_TAG_MULTIPLE_PENETRATION] = {.name = "multiple penetration"},
+    [GAME_TAG_MULTIPLE_PROTAGONIST] = {.name = "multiple protagonist"},
+    [GAME_TAG_NECROPHILIA] = {.name = "necrophilia"},
+    [GAME_TAG_NO_SEXUAL_CONTENT] = {.name = "no sexual content"},
+    [GAME_TAG_NTR] = {.name = "netorare"},
+    [GAME_TAG_ORAL_SEX] = {.name = "oral sex"},
+    [GAME_TAG_PARANORMAL] = {.name = "paranormal"},
+    [GAME_TAG_PARODY] = {.name = "parody"},
+    [GAME_TAG_PLATFORMER] = {.name = "platformer"},
+    [GAME_TAG_POINT_CLICK] = {.name = "point & click"},
+    [GAME_TAG_POSSESSION] = {.name = "possession"},
+    [GAME_TAG_POV] = {.name = "pov"},
+    [GAME_TAG_PREGNANCY] = {.name = "pregnancy"},
+    [GAME_TAG_PROSTITUTION] = {.name = "prostitution"},
+    [GAME_TAG_PUZZLE] = {.name = "puzzle"},
+    [GAME_TAG_RAPE] = {.name = "rape"},
+    [GAME_TAG_REAL_PORN] = {.name = "real porn"},
+    [GAME_TAG_RELIGION] = {.name = "religion"},
+    [GAME_TAG_ROMANCE] = {.name = "romance"},
+    [GAME_TAG_RPG] = {.name = "rpg"},
+    [GAME_TAG_SANDBOX] = {.name = "sandbox"},
+    [GAME_TAG_SCAT] = {.name = "scat"},
+    [GAME_TAG_SCHOOL_SETTING] = {.name = "school setting"},
+    [GAME_TAG_SCI_FI] = {.name = "sci-fi"},
+    [GAME_TAG_SEX_TOYS] = {.name = "sex toys"},
+    [GAME_TAG_SEXUAL_HARASSMENT] = {.name = "sexual harassment"},
+    [GAME_TAG_SHOOTER] = {.name = "shooter"},
+    [GAME_TAG_SHOTA] = {.name = "shota"},
+    [GAME_TAG_SIDE_SCROLLER] = {.name = "side-scroller"},
+    [GAME_TAG_SIMULATOR] = {.name = "simulator"},
+    [GAME_TAG_SISSIFICATION] = {.name = "sissification"},
+    [GAME_TAG_SLAVE] = {.name = "slave"},
+    [GAME_TAG_SLEEP_SEX] = {.name = "sleep sex"},
+    [GAME_TAG_SPANKING] = {.name = "spanking"},
+    [GAME_TAG_STRATEGY] = {.name = "strategy"},
+    [GAME_TAG_STRIPPING] = {.name = "stripping"},
+    [GAME_TAG_SUPERPOWERS] = {.name = "superpowers"},
+    [GAME_TAG_SWINGING] = {.name = "swinging"},
+    [GAME_TAG_TEASING] = {.name = "teasing"},
+    [GAME_TAG_TENTACLES] = {.name = "tentacles"},
+    [GAME_TAG_TEXT_BASED] = {.name = "text based"},
+    [GAME_TAG_TITFUCK] = {.name = "titfuck"},
+    [GAME_TAG_TRAINER] = {.name = "trainer"},
+    [GAME_TAG_TRANSFORMATION] = {.name = "transformation"},
+    [GAME_TAG_TRAP] = {.name = "trap"},
+    [GAME_TAG_TURN_BASED_COMBAT] = {.name = "turn based combat"},
+    [GAME_TAG_TWINS] = {.name = "twins"},
+    [GAME_TAG_URINATION] = {.name = "urination"},
+    [GAME_TAG_VAGINAL_SEX] = {.name = "vaginal sex"},
+    [GAME_TAG_VIRGIN] = {.name = "virgin"},
+    [GAME_TAG_VIRTUAL_REALITY] = {.name = "virtual reality"},
+    [GAME_TAG_VOICED] = {.name = "voiced"},
+    [GAME_TAG_VORE] = {.name = "vore"},
+    [GAME_TAG_VOYEURISM] = {.name = "voyeurism"},
+    [GAME_TAG_UNKNOWN] = {.name = "unknown"},
+};
+
+const game_timeline_event_type_info_t game_timeline_event_type[] = {
+    // FIXME: update format specifiers for sprintf
+    [GAME_TIMELINE_EVENT_ADDED] =
+        {
+            .name = "Added",
             .icon = mdi_alert_decagram,
             .args_min = 0,
             .template = "Added to the library",
         },
-    [GameTimelineEventType_Launched] =
+    [GAME_TIMELINE_EVENT_LAUNCHED] =
         {
-            .display = "Launched",
+            .name = "Launched",
             .icon = mdi_play,
             .args_min = 1,
             .template = "Launched {}",
         },
-    [GameTimelineEventType_Finished] =
+    [GAME_TIMELINE_EVENT_FINISHED] =
         {
-            .display = "Finished",
+            .name = "Finished",
             .icon = mdi_flag_checkered,
             .args_min = 1,
             .template = "Finished {}",
         },
-    [GameTimelineEventType_Installed] =
+    [GAME_TIMELINE_EVENT_INSTALLED] =
         {
-            .display = "Installed",
+            .name = "Installed",
             .icon = mdi_download,
             .args_min = 1,
             .template = "Installed {}",
         },
-    [GameTimelineEventType_ChangedName] =
+    [GAME_TIMELINE_EVENT_CHANGED_NAME] =
         {
-            .display = "Changed name",
+            .name = "Changed name",
             .icon = mdi_spellcheck,
             .args_min = 2,
             .template = "Name changed from \"{}\" to \"{}\"",
         },
-    [GameTimelineEventType_ChangedStatus] =
+    [GAME_TIMELINE_EVENT_CHANGED_STATUS] =
         {
-            .display = "Changed status",
+            .name = "Changed status",
             .icon = mdi_lightning_bolt,
             .args_min = 2,
             .template = "Status changed from \"{}\" to \"{}\"",
         },
-    [GameTimelineEventType_ChangedVersion] =
+    [GAME_TIMELINE_EVENT_CHANGED_VERSION] =
         {
-            .display = "Changed version",
+            .name = "Changed version",
             .icon = mdi_star,
             .args_min = 2,
             .template = "Version changed from \"{}\" to \"{}\"",
         },
-    [GameTimelineEventType_ChangedDeveloper] =
+    [GAME_TIMELINE_EVENT_CHANGED_DEVELOPER] =
         {
-            .display = "Changed developer",
+            .name = "Changed developer",
             .icon = mdi_account,
             .args_min = 2,
             .template = "Developer changed from \"{}\" to \"{}\"",
         },
-    [GameTimelineEventType_ChangedType] =
+    [GAME_TIMELINE_EVENT_CHANGED_TYPE] =
         {
-            .display = "Changed type",
+            .name = "Changed type",
             .icon = mdi_shape,
             .args_min = 2,
             .template = "Type changed from \"{}\" to \"{}\"",
         },
-    [GameTimelineEventType_TagsAdded] =
+    [GAME_TIMELINE_EVENT_TAGS_ADDED] =
         {
-            .display = "Tags added",
+            .name = "Tags added",
             .icon = mdi_tag_plus,
             .args_min = 1,
             .template = "Tags were added: {}",
         },
-    [GameTimelineEventType_TagsRemoved] =
+    [GAME_TIMELINE_EVENT_TAGS_REMOVED] =
         {
-            .display = "Tags removed",
+            .name = "Tags removed",
             .icon = mdi_tag_minus,
             .args_min = 1,
             .template = "Tags were removed: {}",
         },
-    [GameTimelineEventType_ScoreIncreased] =
+    [GAME_TIMELINE_EVENT_SCORE_INCREASED] =
         {
-            .display = "Score increased",
+            .name = "Score increased",
             .icon = mdi_thumb_up,
             .args_min = 4,
             .template = "Forum score increased from {} ({}) to {} ({})",
         },
-    [GameTimelineEventType_ScoreDecreased] =
+    [GAME_TIMELINE_EVENT_SCORE_DECREASED] =
         {
-            .display = "Score decreased",
+            .name = "Score decreased",
             .icon = mdi_thumb_down,
             .args_min = 4,
             .template = "Forum score decreased from {} ({}) to {} ({})",
         },
-    [GameTimelineEventType_RecheckExpired] =
+    [GAME_TIMELINE_EVENT_RECHECK_EXPIRED] =
         {
-            .display = "Recheck expired",
+            .name = "Recheck expired",
             .icon = mdi_timer_sync,
             .args_min = 1,
             .template =
                 "Forcefully performed a full recheck because game has remained idle for {} day(s)",
         },
-    [GameTimelineEventType_RecheckUserReq] =
+    [GAME_TIMELINE_EVENT_RECHECK_USER_REQ] =
         {
-            .display = "Recheck requested",
+            .name = "Recheck requested",
             .icon = mdi_reload_alert,
             .args_min = 0,
             .template = "Forcefully performed a full recheck requested by user",
         },
 };
 
-SMARTENUM_DEFINE(_GameType, GameType)
-const GameTypeInfo game_type[1 + GameType_COUNT] = {
-    [GameType_ADRIFT] = {.color = {0.129f, 0.588f, 0.953f, 1.0f}, .category = GameCategory_Games},
-    [GameType_Flash] = {.color = {0.38f, 0.38f, 0.38f, 1.0f}, .category = GameCategory_Games},
-    [GameType_HTML] = {.color = {0.408f, 0.624f, 0.22f, 1.0f}, .category = GameCategory_Games},
-    [GameType_Java] = {.color = {0.322f, 0.651f, 0.69f, 1.0f}, .category = GameCategory_Games},
-    [GameType_Others] = {.color = {0.545f, 0.765f, 0.29f, 1.0f}, .category = GameCategory_Games},
-    [GameType_QSP] = {.color = {0.827f, 0.184f, 0.184f, 1.0f}, .category = GameCategory_Games},
-    [GameType_RAGS] = {.color = {1.0f, 0.596f, 0.0f, 1.0f}, .category = GameCategory_Games},
-    [GameType_RenPy] = {.color = {0.69f, 0.412f, 0.91f, 1.0f}, .category = GameCategory_Games},
-    [GameType_RPGM] = {.color = {0.129f, 0.588f, 0.953f, 1.0f}, .category = GameCategory_Games},
-    [GameType_Tads] = {.color = {0.129f, 0.588f, 0.953f, 1.0f}, .category = GameCategory_Games},
-    [GameType_Unity] = {.color = {0.996f, 0.349f, 0.004f, 1.0f}, .category = GameCategory_Games},
-    [GameType_UnrealEng] = {.color = {0.051f, 0.278f, 0.63f, 1.0f}, .category = GameCategory_Games},
-    [GameType_WebGL] = {.color = {0.996f, 0.349f, 0.004f, 1.0f}, .category = GameCategory_Games},
-    [GameType_WolfRPG] = {.color = {0.298f, 0.686f, 0.314f, 1.0f}, .category = GameCategory_Games},
-    [GameType_CG] = {.color = {0.875f, 0.796f, 0.216f, 1.0f}, .category = GameCategory_Media},
-    [GameType_Collection] = {.color = {0.38f, 0.38f, 0.38f, 1.0f}, .category = GameCategory_Media},
-    [GameType_Comics] = {.color = {1.0f, 0.596f, 0.0f, 1.0f}, .category = GameCategory_Media},
-    [GameType_GIF] = {.color = {0.012f, 0.663f, 0.957f, 1.0f}, .category = GameCategory_Media},
-    [GameType_Manga] = {.color = {0.059f, 0.698f, 0.988f, 1.0f}, .category = GameCategory_Media},
-    [GameType_Pinup] = {.color = {0.129f, 0.588f, 0.953f, 1.0f}, .category = GameCategory_Media},
-    [GameType_SiteRip] = {.color = {0.545f, 0.765f, 0.29f, 1.0f}, .category = GameCategory_Media},
-    [GameType_Video] = {.color = {1.0f, 0.596f, 0.0f, 1.0f}, .category = GameCategory_Media},
-    [GameType_CheatMod] = {.color = {0.827f, 0.184f, 0.184f, 1.0f}, .category = GameCategory_Misc},
-    [GameType_Mod] = {.color = {0.729f, 0.271f, 0.271f, 1.0f}, .category = GameCategory_Misc},
-    [GameType_README] = {.color = {0.863f, 0.078f, 0.235f, 1.0f}, .category = GameCategory_Misc},
-    [GameType_Request] = {.color = {0.827f, 0.184f, 0.184f, 1.0f}, .category = GameCategory_Misc},
-    [GameType_Tool] = {.color = {0.925f, 0.333f, 0.333f, 1.0f}, .category = GameCategory_Misc},
-    [GameType_Tutorial] = {.color = {0.925f, 0.333f, 0.333f, 1.0f}, .category = GameCategory_Misc},
-    [GameType_Misc] = {.color = {0.722f, 0.69f, 0.047f, 1.0f}, .category = GameCategory_Misc},
-    [GameType_Unchecked] = {.color = {0.224f, 0.224f, 0.224f, 1.0f}, .category = GameCategory_Misc},
+const game_type_info_t game_type[] = {
+    [GAME_TYPE_ADRIFT] =
+        {
+            .name = "ADRIFT",
+            .color = {0.129f, 0.588f, 0.953f, 1.0f},
+            .category = GAME_CATEGORY_GAMES,
+        },
+    [GAME_TYPE_FLASH] =
+        {
+            .name = "Flash",
+            .color = {0.38f, 0.38f, 0.38f, 1.0f},
+            .category = GAME_CATEGORY_GAMES,
+        },
+    [GAME_TYPE_GODOT] =
+        {
+            .name = "Godot",
+            .color = {0.0118f, 0.663f, 0.957f, 1.0f},
+            .category = GAME_CATEGORY_GAMES,
+        },
+    [GAME_TYPE_HTML] =
+        {
+            .name = "HTML",
+            .color = {0.408f, 0.624f, 0.22f, 1.0f},
+            .category = GAME_CATEGORY_GAMES,
+        },
+    [GAME_TYPE_JAVA] =
+        {
+            .name = "Java",
+            .color = {0.322f, 0.651f, 0.69f, 1.0f},
+            .category = GAME_CATEGORY_GAMES,
+        },
+    [GAME_TYPE_OTHERS] =
+        {
+            .name = "Others",
+            .color = {0.545f, 0.765f, 0.29f, 1.0f},
+            .category = GAME_CATEGORY_GAMES,
+        },
+    [GAME_TYPE_QSP] =
+        {
+            .name = "QSP",
+            .color = {0.827f, 0.184f, 0.184f, 1.0f},
+            .category = GAME_CATEGORY_GAMES,
+        },
+    [GAME_TYPE_RAGS] =
+        {
+            .name = "RAGS",
+            .color = {1.0f, 0.596f, 0.0f, 1.0f},
+            .category = GAME_CATEGORY_GAMES,
+        },
+    [GAME_TYPE_RENPY] =
+        {
+            .name = "RenPy",
+            .color = {0.69f, 0.412f, 0.91f, 1.0f},
+            .category = GAME_CATEGORY_GAMES,
+        },
+    [GAME_TYPE_RPGM] =
+        {
+            .name = "RPGM",
+            .color = {0.129f, 0.588f, 0.953f, 1.0f},
+            .category = GAME_CATEGORY_GAMES,
+        },
+    [GAME_TYPE_TADS] =
+        {
+            .name = "Tads",
+            .color = {0.129f, 0.588f, 0.953f, 1.0f},
+            .category = GAME_CATEGORY_GAMES,
+        },
+    [GAME_TYPE_UNITY] =
+        {
+            .name = "Unity",
+            .color = {0.996f, 0.349f, 0.00392f, 1.0f},
+            .category = GAME_CATEGORY_GAMES,
+        },
+    [GAME_TYPE_UNREAL_ENG] =
+        {
+            .name = "Unreal Eng",
+            .color = {0.051f, 0.278f, 0.631f, 1.0f},
+            .category = GAME_CATEGORY_GAMES,
+        },
+    [GAME_TYPE_WEBGL] =
+        {
+            .name = "WebGL",
+            .color = {0.996f, 0.349f, 0.00392f, 1.0f},
+            .category = GAME_CATEGORY_GAMES,
+        },
+    [GAME_TYPE_WOLF_RPG] =
+        {
+            .name = "Wolf RPG",
+            .color = {0.298f, 0.686f, 0.314f, 1.0f},
+            .category = GAME_CATEGORY_GAMES,
+        },
+    [GAME_TYPE_GIF] =
+        {
+            .name = "GIF",
+            .color = {0.0118f, 0.663f, 0.957f, 1.0f},
+            .category = GAME_CATEGORY_ANIMATIONS,
+        },
+    [GAME_TYPE_VIDEO] =
+        {
+            .name = "Video",
+            .color = {1.0f, 0.596f, 0.0f, 1.0f},
+            .category = GAME_CATEGORY_ANIMATIONS,
+        },
+    [GAME_TYPE_CG] =
+        {
+            .name = "CG",
+            .color = {0.875f, 0.796f, 0.216f, 1.0f},
+            .category = GAME_CATEGORY_COMICS,
+        },
+    [GAME_TYPE_COMICS] =
+        {
+            .name = "Comics",
+            .color = {1.0f, 0.596f, 0.0f, 1.0f},
+            .category = GAME_CATEGORY_COMICS,
+        },
+    [GAME_TYPE_MANGA] =
+        {
+            .name = "Manga",
+            .color = {0.0588f, 0.698f, 0.988f, 1.0f},
+            .category = GAME_CATEGORY_COMICS,
+        },
+    [GAME_TYPE_PINUP] =
+        {
+            .name = "Pinup",
+            .color = {0.129f, 0.588f, 0.953f, 1.0f},
+            .category = GAME_CATEGORY_COMICS,
+        },
+    [GAME_TYPE_CHEAT_MOD] =
+        {
+            .name = "Cheat Mod",
+            .color = {0.827f, 0.184f, 0.184f, 1.0f},
+            .category = GAME_CATEGORY_MISC,
+        },
+    [GAME_TYPE_MOD] =
+        {
+            .name = "Mod",
+            .color = {0.729f, 0.271f, 0.271f, 1.0f},
+            .category = GAME_CATEGORY_MISC,
+        },
+    [GAME_TYPE_README] =
+        {
+            .name = "README",
+            .color = {0.863f, 0.0784f, 0.235f, 1.0f},
+            .category = GAME_CATEGORY_MISC,
+        },
+    [GAME_TYPE_REQUEST] =
+        {
+            .name = "Request",
+            .color = {0.827f, 0.184f, 0.184f, 1.0f},
+            .category = GAME_CATEGORY_MISC,
+        },
+    [GAME_TYPE_TOOL] =
+        {
+            .name = "Tool",
+            .color = {0.925f, 0.333f, 0.333f, 1.0f},
+            .category = GAME_CATEGORY_MISC,
+        },
+    [GAME_TYPE_TUTORIAL] =
+        {
+            .name = "Tutorial",
+            .color = {0.925f, 0.333f, 0.333f, 1.0f},
+            .category = GAME_CATEGORY_MISC,
+        },
+    [GAME_TYPE_MISC] =
+        {
+            .name = "Misc",
+            .color = {0.722f, 0.69f, 0.0471f, 1.0f},
+            .category = GAME_CATEGORY_MISC,
+        },
+    [GAME_TYPE_UNCHECKED] =
+        {
+            .name = "Unchecked",
+            .color = {0.224f, 0.224f, 0.224f, 1.0f},
+            .category = GAME_CATEGORY_MISC,
+        },
+    [GAME_TYPE_UNKNOWN] =
+        {
+            .name = "Unknown",
+            .color = {0.224f, 0.224f, 0.224f, 1.0f},
+            .category = GAME_CATEGORY_MISC,
+        },
 };

@@ -1,84 +1,83 @@
 #pragma once
 
+#include <dcimgui/dcimgui.h>
+#include <plat/plat.h>
+
 #include "types.h"
 
 #include "browser/browser.h"
 #include "game/game.h"
-#include "path/path.h"
 #include "types/datetime.h"
 #include "types/tab.h"
 
-#include <dcimgui/dcimgui.h>
-
-#include <std.h>
-
-#define SETTINGS_DFLT_STYLE_ACCENT   "#d4202e"
-#define SETTINGS_DFLT_STYLE_ALT_BG   "#101010"
-#define SETTINGS_DFLT_STYLE_BG       "#0a0a0a"
-#define SETTINGS_DFLT_STYLE_BORDER   "#454545"
-#define SETTINGS_DFLT_STYLE_CORNERS  6
-#define SETTINGS_DFLT_STYLE_TEXT     "#ffffff"
-#define SETTINGS_DFLT_STYLE_TEXT_DIM "#808080"
+#define SETTINGS_DEF_STYLE_ACCENT   ("#d4202e")
+#define SETTINGS_DEF_STYLE_ALT_BG   ("#101010")
+#define SETTINGS_DEF_STYLE_BG       ("#0a0a0a")
+#define SETTINGS_DEF_STYLE_BORDER   ("#454545")
+#define SETTINGS_DEF_STYLE_CORNERS  (6)
+#define SETTINGS_DEF_STYLE_TEXT     ("#ffffff")
+#define SETTINGS_DEF_STYLE_TEXT_DIM ("#808080")
 
 typedef struct {
+    // FIXME: update from python version
     bool background_on_close;
-    i32 bg_notifs_interval;
-    i32 bg_refresh_interval;
-    Browser_ptr browser;
+    int32_t bg_notifs_interval;
+    int32_t bg_refresh_interval;
+    browser_ptr browser;
     m_string_t browser_custom_arguments;
     m_string_t browser_custom_executable;
     bool browser_html;
     bool browser_private;
-    f32 cell_image_ratio;
+    float32_t cell_image_ratio;
     bool check_notifs;
     bool compact_timeline;
     bool confirm_on_remove;
     bool copy_urls_as_bbcode;
     m_string_t datestamp_format;
-    Path* default_exe_dir[1 + Os_COUNT];
+    plat_path_t* default_exe_dir[_PLAT_OS_MAX];
     bool default_tab_is_new;
-    DisplayMode display_mode;
-    Tab_ptr display_tab;
-    Path* downloads_dir[1 + Os_COUNT];
+    display_mode_t display_mode;
+    tab_ptr display_tab;
+    plat_path_t* downloads_dir[_PLAT_OS_MAX];
     bool ext_background_add;
     bool ext_highlight_tags;
     bool ext_icon_glow;
     bool filter_all_tabs;
     bool fit_images;
-    i32 grid_columns;
-    bool hidden_timeline_events[1 + GameTimelineEventType_COUNT];
+    int32_t grid_columns;
+    bool hidden_timeline_events[_GAME_TIMELINE_EVENT_MAX];
     bool hide_empty_tabs;
     bool highlight_tags;
     bool ignore_semaphore_timeouts;
     bool independent_tab_views;
     bool insecure_ssl;
-    f32 interface_scaling;
-    Timestamp last_successful_refresh;
-    GameArray manual_sort_list;
+    float32_t interface_scaling;
+    timestamp_t last_successful_refresh;
+    game_ptr_array_t manual_sort_list;
     bool mark_installed_after_add;
-    i32 max_connections;
-    i32 max_retries;
+    int32_t max_connections;
+    int32_t max_retries;
     bool notifs_show_update_banner;
     bool play_gifs;
     bool play_gifs_unfocused;
     bool preload_nearby_images;
-    ProxyType proxy_type;
+    proxy_type_t proxy_type;
     m_string_t proxy_host;
-    i32 proxy_port;
+    int32_t proxy_port;
     m_string_t proxy_username;
     m_string_t proxy_password;
     bool quick_filters;
     bool refresh_archived_games;
     bool refresh_completed_games;
     bool render_when_unfocused;
-    i32 request_timeout;
+    int32_t request_timeout;
     bool rpc_enabled;
     m_string_t rpdl_password;
     m_string_t rpdl_token;
     m_string_t rpdl_username;
-    f32 scroll_amount;
+    float32_t scroll_amount;
     bool scroll_smooth;
-    f32 scroll_smooth_speed;
+    float32_t scroll_smooth_speed;
     bool select_executable_after_add;
     bool show_remove_btn;
     bool software_webview;
@@ -88,26 +87,26 @@ typedef struct {
     ImColor4 style_alt_bg;
     ImColor4 style_bg;
     ImColor4 style_border;
-    i32 style_corner_radius;
+    int32_t style_corner_radius;
     ImColor4 style_text;
     ImColor4 style_text_dim;
     bool table_header_outside_list;
-    TagHighlight tags_highlights[GameTag_COUNT];
-    TexCompress tex_compress;
+    tag_highlight_t tags_highlights[_GAME_TAG_MAX];
+    tex_compress_t tex_compress;
     bool tex_compress_replace;
     m_string_t timestamp_format;
     bool unload_offscreen_images;
     bool vsync;
     bool weighted_score;
-    i32 zoom_area;
+    int32_t zoom_area;
     bool zoom_enabled;
-    f32 zoom_times;
+    float32_t zoom_times;
 
-    GameIdArray _manual_sort_list_temp;
-} Settings;
+    game_id_array_t _manual_sort_list_temp;
+} settings_t;
 
-Settings* settings_init(void);
+settings_t* settings_init();
 
-void settings_after_games_load(Settings* settings, GameDict_ptr games);
+void settings_after_games_load(settings_t* settings, game_ptr_dict_ptr games);
 
-void settings_free(Settings* settings);
+void settings_free(settings_t* settings);
