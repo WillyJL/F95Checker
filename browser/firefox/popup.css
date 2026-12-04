@@ -1,0 +1,50 @@
+@font-face {
+    font-family: "MDI Custom";
+    src: url("fonts/mdi-webfont.ttf") format("truetype");
+}
+body {
+    margin: 0;
+    min-width: 180px;
+    max-width: 320px;
+    background: #262626;
+    color: #ffffff;
+    font: 14px/1.3 system-ui, sans-serif;
+}
+.header {
+    padding: 4px 6px;
+    font-weight: 600;
+    border-bottom: 1px solid #ffffff22;
+}
+#list {
+    max-height: 400px;
+    overflow-y: auto;
+}
+.entry {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.entry:hover {
+    background: var(--tab-color);
+    color: var(--tab-fg);
+}
+.entry .icon {
+    font-family: "MDI Custom";
+    font-size: 18px;
+    color: var(--tab-color);
+}
+.entry:hover .icon {
+    color: var(--tab-fg);
+}
+#status {
+    padding: 4px 6px;
+    color: #ff9a9a;
+}
+#status:empty {
+    display: none;
+}
