@@ -3,10 +3,11 @@
     "name": "F95Checker Browser Addon",
     "short_name": "F95Checker",
     "author": "WillyJL",
-    "version": "11.2.2.0",
+    "version": "11.2.2.1",
     "description": "Integration between the F95zone forum and the F95Checker app",
     "homepage_url": "https://github.com/WillyJL/F95Checker",
     "action": {
+        "default_popup": "popup.html",
         "default_icon": {
             "16": "icons/16.png",
             "32": "icons/32.png",
