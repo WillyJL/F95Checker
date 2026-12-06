@@ -87,6 +87,7 @@ async def poll_updates():
                 names = []
                 current_data = []
                 for update in updates["msg"]["data"]:
+                    cache.update_top_thread_id(int(update["thread_id"]))
                     name = cache.NAME_FORMAT.format(id=update["thread_id"])
                     names.append(name)
                     cached_data.hmget(
@@ -174,7 +175,12 @@ async def poll_versions():
     try:
         logger.info("Poll versions start")
 
-        names = [n async for n in cache.redis.scan_iter("thread:*", 10000, "hash")]
+        names = [
+            n
+            async for n in cache.redis.scan_iter(
+                cache.NAME_FORMAT.format(id="*"), 10000, "hash"
+            )
+        ]
         invalidate_cache = cache.redis.pipeline()
 
         for names_chunk in chunks(names, WATCH_VERSIONS_CHUNK_SIZE):
