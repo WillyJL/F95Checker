@@ -58,6 +58,7 @@ INTERNAL_KEYWORDS = (
     CACHED_WITH := "CACHED_WITH",
     LAST_CHANGE := "LAST_CHANGE",
     HASHED_META := "HASHED_META",
+    ID_OVER_TOP := "ID_OVER_TOP",
 )
 NAME_FORMAT = "thread:{id}"
 
@@ -167,11 +168,16 @@ async def get_thread(id: int, allow_stale=False) -> dict[str, str]:
 
 
 async def _is_thread_cache_outdated(id: int, name: str) -> bool:
-    last_cached, expire_time = await redis.hmget(name, (LAST_CACHED, EXPIRE_TIME))
+    last_cached, expire_time, id_over_top = await redis.hmget(
+        name, (LAST_CACHED, EXPIRE_TIME, ID_OVER_TOP)
+    )
     if last_cached and not expire_time:
         expire_time = int(last_cached) + CACHE_TTL
     # Never cached or cache expired
-    return not last_cached or time.time() >= int(expire_time)
+    if not last_cached or time.time() >= int(expire_time):
+        return True
+    # Was missing because it didn't exist yet, but newer threads exist now
+    return bool(id_over_top) and id < top_thread_id
 
 
 async def _maybe_update_thread_cache(id: int, name: str) -> None:
@@ -204,6 +210,8 @@ async def _update_thread_cache(id: int, name: str) -> None:
         }
         if result.error_flag == f95zone.ERROR_THREAD_MISSING.error_flag:
             new_fields[EXPIRE_TIME] = int(now + _missing_retry_delay(id))
+            if id > top_thread_id:
+                new_fields[ID_OVER_TOP] = 1
         if result.details:
             new_fields[INDEX_ERROR] += f": {result.details}"
         # Consider new error as a change
@@ -243,6 +251,7 @@ async def _update_thread_cache(id: int, name: str) -> None:
             new_fields[LAST_CHANGE] = int(now)
             logger.info(f"Data for {name} changed")
 
+    new_fields.setdefault(ID_OVER_TOP, "")
     new_fields[LAST_CACHED] = int(now)
     new_fields[CACHED_WITH] = meta.version
     if LAST_CHANGE not in old_fields and LAST_CHANGE not in new_fields:
