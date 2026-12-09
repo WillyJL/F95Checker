@@ -9,6 +9,7 @@
 - Personal Rating stars can be dragged and show a preview on hover (by @WillyJL)
 
 ### Fixed:
+- Fix update check failing on Windows when the system cert store is missing GitHub's Sectigo root (#330 by @menschenfracht)
 - Slow responses from cache api are now handled gracefully (by @WillyJL)
 - Fix libraries not being bundled on Linux (by @WillyJL)
 - Fix height shifting during verification and extraction of Donor DDL files (by @WillyJL)

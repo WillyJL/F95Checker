@@ -246,6 +246,14 @@ def setup():
     else:
         ssl_context = ssl.create_default_context()
 
+    if globals.os is Os.Windows:
+        # The Windows cert store can lag behind CA rotations.
+        # OpenSSL does not fetch missing issuers via AIA,
+        # so we add certifi's Mozilla bundle on top of the system store.
+        # https://github.com/WillyJL/F95Checker/issues/330
+        import certifi
+        ssl_context.load_verify_locations(cadata=certifi.contents())
+
     make_session()
 
     try:
