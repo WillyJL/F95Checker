@@ -577,7 +577,10 @@ async def login():
             while True:
                 (key, value) = await pipe.get_async()
                 new_cookies[key] = value
-                if "xf_user" in new_cookies:
+                # The login webview is private and starts without the app's cookies,
+                # so an xf_user event here is a real login.
+                # A stale xf_user already in new_cookies must not end the loop.
+                if key == "xf_user":
                     ret = True
                     break
         await asyncio.shield(db.update_cookies(new_cookies))
