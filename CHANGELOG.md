@@ -24,6 +24,7 @@
 - Support new F95zone article-style threads (by @WillyJL)
 - Handle newly-required login for latest updates search (by @WillyJL)
 - Keep old cookies for login so 2FA just needs the code (by @WillyJL)
+- Fix F95zone login window closing immediately when a stale xf_user cookie exists (by @menschenfracht)
 - Fix parsing of forum score and vote counts (by @WillyJL)
 - Fix race conditions with opening/closing popups (by @WillyJL)
 - Skip empty image links (by @WillyJL)
