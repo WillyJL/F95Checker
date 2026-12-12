@@ -800,7 +800,7 @@ def open_search_popup(query: str):
         )
         imgui.same_line()
         if imgui.button(f"{icons.magnify} Search") or activated:
-            async_thread.run(_f95zone_run_search(do_login=True))
+            async_thread.run(_f95zone_run_search())
 
         if real_query != ran_query:
             imgui.text_disabled("Note: the real search query is different because Latest Updates struggles searching some words/symbols")
@@ -832,7 +832,7 @@ def open_search_popup(query: str):
                 imgui.pop_disabled()
             if clicked:
                 async_thread.run(callbacks.add_games(result))
-    async def _f95zone_run_search(do_login):
+    async def _f95zone_run_search(do_login=True):
         nonlocal results, ran_query, real_query, ran_category, ran_search
         results = None
         ran_query = query
@@ -1742,19 +1742,19 @@ async def refresh(*games: Game, full=False, notifs=True, force_archived=False, f
                     msg=f"{count} item{'' if count == 1 else 's'} in your library {'has' if count == 1 else 'have'} received updates!",
                     attachment=image,
                 )
-    
+
         # Don't merge with previous errors, we only care about latest ones,
         # previous errors might have disappeared since then
         globals.api_errors.clear()
         globals.missing_threads.clear()
-    
+
         for id, api_error in api_errors.items():
             if api_error not in globals.api_errors:
                 globals.api_errors[api_error] = set()
             globals.api_errors[api_error].add(id)
         if globals.api_errors:
             utils.push_popup(type(globals.gui).draw_api_errors_popup, globals.gui).uuid = "api_errors"
-    
+
         globals.missing_threads.update(missing_threads)
         if globals.missing_threads:
             utils.push_popup(type(globals.gui).draw_missing_threads_popup, globals.gui).uuid = "missing_threads"
