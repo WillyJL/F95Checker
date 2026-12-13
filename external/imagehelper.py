@@ -152,7 +152,7 @@ def post_draw(draw_time: float):
                     image._load_cancelled = True
             else:
                 image._shown = False
-    for image in reversed(unload_queue):
+    for image in unload_queue.copy():
         image._unload()
         unload_queue.remove(image)
     # At least 1 apply per frame

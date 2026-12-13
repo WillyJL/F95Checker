@@ -1267,7 +1267,7 @@ async def check_notifs(standalone=True, retry=False):
             more=f"Response body:\n{str(res)[:10000]}\n\n{error.traceback()}",
         )
     globals.refresh_progress += 1
-    for popup in globals.popup_stack:
+    for popup in globals.popup_stack.copy():
         if popup.func is msgbox.msgbox and popup.args[0] == "Notifications":
             globals.popup_stack.remove(popup)
             globals.popup_stack_changed = True
@@ -1640,7 +1640,7 @@ try {{
         f"{icons.check} Yes": update_callback_wrapper,
         f"{icons.cancel} No": None
     }
-    for popup in globals.popup_stack:
+    for popup in globals.popup_stack.copy():
         if popup.func is msgbox.msgbox and popup.args[0] == "F95Checker update":
             globals.popup_stack.remove(popup)
             globals.popup_stack_changed = True
@@ -1712,7 +1712,7 @@ async def refresh(*games: Game, full=False, notifs=True, force_archived=False, f
 
     with globals.popup_stack_lock:
         # Close previous instances of these single-instance popups
-        for popup in globals.popup_stack:
+        for popup in globals.popup_stack.copy():
             if popup.func in (
                 type(globals.gui).draw_updates_popup,
                 type(globals.gui).draw_api_errors_popup,
