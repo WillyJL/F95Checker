@@ -5,6 +5,7 @@ import datetime as dt
 import logging
 import os
 import re
+import socket
 import sys
 
 import aiohttp
@@ -116,6 +117,7 @@ ERROR_INTERNAL_ERROR = IndexerError(
 async def lifespan():
     global session, cookies
     session = aiohttp.ClientSession(
+        connector=aiohttp.TCPConnector(family=socket.AF_INET),
         cookie_jar=aiohttp.DummyCookieJar(),
         timeout=TIMEOUT,
         headers={
