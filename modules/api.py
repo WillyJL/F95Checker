@@ -571,15 +571,17 @@ async def login():
             "cookies", f95_login_page,
             title="F95Checker: Login to F95zone",
             size=(500, 720),
-            use_f95_cookies=False,
+            use_f95_cookies=True,
             pipe=True,
         ) as pipe:
             while True:
                 (key, value) = await pipe.get_async()
-                new_cookies[key] = value
-                if "xf_user" in new_cookies:
+                # A stale xf_user already in new_cookies must not end the loop
+                if key == "xf_user" and value != new_cookies.get(key):
+                    new_cookies[key] = value
                     ret = True
                     break
+                new_cookies[key] = value
         await asyncio.shield(db.update_cookies(new_cookies))
         return ret
     except Exception:
