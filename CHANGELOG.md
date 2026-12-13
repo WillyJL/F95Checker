@@ -28,6 +28,7 @@
 - Fix parsing of forum score and vote counts (by @WillyJL)
 - Fix race conditions with opening/closing popups (by @WillyJL)
 - Skip empty image links (by @WillyJL)
+- Fix duplicate popup crashes and other iteration mutations (by @FaceCrap & @WillyJL)
 
 ## 11.2.1
 
