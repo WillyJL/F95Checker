@@ -24,6 +24,7 @@ from common.structs import (
     Os,
     SearchResult,
     Status,
+    Tab,
     ThreadMatch,
     TimelineEventType,
 )
@@ -796,7 +797,9 @@ async def add_games(*threads: list[ThreadMatch | SearchResult], force_summary=Fa
                 continue
             done.append(thread.id)
             if thread.id in globals.games:
-                dupes.append(globals.games[thread.id].name)
+                dupe = globals.games[thread.id]
+                dupe_tab = (dupe.tab.name or "New Tab") if dupe.tab else Tab.first_tab_label()[2:]
+                dupes.append(f"{dupe.name} (in tab: {dupe_tab})")
                 continue
             await db.create_game(thread)
             await db.load_games(thread.id)

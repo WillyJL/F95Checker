@@ -50,8 +50,9 @@ var getData = async () => {
     };
 };
 
-var addGame = async (url) => {
-    await rpcCall('POST', '/games/add', JSON.stringify([url]));
+// rpcTab: F95Checker tab id to put the game in, -1 or undefined for the first tab (Default / New)
+var addGame = async (url, rpcTab = -1) => {
+    await rpcCall('POST', '/games/add', JSON.stringify({ urls: [url], tab: rpcTab }));
     await sleep(0.5 * 1000);
     await update();
 };
@@ -114,7 +115,7 @@ var update = async () => {
     };
     const createNbsp = () => {
         const span = document.createElement('span');
-        span.style.display = 'inline-block';
+        span.style.display = 'label-append';
         span.innerHTML = '&nbsp;';
         return span;
     };
@@ -186,8 +187,8 @@ var update = async () => {
 
             if (!isImage && elem.children.length > 0) {
                 // Search page
-                container.style.fontSize = '1.2em';
-                container.style.verticalAlign = '-2px';
+                container.style.fontSize = '1.65em';
+                container.style.verticalAlign = '-5px';
                 const whitespaces = elem.querySelectorAll('span.label-append');
                 if(whitespaces.length > 0) {
                     const lastWhitespace = whitespaces[whitespaces.length - 1];
@@ -218,8 +219,9 @@ var update = async () => {
     const addPageIcon = () => {
         const id = extractThreadId(document.location);
         const container = createContainer();
-        container.style.fontSize = '1.3em';
-        container.style.verticalAlign = '-3px';
+        container.style.fontSize = '1em';
+        container.style.verticalAlign = '-1px';
+        container.style.margin = '0px';
         const title = document.getElementsByClassName('p-title-value')[0];
         if (title) {
             if (games.map(g => g.id).includes(id)) {

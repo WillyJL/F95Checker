@@ -1,6 +1,21 @@
+// Two methods to test: 
+// In Firefox Regular as a Temporary Extension or
+// In the Developer Edition as permanent unsigned extension
+//
+// In regular go to about:debugging#/runtime/this-firefox
+// click "Load Temporary Add-on..." and select 
+// browser/firefox/manifest.json from the folder. 
+// A .zip or .xpi also works, but the manifest is simpler.
+// It stays loaded until you close Firefox.
+//
+// In Developer Edition go to about:config, 
+// set "xpinstall.signatures.required" to false.
+// Then use about:addons, click the gear icon and 
+// "Install Add-on From File...", and pick a .zip or .xpi
 const rpcPort = 57095;
 const rpcURL = `http://127.0.0.1:${rpcPort}`;
 let games = [];
+let tabs = [];
 let settings = {};
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -36,6 +51,9 @@ const getData = async () => {
     let res;
     res = await rpcCall('GET', '/games', null);
     games = res ? await res.json() : [];
+    res = await rpcCall('GET', '/tabs', null);
+    tabs = res ? await res.json() : [];
+    buildMenus();
     res = await rpcCall('GET', '/settings', null);
     settings = res ? await res.json() : {
         "icon_glow": true,
@@ -44,8 +62,9 @@ const getData = async () => {
     };
 };
 
-const addGame = async (url, tabId) => {
-    await rpcCall('POST', '/games/add', JSON.stringify([url]), tabId);
+// rpcTab: F95Checker tab id to put the game in, -1 or undefined for the first tab (Default / New)
+const addGame = async (url, tabId, rpcTab = -1) => {
+    await rpcCall('POST', '/games/add', JSON.stringify({ urls: [url], tab: rpcTab }), tabId);
     await sleep(0.5 * 1000);
     await update(tabId);
 };
@@ -70,14 +89,13 @@ const update = async (tabId) => {
                         font: normal normal normal 24px/1 "MDI Custom";
                         font-size: inherit;
                         text-rendering: auto;
-                        line-height: inherit;
+                        /*line-height: inherit;*/
                         -webkit-font-smoothing: antialiased;
                         -moz-osx-font-smoothing: grayscale;
                     }
                     .mdi::before {
                         content: var(--mdi-i);
-                    }
-                `;
+                    }`;
                 styleTag.appendChild(document.createTextNode(cssContent));
                 document.head.appendChild(styleTag);
             };
@@ -96,6 +114,8 @@ const update = async (tabId) => {
                 const game = games.find(g => g.id === gameId);
                 icon.classList.add('mdi');
                 icon.style.setProperty('--mdi-i', `'${game.icon}'`);
+                icon.style.margin = '0';
+                icon.style.padding = '0';
                 let tooltiptext = 'This game is present in your F95Checker library!';
                 if (game.notes) {
                     tooltiptext += `\n\nNOTES: ${game.notes}`;
@@ -109,7 +129,7 @@ const update = async (tabId) => {
             };
             const createNbsp = () => {
                 const span = document.createElement('span');
-                span.style.display = 'inline-block';
+                span.classList.add('label-append');
                 span.innerHTML = '&nbsp;';
                 return span;
             };
@@ -181,8 +201,8 @@ const update = async (tabId) => {
 
                     if (!isImage && elem.children.length > 0) {
                         // Search page
-                        container.style.fontSize = '1.2em';
-                        container.style.verticalAlign = '-2px';
+                        container.style.fontSize = '1.65em';
+                        container.style.verticalAlign = '-5px';
                         const whitespaces = elem.querySelectorAll('span.label-append');
                         if(whitespaces.length > 0) {
                             const lastWhitespace = whitespaces[whitespaces.length - 1];
@@ -213,8 +233,9 @@ const update = async (tabId) => {
             const addPageIcon = () => {
                 const id = extractThreadId(document.location);
                 const container = createContainer();
-                container.style.fontSize = '1.3em';
-                container.style.verticalAlign = '-3px';
+                container.style.fontSize = '1em';
+                container.style.verticalAlign = '-1px';
+                container.style.margin = '0px';
                 const title = document.getElementsByClassName('p-title-value')[0];
                 if (title) {
                     if (games.map(g => g.id).includes(id)) {
@@ -303,30 +324,65 @@ chrome.webNavigation.onCompleted.addListener(
     { url: [{ hostSuffix: 'f95zone.to' }] }
 );
 
-// Click on extension icon
-chrome.browserAction.onClicked.addListener((tab) => {
-    addGame(tab.url, tab.id);
+// Choice made in the extension icon popup (popup.js)
+chrome.runtime.onMessage.addListener((msg) => {
+    if (msg && msg.type === 'add-to-tab') {
+        addGame(msg.url, msg.tabId, msg.rpcTab);
+    }
 });
 
 // Context menus
-chrome.contextMenus.create({
-    id: `add-page-to-f95checker`,
-    title: `Add this page to F95Checker`,
-    contexts: ['page'],
-    documentUrlPatterns: ['*://*.f95zone.to/threads/*'],
-});
-chrome.contextMenus.create({
-    id: `add-link-to-f95checker`,
-    title: `Add this link to F95Checker`,
-    contexts: ['link'],
-    targetUrlPatterns: ['*://*.f95zone.to/threads/*'],
-});
+// Each entry is a submenu listing the F95Checker tabs.
+// Submenu's are rebuilt whenever the tabs change.
+// Fallback to plain entries if F95Checker can't be reached.
+const menuEntries = [
+    {
+        id: 'add-page-to-f95checker',
+        title: 'Add this page to F95Checker',
+        contexts: ['page'],
+        documentUrlPatterns: ['*://*.f95zone.to/threads/*'],
+    },
+    {
+        id: 'add-link-to-f95checker',
+        title: 'Add this link to F95Checker',
+        contexts: ['link'],
+        targetUrlPatterns: ['*://*.f95zone.to/threads/*'],
+    },
+];
+let menusSignature = null;
+let menusBuilding = Promise.resolve();
+function buildMenus() {
+    // Chained so overlapping getData() calls can't interleave removeAll() and create()
+    menusBuilding = menusBuilding.then(() => new Promise((resolve) => {
+        const signature = JSON.stringify(tabs.map((t) => [t.id, t.name]));
+        if (signature === menusSignature) {
+            resolve();
+            return;
+        }
+        menusSignature = signature;
+        chrome.contextMenus.removeAll(() => {
+            for (const entry of menuEntries) {
+                chrome.contextMenus.create(entry);
+                for (const tab of tabs) {
+                    chrome.contextMenus.create({
+                        id: `${entry.id}:${tab.id}`,
+                        parentId: entry.id,
+                        title: tab.name.replace(/&/g, '&&'),
+                        contexts: entry.contexts,
+                    });
+                }
+            }
+            resolve();
+        });
+    }));
+}
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-    switch (info.menuItemId) {
+    const [action, rpcTab] = String(info.menuItemId).split(':');
+    switch (action) {
         case 'add-link-to-f95checker':
         case 'add-page-to-f95checker':
-            addGame(info.linkUrl || info.pageUrl, tab.id);
+            addGame(info.linkUrl || info.pageUrl, tab.id, rpcTab === undefined ? -1 : parseInt(rpcTab));
             break;
     }
 });
