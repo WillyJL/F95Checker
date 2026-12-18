@@ -152,7 +152,7 @@ def post_draw(draw_time: float):
                     image._load_cancelled = True
             else:
                 image._shown = False
-    for image in reversed(unload_queue):
+    for image in unload_queue.copy():
         image._unload()
         unload_queue.remove(image)
     # At least 1 apply per frame
@@ -711,12 +711,15 @@ class ImageHelper:
         with (_load_decode_gif_sem if getattr(image, "n_frames", 1) > 1 else contextlib.nullcontext()), _load_decode_sem, image:
             self.width, self.height = image.size
             first_frame = True
+            image_size = image.size
             for frame in ImageSequence.Iterator(image):
                 if self._load_cancelled:
                     self.loading = False
                     self._textures.clear()
                     self.frame_durations.clear()
                     return
+                if frame.size != image_size:
+                    frame = frame.resize(image_size)
                 if frame.mode == "RGB":
                     texture = frame.tobytes("raw", "RGBX")
                 elif frame.mode == "RGBA":

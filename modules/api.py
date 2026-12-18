@@ -246,6 +246,14 @@ def setup():
     else:
         ssl_context = ssl.create_default_context()
 
+    if globals.os is Os.Windows:
+        # The Windows cert store can lag behind CA rotations.
+        # OpenSSL does not fetch missing issuers via AIA,
+        # so we add certifi's Mozilla bundle on top of the system store.
+        # https://github.com/WillyJL/F95Checker/issues/330
+        import certifi
+        ssl_context.load_verify_locations(cadata=certifi.contents())
+
     make_session()
 
     try:
@@ -571,15 +579,17 @@ async def login():
             "cookies", f95_login_page,
             title="F95Checker: Login to F95zone",
             size=(500, 720),
-            use_f95_cookies=False,
+            use_f95_cookies=True,
             pipe=True,
         ) as pipe:
             while True:
                 (key, value) = await pipe.get_async()
-                new_cookies[key] = value
-                if "xf_user" in new_cookies:
+                # A stale xf_user already in new_cookies must not end the loop
+                if key == "xf_user" and value != new_cookies.get(key):
+                    new_cookies[key] = value
                     ret = True
                     break
+                new_cookies[key] = value
         await asyncio.shield(db.update_cookies(new_cookies))
         return ret
     except Exception:
@@ -800,7 +810,7 @@ def open_search_popup(query: str):
         )
         imgui.same_line()
         if imgui.button(f"{icons.magnify} Search") or activated:
-            async_thread.run(_f95zone_run_search(do_login=True))
+            async_thread.run(_f95zone_run_search())
 
         if real_query != ran_query:
             imgui.text_disabled("Note: the real search query is different because Latest Updates struggles searching some words/symbols")
@@ -832,7 +842,7 @@ def open_search_popup(query: str):
                 imgui.pop_disabled()
             if clicked:
                 async_thread.run(callbacks.add_games(result))
-    async def _f95zone_run_search(do_login):
+    async def _f95zone_run_search(do_login=True):
         nonlocal results, ran_query, real_query, ran_category, ran_search
         results = None
         ran_query = query
@@ -1267,7 +1277,7 @@ async def check_notifs(standalone=True, retry=False):
             more=f"Response body:\n{str(res)[:10000]}\n\n{error.traceback()}",
         )
     globals.refresh_progress += 1
-    for popup in globals.popup_stack:
+    for popup in globals.popup_stack.copy():
         if popup.func is msgbox.msgbox and popup.args[0] == "Notifications":
             globals.popup_stack.remove(popup)
             globals.popup_stack_changed = True
@@ -1640,7 +1650,7 @@ try {{
         f"{icons.check} Yes": update_callback_wrapper,
         f"{icons.cancel} No": None
     }
-    for popup in globals.popup_stack:
+    for popup in globals.popup_stack.copy():
         if popup.func is msgbox.msgbox and popup.args[0] == "F95Checker update":
             globals.popup_stack.remove(popup)
             globals.popup_stack_changed = True
@@ -1712,7 +1722,7 @@ async def refresh(*games: Game, full=False, notifs=True, force_archived=False, f
 
     with globals.popup_stack_lock:
         # Close previous instances of these single-instance popups
-        for popup in globals.popup_stack:
+        for popup in globals.popup_stack.copy():
             if popup.func in (
                 type(globals.gui).draw_updates_popup,
                 type(globals.gui).draw_api_errors_popup,
@@ -1742,19 +1752,19 @@ async def refresh(*games: Game, full=False, notifs=True, force_archived=False, f
                     msg=f"{count} item{'' if count == 1 else 's'} in your library {'has' if count == 1 else 'have'} received updates!",
                     attachment=image,
                 )
-    
+
         # Don't merge with previous errors, we only care about latest ones,
         # previous errors might have disappeared since then
         globals.api_errors.clear()
         globals.missing_threads.clear()
-    
+
         for id, api_error in api_errors.items():
             if api_error not in globals.api_errors:
                 globals.api_errors[api_error] = set()
             globals.api_errors[api_error].add(id)
         if globals.api_errors:
             utils.push_popup(type(globals.gui).draw_api_errors_popup, globals.gui).uuid = "api_errors"
-    
+
         globals.missing_threads.update(missing_threads)
         if globals.missing_threads:
             utils.push_popup(type(globals.gui).draw_missing_threads_popup, globals.gui).uuid = "missing_threads"

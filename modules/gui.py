@@ -1097,7 +1097,7 @@ class MainGUI():
                             # Popups
                             open_popup_count = 0
                             ran_popups = []
-                            for popup in globals.popup_stack:
+                            for popup in globals.popup_stack.copy():
                                 opened, closed = popup()
                                 ran_popups.append(f"{popup.uuid}: opened={opened} {popup.func}()")
                                 if closed:

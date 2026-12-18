@@ -9,6 +9,7 @@
 - Personal Rating stars can be dragged and show a preview on hover (by @WillyJL)
 
 ### Fixed:
+- Fix update check failing on Windows when the system cert store is missing GitHub's Sectigo root (#330 by @menschenfracht)
 - Slow responses from cache api are now handled gracefully (by @WillyJL)
 - Fix libraries not being bundled on Linux (by @WillyJL)
 - Fix height shifting during verification and extraction of Donor DDL files (by @WillyJL)
@@ -23,10 +24,12 @@
 - Support new F95zone masked download links (by @WillyJL)
 - Support new F95zone article-style threads (by @WillyJL)
 - Handle newly-required login for latest updates search (by @WillyJL)
-- Keep old cookies for login so 2FA just needs the code (by @WillyJL)
+- Keep old cookies for login so 2FA just needs the code (by @WillyJL & @menschenfracht)
 - Fix parsing of forum score and vote counts (by @WillyJL)
 - Fix race conditions with opening/closing popups (by @WillyJL)
 - Skip empty image links (by @WillyJL)
+- Fix duplicate popup crashes and other iteration mutations (by @FaceCrap & @WillyJL)
+- Fix size-changing GIFs (by @WillyJL)
 
 ## 11.2.1
 

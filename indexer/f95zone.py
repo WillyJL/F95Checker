@@ -5,6 +5,7 @@ import datetime as dt
 import logging
 import os
 import re
+import socket
 import sys
 
 import aiohttp
@@ -115,7 +116,19 @@ ERROR_INTERNAL_ERROR = IndexerError(
 @contextlib.asynccontextmanager
 async def lifespan():
     global session, cookies
+
+    async def on_request_redirect(
+        session, ctx, params: aiohttp.TraceRequestRedirectParams
+    ):
+        logger.debug(
+            f"Redirect: {params.response.status} {params.method} {params.url} -> {params.response.headers.get('Location')}"
+        )
+
+    trace_config = aiohttp.TraceConfig()
+    trace_config.on_request_redirect.append(on_request_redirect)
+
     session = aiohttp.ClientSession(
+        connector=aiohttp.TCPConnector(family=socket.AF_INET),
         cookie_jar=aiohttp.DummyCookieJar(),
         timeout=TIMEOUT,
         headers={
@@ -125,6 +138,7 @@ async def lifespan():
                 f"aiohttp/{aiohttp.__version__}"
             ),
         },
+        trace_configs=[trace_config],
     )
     cookies = {
         "xf_user": os.environ.get("COOKIE_XF_USER"),
