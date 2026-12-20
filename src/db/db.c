@@ -95,7 +95,7 @@ static void db_append_backup_id(m_string_ptr str) {
     m_string_init_printf(
         id_str,
         "_v%s_%04d%02d%02d_%02d%02d%02d_%ld",
-        F95CHECKER_VERSION,
+        PLAT_APP_VERSION,
         tm.tm_year + 1900,
         tm.tm_mon + 1,
         tm.tm_mday,

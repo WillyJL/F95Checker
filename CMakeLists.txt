@@ -35,8 +35,6 @@ target_compile_options(${PROJECT_NAME} PRIVATE "-Wall" "-Wextra" "-Werror")
 target_compile_options(${PROJECT_NAME} PRIVATE "-Wno-error=unused-function" "-Wno-error=unused-label" "-Wno-error=unused-parameter" "-Wno-error=unused-variable" "-Wno-error=unused-but-set-variable")
 target_compile_options(${PROJECT_NAME} PRIVATE "-flto=auto")
 target_link_options(${PROJECT_NAME} PRIVATE "-fuse-ld=lld")
-string(TOUPPER "${PROJECT_NAME}" PROJECT_NAME_UPPER)
-target_compile_definitions(${PROJECT_NAME} PRIVATE ${PROJECT_NAME_UPPER}_VERSION="${CMAKE_PROJECT_VERSION}")
 target_link_libraries(${PROJECT_NAME} "-static-libgcc" "-static-libstdc++")
 
 # Clangd
@@ -58,7 +56,7 @@ set(Python_EXECUTABLE "${CMAKE_CURRENT_BINARY_DIR}/venv/bin/python")
 
 # plat
 add_subdirectory(lib/plat EXCLUDE_FROM_ALL)
-target_compile_definitions(plat PRIVATE PLAT_APP_VERSION="${PROJECT_NAME} ${CMAKE_PROJECT_VERSION}")
+target_compile_definitions(plat PUBLIC PLAT_APP_NAME="${PROJECT_NAME}" PLAT_APP_VERSION="${CMAKE_PROJECT_VERSION}")
 target_link_libraries(${PROJECT_NAME} plat)
 
 # argtable3

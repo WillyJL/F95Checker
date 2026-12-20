@@ -3,7 +3,7 @@
 
 #include <argtable3.h>
 
-#define PFX "F95Checker"
+#define PFX PLAT_APP_NAME
 
 #define MAIN_DEF_LOG_LEVEL (PLAT_LOG_LEVEL_INFO)
 
@@ -82,7 +82,7 @@ int main(int argc, char** argv) {
     }
 
     plat_init();
-    PLAT_LOG_I(PFX, "Initializing v" F95CHECKER_VERSION "...");
+    PLAT_LOG_I(PFX, "Initializing v" PLAT_APP_VERSION "...");
     const plat_time_ms_t init_start = plat_time_get_mono_ms();
 
     app_t* app = app_init();

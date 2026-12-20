@@ -205,7 +205,7 @@ void gui_ui_draw(gui_t* gui) {
 
     ImGui_Text("Hello, World!");
 
-    ImGui_Text("Version: " F95CHECKER_VERSION " WIP");
+    ImGui_Text("Version: " PLAT_APP_VERSION " WIP");
 
     ImGui_Text("FPS: %.1f", (float64_t)gui->io->Framerate);
 

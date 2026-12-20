@@ -75,7 +75,7 @@ void gui_ui_game_icons(gui_t* gui, game_t* game) {
         }
         if(ImGui_BeginItemTooltip()) {
             ImGui_PushStyleVarImVec2(ImGuiStyleVar_ItemSpacing, (ImVec2){0, 0});
-            ImGui_TextUnformatted("This game has new tags F95Checker did not recognize:");
+            ImGui_TextUnformatted("This game has new tags " PLAT_APP_NAME " did not recognize:");
             for each(m_string_t*, unknown_tag, m_string_list_t, game->unknown_tags) {
                 ImGui_TextDisabled(" - %s", m_string_get_cstr(*unknown_tag));
             }

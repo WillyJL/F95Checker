@@ -61,7 +61,7 @@ static void gui_tray_callback_quit(void* ctx, SDL_TrayEntry* invoker) {
 }
 
 bool gui_tray_init(gui_t* gui) {
-    gui->tray = SDL_CreateTray(gui->icons.logo, "F95Checker WIP C Rewrite");
+    gui->tray = SDL_CreateTray(gui->icons.logo, PLAT_APP_NAME " WIP C Rewrite");
     if(gui->tray == NULL) {
         gui_perror("SDL_CreateTray()");
         return false;
@@ -73,7 +73,7 @@ bool gui_tray_init(gui_t* gui) {
     gui->tray_items.watermark = SDL_InsertTrayEntryAt(
         gui->tray_menu,
         -1,
-        "F95Checker " F95CHECKER_VERSION,
+        PLAT_APP_NAME " " PLAT_APP_VERSION,
         SDL_TRAYENTRY_BUTTON);
     SDL_SetTrayEntryCallback(gui->tray_items.watermark, gui_tray_callback_watermark, gui);
 

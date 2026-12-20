@@ -11,7 +11,7 @@ bool gui_window_init(gui_t* gui) {
     // FIXME: handle DPI correctly
     // TODO: see if still needs to draw one frame hidden on other platforms, linux wayland doesnt
     gui->window = SDL_CreateWindow(
-        "F95Checker WIP C Rewrite",
+        PLAT_APP_NAME " WIP C Rewrite",
         1280,
         720,
         SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN);
@@ -167,7 +167,7 @@ void gui_window_new_frame(gui_t* gui) {
 
     ImGui_PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui_Begin(
-        "F95Checker",
+        PLAT_APP_NAME,
         NULL,
         ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar |
