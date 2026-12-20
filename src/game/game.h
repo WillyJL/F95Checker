@@ -74,10 +74,33 @@ M_ARRAY_DEF(game_ptr_array, game_ptr, M_OPL_game_ptr()) // FIXME: huh
 M_DICT_OA_DEF2(game_index, tab_id_t, game_ptr_array_t)
 #define M_OPL_game_index_t() M_DICT_OPLIST(game_index, M_OPL_tab_id_t(), M_OPL_game_ptr_array_t())
 
-// Pass manual_sort_list to use manual sorting, missing games are appended to it and true is returned
+typedef enum : uint8_t {
+    GAME_SORT_KEY_NONE = 0,
+    GAME_SORT_KEY_TYPE,
+    GAME_SORT_KEY_NAME,
+    GAME_SORT_KEY_DEVELOPER,
+    GAME_SORT_KEY_LAST_UPDATED,
+    GAME_SORT_KEY_LAST_LAUNCHED,
+    GAME_SORT_KEY_ADDED_ON,
+    GAME_SORT_KEY_FINISHED,
+    GAME_SORT_KEY_INSTALLED,
+    GAME_SORT_KEY_RATING,
+    GAME_SORT_KEY_NOTES,
+    GAME_SORT_KEY_STATUS,
+    GAME_SORT_KEY_SCORE,
+} game_sort_key_t;
+
+typedef struct {
+    game_sort_key_t key;
+    bool ascending;
+} game_sort_spec_t;
+
+// Sort specs are in priority order, pass manual_sort_list to use manual sorting instead,
+// missing games are appended to it and true is returned
 bool game_index_rebuild(
     game_index_ptr game_index,
-    ImGuiTableSortSpecs* sort_specs,
+    const game_sort_spec_t* sort_specs,
+    size_t sort_specs_count,
     game_ptr_dict_ptr games,
     tab_list_ptr tabs,
     game_ptr_array_ptr manual_sort_list);

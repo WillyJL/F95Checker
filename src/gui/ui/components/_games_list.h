@@ -35,6 +35,7 @@ typedef struct {
     const char* header;
     ImGuiTableColumnFlags flags;
     bool ghost;
+    game_sort_key_t sort_key;
 } games_list_column_info_t;
 extern const games_list_column_info_t games_list_column[];
 plat_static_assert(

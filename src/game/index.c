@@ -1,12 +1,5 @@
 #include "game.h"
 
-#include "gui/ui/components/_games_list.h"
-
-// TODO: i dont like this, find ways to clean up this mess
-// array of structs with function pointers would work
-// but clang has no warning for incomplete array initializers
-// so adding new columns would not give an error here so could forget to add here
-
 static int32_t game_index_sort_asc_type(game_t* const* a, game_t* const* b) {
     return strcasecmp(game_type[(*a)->type].name, game_type[(*b)->type].name);
 }
@@ -113,65 +106,56 @@ static int32_t game_index_sort_unchecked(game_t* const* a, game_t* const* b) {
     return ((*a)->type == GAME_TYPE_UNCHECKED) < ((*b)->type == GAME_TYPE_UNCHECKED);
 }
 
-static void game_index_sort_array(game_ptr_array_ptr game_array, ImGuiTableSortSpecs* sort_specs) {
+static void game_index_sort_array(
+    game_ptr_array_ptr game_array,
+    const game_sort_spec_t* sort_specs,
+    size_t sort_specs_count) {
     // Iterate in reverse for proper multi-sort ordering
-    for(int32_t i = sort_specs->SpecsCount - 1; i >= 0; i--) {
-        const ImGuiTableColumnSortSpecs* sort_spec = &sort_specs->Specs[i];
+    for(size_t i = sort_specs_count; i-- > 0;) {
         int32_t (*sort_func)(game_t* const*, game_t* const*) = NULL;
-        const bool sort_asc = sort_spec->SortDirection == ImGuiSortDirection_Ascending;
+        const bool sort_asc = sort_specs[i].ascending;
 
-        switch((games_list_column_t)sort_spec->ColumnIndex) {
-        case _GAMES_LIST_COLUMN_MAX:
-        case GAMES_LIST_COLUMN_MANUAL_SORT:
-        case GAMES_LIST_COLUMN_VERSION:
-        case GAMES_LIST_COLUMN_FINISHED_VERSION:
-        case GAMES_LIST_COLUMN_INSTALLED_VERSION:
-        case GAMES_LIST_COLUMN_STATUS_AFTER_NAME:
-        case GAMES_LIST_COLUMN_SEPARATOR:
-        case GAMES_LIST_COLUMN_LAUNCH_BUTTON:
-        case GAMES_LIST_COLUMN_OPEN_URL_BUTTON:
-        case GAMES_LIST_COLUMN_COPY_URL_BUTTON:
-        case GAMES_LIST_COLUMN_OPEN_FOLDER_BUTTON:
-            // Not sortable
+        switch(sort_specs[i].key) {
+        case GAME_SORT_KEY_NONE:
             break;
-        case GAMES_LIST_COLUMN_TYPE:
+        case GAME_SORT_KEY_TYPE:
             sort_func = sort_asc ? &game_index_sort_asc_type : &game_index_sort_desc_type;
             break;
-        case GAMES_LIST_COLUMN_NAME:
+        case GAME_SORT_KEY_NAME:
             sort_func = sort_asc ? &game_index_sort_asc_name : &game_index_sort_desc_name;
             break;
-        case GAMES_LIST_COLUMN_DEVELOPER:
+        case GAME_SORT_KEY_DEVELOPER:
             sort_func = sort_asc ? &game_index_sort_asc_developer :
                                    &game_index_sort_desc_developer;
             break;
-        case GAMES_LIST_COLUMN_LAST_UPDATED:
+        case GAME_SORT_KEY_LAST_UPDATED:
             sort_func = sort_asc ? &game_index_sort_asc_last_updated :
                                    &game_index_sort_desc_last_updated;
             break;
-        case GAMES_LIST_COLUMN_LAST_LAUNCHED:
+        case GAME_SORT_KEY_LAST_LAUNCHED:
             sort_func = sort_asc ? &game_index_sort_asc_last_launched :
                                    &game_index_sort_desc_last_launched;
             break;
-        case GAMES_LIST_COLUMN_ADDED_ON:
+        case GAME_SORT_KEY_ADDED_ON:
             sort_func = sort_asc ? &game_index_sort_asc_added_on : &game_index_sort_desc_added_on;
             break;
-        case GAMES_LIST_COLUMN_FINISHED_CHECKBOX:
+        case GAME_SORT_KEY_FINISHED:
             sort_func = sort_asc ? &game_index_sort_asc_finished : &game_index_sort_desc_finished;
             break;
-        case GAMES_LIST_COLUMN_INSTALLED_CHECKBOX:
+        case GAME_SORT_KEY_INSTALLED:
             sort_func = sort_asc ? &game_index_sort_asc_installed :
                                    &game_index_sort_desc_installed;
             break;
-        case GAMES_LIST_COLUMN_RATING:
+        case GAME_SORT_KEY_RATING:
             sort_func = sort_asc ? &game_index_sort_asc_rating : &game_index_sort_desc_rating;
             break;
-        case GAMES_LIST_COLUMN_NOTES:
+        case GAME_SORT_KEY_NOTES:
             sort_func = sort_asc ? &game_index_sort_asc_notes : &game_index_sort_desc_notes;
             break;
-        case GAMES_LIST_COLUMN_STATUS_OWN_COLUMN:
+        case GAME_SORT_KEY_STATUS:
             sort_func = sort_asc ? &game_index_sort_asc_status : &game_index_sort_desc_status;
             break;
-        case GAMES_LIST_COLUMN_SCORE:
+        case GAME_SORT_KEY_SCORE:
             // FIXME: use weighted score if set
             sort_func = sort_asc ? &game_index_sort_asc_score : &game_index_sort_desc_score;
             break;
@@ -218,7 +202,8 @@ static bool game_index_fill_array(
 
 bool game_index_rebuild(
     game_index_ptr game_index,
-    ImGuiTableSortSpecs* sort_specs,
+    const game_sort_spec_t* sort_specs,
+    size_t sort_specs_count,
     game_ptr_dict_ptr games,
     tab_list_ptr tabs,
     game_ptr_array_ptr manual_sort_list) {
@@ -234,7 +219,7 @@ bool game_index_rebuild(
         manual_sort_list);
     // TODO: also do filtering
     if(manual_sort_list == NULL) {
-        game_index_sort_array(game_array, sort_specs);
+        game_index_sort_array(game_array, sort_specs, sort_specs_count);
     }
     // FIXME: check if sorting each bucket after splitting based on tabs is faster
 

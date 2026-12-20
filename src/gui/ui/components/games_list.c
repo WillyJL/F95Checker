@@ -69,6 +69,7 @@ const games_list_column_info_t games_list_column[] = {
             .label = mdi_book_information_variant " Type",
             .header = "Type",
             .flags = ImGuiTableColumnFlags_NoResize,
+            .sort_key = GAME_SORT_KEY_TYPE,
         },
     [GAMES_LIST_COLUMN_NAME] =
         {
@@ -77,6 +78,7 @@ const games_list_column_info_t games_list_column[] = {
             .header = "Name",
             .flags = ImGuiTableColumnFlags_NoHide | ImGuiTableColumnFlags_WidthStretch |
                      ImGuiTableColumnFlags_DefaultSort,
+            .sort_key = GAME_SORT_KEY_NAME,
         },
     [GAMES_LIST_COLUMN_DEVELOPER] =
         {
@@ -84,6 +86,7 @@ const games_list_column_info_t games_list_column[] = {
             .label = mdi_account " Developer",
             .header = "Developer",
             .flags = ImGuiTableColumnFlags_DefaultHide | ImGuiTableColumnFlags_WidthStretch,
+            .sort_key = GAME_SORT_KEY_DEVELOPER,
         },
     [GAMES_LIST_COLUMN_LAST_UPDATED] =
         {
@@ -91,6 +94,7 @@ const games_list_column_info_t games_list_column[] = {
             .label = mdi_update " Last Updated",
             .header = "Last Updated",
             .flags = ImGuiTableColumnFlags_PreferSortDescending | ImGuiTableColumnFlags_NoResize,
+            .sort_key = GAME_SORT_KEY_LAST_UPDATED,
         },
     [GAMES_LIST_COLUMN_LAST_LAUNCHED] =
         {
@@ -99,6 +103,7 @@ const games_list_column_info_t games_list_column[] = {
             .header = "Last Launched",
             .flags = ImGuiTableColumnFlags_DefaultHide |
                      ImGuiTableColumnFlags_PreferSortDescending | ImGuiTableColumnFlags_NoResize,
+            .sort_key = GAME_SORT_KEY_LAST_LAUNCHED,
         },
     [GAMES_LIST_COLUMN_ADDED_ON] =
         {
@@ -107,6 +112,7 @@ const games_list_column_info_t games_list_column[] = {
             .header = "Added On",
             .flags = ImGuiTableColumnFlags_DefaultHide |
                      ImGuiTableColumnFlags_PreferSortDescending | ImGuiTableColumnFlags_NoResize,
+            .sort_key = GAME_SORT_KEY_ADDED_ON,
         },
     [GAMES_LIST_COLUMN_FINISHED_CHECKBOX] =
         {
@@ -114,6 +120,7 @@ const games_list_column_info_t games_list_column[] = {
             .label = mdi_flag_checkered " Finished Checkbox",
             .header = mdi_flag_checkered,
             .flags = ImGuiTableColumnFlags_NoResize,
+            .sort_key = GAME_SORT_KEY_FINISHED,
         },
     [GAMES_LIST_COLUMN_INSTALLED_CHECKBOX] =
         {
@@ -121,6 +128,7 @@ const games_list_column_info_t games_list_column[] = {
             .label = mdi_download " Installed Checkbox",
             .header = mdi_download,
             .flags = ImGuiTableColumnFlags_NoResize,
+            .sort_key = GAME_SORT_KEY_INSTALLED,
         },
     [GAMES_LIST_COLUMN_RATING] =
         {
@@ -129,6 +137,7 @@ const games_list_column_info_t games_list_column[] = {
             .header = "Rating",
             .flags = ImGuiTableColumnFlags_DefaultHide |
                      ImGuiTableColumnFlags_PreferSortDescending | ImGuiTableColumnFlags_NoResize,
+            .sort_key = GAME_SORT_KEY_RATING,
         },
     [GAMES_LIST_COLUMN_NOTES] =
         {
@@ -136,6 +145,7 @@ const games_list_column_info_t games_list_column[] = {
             .label = mdi_draw_pen " Notes",
             .header = "Notes",
             .flags = ImGuiTableColumnFlags_DefaultHide | ImGuiTableColumnFlags_WidthStretch,
+            .sort_key = GAME_SORT_KEY_NOTES,
         },
     [GAMES_LIST_COLUMN_OPEN_URL_BUTTON] =
         {
@@ -166,6 +176,7 @@ const games_list_column_info_t games_list_column[] = {
             .label = mdi_checkbox_marked_circle " Status (own column)",
             .header = "##Status (own column)",
             .flags = ImGuiTableColumnFlags_DefaultHide | ImGuiTableColumnFlags_NoResize,
+            .sort_key = GAME_SORT_KEY_STATUS,
         },
     [GAMES_LIST_COLUMN_SCORE] =
         {
@@ -174,6 +185,7 @@ const games_list_column_info_t games_list_column[] = {
             .header = mdi_message_star,
             .flags = ImGuiTableColumnFlags_DefaultHide |
                      ImGuiTableColumnFlags_PreferSortDescending | ImGuiTableColumnFlags_NoResize,
+            .sort_key = GAME_SORT_KEY_SCORE,
         },
 };
 
@@ -198,9 +210,20 @@ static void gui_ui_games_list_tick_index(gui_t* gui, ImGuiTableSortSpecs* sort_s
 
     if(gui->ui_state.need_game_index_rebuild) {
         gui->ui_state.need_game_index_rebuild = false;
+        game_sort_spec_t game_sort_specs[_GAMES_LIST_COLUMN_MAX];
+        size_t game_sort_specs_count = 0;
+        for(int32_t i = 0; i < sort_specs->SpecsCount; i++) {
+            const ImGuiTableColumnSortSpecs* sort_spec = &sort_specs->Specs[i];
+            plat_assert(sort_spec->ColumnIndex < _GAMES_LIST_COLUMN_MAX);
+            game_sort_specs[game_sort_specs_count++] = (game_sort_spec_t){
+                .key = games_list_column[sort_spec->ColumnIndex].sort_key,
+                .ascending = sort_spec->SortDirection == ImGuiSortDirection_Ascending,
+            };
+        }
         const bool manual_sort_list_changed = game_index_rebuild(
             gui->ui_state.game_index,
-            sort_specs,
+            game_sort_specs,
+            game_sort_specs_count,
             gui->app->games,
             gui->app->tabs,
             is_manual_sort ? gui->app->settings->manual_sort_list : NULL);
