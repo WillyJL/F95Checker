@@ -8,7 +8,7 @@
 #define DB_THREAD_STACK (1024 * 1024)
 
 static plat_thread_result_t db_thread(void* ctx);
-static bool db_handle_message(db_t* db, const db_message_t* message);
+static bool db_handle_message(db_t* db, db_message_t* message);
 
 static plat_path_t* db_data_dir() {
 #if PLAT_OS == PLAT_OS_WINDOWS
@@ -68,7 +68,7 @@ db_t* db_init() {
     return db;
 }
 
-static void db_send_message_async(db_t* db, const db_message_t message) {
+static void db_send_message_async(db_t* db, db_message_t message) {
     // Messages from the db thread to itself are handled inline, queueing could deadlock if full
     if(plat_thread_get_current() == db->thread) {
         db_handle_message(db, &message);
@@ -388,7 +388,14 @@ ImColor4 sqlite3_column_imcolor4(sqlite3_stmt* stmt, int32_t col) {
     return im_color;
 }
 
-int32_t sqlite3_bind_imcolor4(sqlite3_stmt* stmt, int32_t param, ImColor4 im_color) {
+db_value_t db_value_json(json_object* json) {
+    const char* text = json_object_to_json_string_ext(
+        json,
+        JSON_C_TO_STRING_PLAIN | JSON_C_TO_STRING_NOSLASHESCAPE);
+    return (db_value_t){.type = DB_VALUE_TYPE_TEXT, .text = strdup(text)};
+}
+
+db_value_t db_value_imcolor4(ImColor4 im_color) {
     char hex_color[8];
     int32_t res = snprintf(
         hex_color,
@@ -400,7 +407,88 @@ int32_t sqlite3_bind_imcolor4(sqlite3_stmt* stmt, int32_t param, ImColor4 im_col
     if(res != sizeof(hex_color) - 1) {
         strlcpy(hex_color, "#FFFFFF", sizeof(hex_color));
     }
-    return sqlite3_bind_text(stmt, param, hex_color, -1, SQLITE_TRANSIENT);
+    return (db_value_t){.type = DB_VALUE_TYPE_TEXT, .text = strdup(hex_color)};
+}
+
+static int32_t sqlite3_bind_db_value(sqlite3_stmt* stmt, int32_t param, const db_value_t* value) {
+    switch(value->type) {
+    case DB_VALUE_TYPE_NULL:
+        return sqlite3_bind_null(stmt, param);
+    case DB_VALUE_TYPE_INT:
+        return sqlite3_bind_int64(stmt, param, value->i);
+    case DB_VALUE_TYPE_FLOAT:
+        return sqlite3_bind_double(stmt, param, value->f);
+    case DB_VALUE_TYPE_TEXT:
+        return sqlite3_bind_text(stmt, param, value->text, -1, SQLITE_STATIC);
+    }
+    return SQLITE_MISUSE;
+}
+
+static void db_value_free(db_value_t* value) {
+    if(value->type == DB_VALUE_TYPE_TEXT) {
+        free(value->text);
+    }
+}
+
+void db_save_column(
+    db_t* db,
+    const db_table_t* table,
+    size_t column,
+    int64_t row_id,
+    db_value_t value) {
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_SAVE_COLUMN,
+        .save.column =
+            {
+                .table = table,
+                .index = column,
+                .row_id = row_id,
+                .value = value,
+            },
+    };
+    db_send_message_async(db, message);
+}
+
+static void db_do_save_column(
+    db_t* db,
+    const db_table_t* table,
+    size_t column,
+    int64_t row_id,
+    const db_value_t* value) {
+    const db_column_t* primary_key = NULL;
+    for(size_t col = 0; col < table->columns_count; col++) {
+        if(table->columns[col].primary_key) {
+            primary_key = &table->columns[col];
+            break;
+        }
+    }
+    plat_assert(primary_key != NULL);
+
+    int32_t res;
+    m_string_t sql;
+    m_string_init_printf(
+        sql,
+        "UPDATE %s SET %s=? WHERE %s=?",
+        table->name,
+        table->columns[column].name,
+        primary_key->name);
+    sqlite3_stmt* stmt;
+    res = sqlite3_prepare_v2(db->conn, m_string_get_cstr(sql), -1, &stmt, NULL);
+    db_assert(db, res, SQLITE_OK, "sqlite3_prepare_v2()");
+
+    res = sqlite3_bind_db_value(stmt, 1, value);
+    db_assert(db, res, SQLITE_OK, "sqlite3_bind_db_value()");
+
+    res = sqlite3_bind_int64(stmt, 2, row_id);
+    db_assert(db, res, SQLITE_OK, "sqlite3_bind_int64()");
+
+    res = sqlite3_step(stmt);
+    db_assert(db, res, SQLITE_DONE, "sqlite3_step()");
+
+    res = sqlite3_finalize(stmt);
+    db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
+
+    m_string_clear(sql);
 }
 
 void db_load_settings(db_t* db, settings_t* settings, browser_list_ptr browsers, tab_list_ptr tabs) {
@@ -416,18 +504,6 @@ void db_load_settings(db_t* db, settings_t* settings, browser_list_ptr browsers,
     db_send_message_blocking(db, message);
 }
 
-void db_save_setting(db_t* db, settings_t* settings, db_settings_column_t column) {
-    const db_message_t message = {
-        .type = DB_MESSAGE_TYPE_SAVE_SETTING,
-        .save.setting =
-            {
-                .ptr = settings,
-                .column = column,
-            },
-    };
-    db_send_message_async(db, message);
-}
-
 void db_load_games(db_t* db, game_ptr_dict_ptr games, label_list_ptr labels, tab_list_ptr tabs) {
     const db_message_t message = {
         .type = DB_MESSAGE_TYPE_LOAD_GAMES,
@@ -439,18 +515,6 @@ void db_load_games(db_t* db, game_ptr_dict_ptr games, label_list_ptr labels, tab
             },
     };
     db_send_message_blocking(db, message);
-}
-
-void db_save_game(db_t* db, game_t* game, db_games_column_t column) {
-    const db_message_t message = {
-        .type = DB_MESSAGE_TYPE_SAVE_GAME,
-        .save.game =
-            {
-                .ptr = game,
-                .column = column,
-            },
-    };
-    db_send_message_async(db, message);
 }
 
 game_t* db_create_game(db_t* db, game_ptr_dict_ptr games, game_id_t id) {
@@ -508,18 +572,6 @@ void db_load_tabs(db_t* db, tab_list_ptr tabs) {
     db_send_message_blocking(db, message);
 }
 
-void db_save_tab(db_t* db, tab_ptr tab, db_tabs_column_t column) {
-    const db_message_t message = {
-        .type = DB_MESSAGE_TYPE_SAVE_TAB,
-        .save.tab =
-            {
-                .ptr = tab,
-                .column = column,
-            },
-    };
-    db_send_message_async(db, message);
-}
-
 tab_ptr db_create_tab(db_t* db, tab_list_ptr tabs) {
     tab_ptr tab;
     const db_message_t message = {
@@ -552,18 +604,6 @@ void db_load_labels(db_t* db, label_list_ptr labels) {
         .load.labels = labels,
     };
     db_send_message_blocking(db, message);
-}
-
-void db_save_label(db_t* db, label_ptr label, db_labels_column_t column) {
-    const db_message_t message = {
-        .type = DB_MESSAGE_TYPE_SAVE_LABEL,
-        .save.label =
-            {
-                .ptr = label,
-                .column = column,
-            },
-    };
-    db_send_message_async(db, message);
 }
 
 label_ptr db_create_label(db_t* db, label_list_ptr labels) {
@@ -611,12 +651,22 @@ void db_save_cookies(db_t* db, cookie_dict_ptr cookies) {
     db_send_message_blocking(db, message);
 }
 
-static bool db_handle_message(db_t* db, const db_message_t* message) {
+static bool db_handle_message(db_t* db, db_message_t* message) {
     switch(message->type) {
     case DB_MESSAGE_TYPE_QUIT:
         return true;
     case DB_MESSAGE_TYPE_BACKUP:
         db_do_backup(db);
+        break;
+
+    case DB_MESSAGE_TYPE_SAVE_COLUMN:
+        db_do_save_column(
+            db,
+            message->save.column.table,
+            message->save.column.index,
+            message->save.column.row_id,
+            &message->save.column.value);
+        db_value_free(&message->save.column.value);
         break;
 
     case DB_MESSAGE_TYPE_LOAD_SETTINGS:
@@ -626,9 +676,6 @@ static bool db_handle_message(db_t* db, const db_message_t* message) {
             message->load.settings.browsers,
             message->load.settings.tabs);
         break;
-    case DB_MESSAGE_TYPE_SAVE_SETTING:
-        db_do_save_setting(db, message->save.setting.ptr, message->save.setting.column);
-        break;
 
     case DB_MESSAGE_TYPE_LOAD_GAMES:
         db_do_load_games(
@@ -636,9 +683,6 @@ static bool db_handle_message(db_t* db, const db_message_t* message) {
             message->load.games.ptr,
             message->load.games.labels,
             message->load.games.tabs);
-        break;
-    case DB_MESSAGE_TYPE_SAVE_GAME:
-        db_do_save_game(db, message->save.game.ptr, message->save.game.column);
         break;
     case DB_MESSAGE_TYPE_CREATE_GAME:
         *message->create.game.out = db_do_create_game(
@@ -661,9 +705,6 @@ static bool db_handle_message(db_t* db, const db_message_t* message) {
     case DB_MESSAGE_TYPE_LOAD_TABS:
         db_do_load_tabs(db, message->load.tabs);
         break;
-    case DB_MESSAGE_TYPE_SAVE_TAB:
-        db_do_save_tab(db, message->save.tab.ptr, message->save.tab.column);
-        break;
     case DB_MESSAGE_TYPE_CREATE_TAB:
         *message->create.tab.out = db_do_create_tab(db, message->create.tab.tabs);
         break;
@@ -673,9 +714,6 @@ static bool db_handle_message(db_t* db, const db_message_t* message) {
 
     case DB_MESSAGE_TYPE_LOAD_LABELS:
         db_do_load_labels(db, message->load.labels);
-        break;
-    case DB_MESSAGE_TYPE_SAVE_LABEL:
-        db_do_save_label(db, message->save.label.ptr, message->save.label.column);
         break;
     case DB_MESSAGE_TYPE_CREATE_LABEL:
         *message->create.label.out = db_do_create_label(db, message->create.label.labels);
@@ -694,12 +732,60 @@ static bool db_handle_message(db_t* db, const db_message_t* message) {
     return false;
 }
 
+// Backups need a WAL checkpoint and loads can run migrations, neither works inside a transaction
+static bool db_message_can_batch(const db_message_t* message) {
+    switch(message->type) {
+    case DB_MESSAGE_TYPE_SAVE_COLUMN:
+    case DB_MESSAGE_TYPE_CREATE_GAME:
+    case DB_MESSAGE_TYPE_DELETE_GAME:
+    case DB_MESSAGE_TYPE_CREATE_GAME_TIMELINE_EVENT:
+    case DB_MESSAGE_TYPE_CREATE_TAB:
+    case DB_MESSAGE_TYPE_DELETE_TAB:
+    case DB_MESSAGE_TYPE_CREATE_LABEL:
+    case DB_MESSAGE_TYPE_DELETE_LABEL:
+    case DB_MESSAGE_TYPE_SAVE_COOKIES:
+        return true;
+    case DB_MESSAGE_TYPE_QUIT:
+    case DB_MESSAGE_TYPE_BACKUP:
+    case DB_MESSAGE_TYPE_LOAD_SETTINGS:
+    case DB_MESSAGE_TYPE_LOAD_GAMES:
+    case DB_MESSAGE_TYPE_LOAD_TABS:
+    case DB_MESSAGE_TYPE_LOAD_LABELS:
+    case DB_MESSAGE_TYPE_LOAD_COOKIES:
+        return false;
+    }
+    return false;
+}
+
+static void db_exec(db_t* db, const char* sql) {
+    int32_t res = sqlite3_exec(db->conn, sql, NULL, NULL, NULL);
+    db_assert(db, res, SQLITE_OK, sql);
+}
+
 static plat_thread_result_t db_thread(void* ctx) {
     db_t* db = ctx;
     bool quit = false;
+    bool in_transaction = false;
 
+    // Writes that queue up while the disk is busy get committed together, so they share one sync
     db_message_t message;
-    while(db_message_queue_pop_blocking(&message, db->queue, !quit)) {
+    while(true) {
+        if(!db_message_queue_pop_blocking(&message, db->queue, !quit && !in_transaction)) {
+            if(!in_transaction) break;
+            db_exec(db, "COMMIT");
+            in_transaction = false;
+            continue;
+        }
+
+        const bool can_batch = db_message_can_batch(&message);
+        if(in_transaction && !can_batch) {
+            db_exec(db, "COMMIT");
+            in_transaction = false;
+        } else if(!in_transaction && can_batch) {
+            db_exec(db, "BEGIN");
+            in_transaction = true;
+        }
+
         if(db_handle_message(db, &message)) {
             quit = true;
         }

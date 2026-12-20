@@ -215,65 +215,53 @@ void db_do_load_settings(
     m_string_clear(sql);
 }
 
-void db_do_save_setting(db_t* db, settings_t* settings, db_settings_column_t column) {
-    int32_t res;
-    m_string_t sql;
-    m_string_init(sql);
-
-    m_string_printf(
-        sql,
-        "UPDATE %s SET %s=? WHERE _=0",
-        db_settings_table.name,
-        db_settings_table.columns[column].name);
-    sqlite3_stmt* stmt;
-    res = sqlite3_prepare_v2(db->conn, m_string_get_cstr(sql), -1, &stmt, NULL);
-    db_assert(db, res, SQLITE_OK, "sqlite3_prepare_v2()");
-
+void db_save_setting(db_t* db, settings_t* settings, db_settings_column_t column) {
+    db_value_t value;
     switch(column) {
     case DB_SETTINGS_COLUMN__:
-        res = sqlite3_bind_int(stmt, 1, 0);
+        value = db_value_int(0);
         break;
     case DB_SETTINGS_COLUMN_background_on_close:
-        res = sqlite3_bind_int(stmt, 1, settings->background_on_close);
+        value = db_value_int(settings->background_on_close);
         break;
     case DB_SETTINGS_COLUMN_bg_notifs_interval:
-        res = sqlite3_bind_int(stmt, 1, settings->bg_notifs_interval);
+        value = db_value_int(settings->bg_notifs_interval);
         break;
     case DB_SETTINGS_COLUMN_bg_refresh_interval:
-        res = sqlite3_bind_int(stmt, 1, settings->bg_refresh_interval);
+        value = db_value_int(settings->bg_refresh_interval);
         break;
     case DB_SETTINGS_COLUMN_browser_custom_arguments:
-        res = sqlite3_bind_mstring(stmt, 1, settings->browser_custom_arguments);
+        value = db_value_mstring(settings->browser_custom_arguments);
         break;
     case DB_SETTINGS_COLUMN_browser_custom_executable:
-        res = sqlite3_bind_mstring(stmt, 1, settings->browser_custom_executable);
+        value = db_value_mstring(settings->browser_custom_executable);
         break;
     case DB_SETTINGS_COLUMN_browser_html:
-        res = sqlite3_bind_int(stmt, 1, settings->browser_html);
+        value = db_value_int(settings->browser_html);
         break;
     case DB_SETTINGS_COLUMN_browser_private:
-        res = sqlite3_bind_int(stmt, 1, settings->browser_private);
+        value = db_value_int(settings->browser_private);
         break;
     case DB_SETTINGS_COLUMN_browser:
-        res = sqlite3_bind_int64(stmt, 1, settings->browser->hash);
+        value = db_value_int(settings->browser->hash);
         break;
     case DB_SETTINGS_COLUMN_cell_image_ratio:
-        res = sqlite3_bind_float(stmt, 1, settings->cell_image_ratio);
+        value = db_value_float(settings->cell_image_ratio);
         break;
     case DB_SETTINGS_COLUMN_check_notifs:
-        res = sqlite3_bind_int(stmt, 1, settings->check_notifs);
+        value = db_value_int(settings->check_notifs);
         break;
     case DB_SETTINGS_COLUMN_compact_timeline:
-        res = sqlite3_bind_int(stmt, 1, settings->compact_timeline);
+        value = db_value_int(settings->compact_timeline);
         break;
     case DB_SETTINGS_COLUMN_confirm_on_remove:
-        res = sqlite3_bind_int(stmt, 1, settings->confirm_on_remove);
+        value = db_value_int(settings->confirm_on_remove);
         break;
     case DB_SETTINGS_COLUMN_copy_urls_as_bbcode:
-        res = sqlite3_bind_int(stmt, 1, settings->copy_urls_as_bbcode);
+        value = db_value_int(settings->copy_urls_as_bbcode);
         break;
     case DB_SETTINGS_COLUMN_datestamp_format:
-        res = sqlite3_bind_mstring(stmt, 1, settings->datestamp_format);
+        value = db_value_mstring(settings->datestamp_format);
         break;
     case DB_SETTINGS_COLUMN_default_exe_dir:
         json_object* default_exe_dir_json = json_object_new_object();
@@ -286,20 +274,20 @@ void db_do_save_setting(db_t* db, settings_t* settings, db_settings_column_t col
                 os_key,
                 json_object_new_string(plat_path_cstr(settings->default_exe_dir[os])));
         }
-        res = sqlite3_bind_json(stmt, 1, default_exe_dir_json);
+        value = db_value_json(default_exe_dir_json);
         json_object_put(default_exe_dir_json);
         break;
     case DB_SETTINGS_COLUMN_default_tab_is_new:
-        res = sqlite3_bind_int(stmt, 1, settings->default_tab_is_new);
+        value = db_value_int(settings->default_tab_is_new);
         break;
     case DB_SETTINGS_COLUMN_display_mode:
-        res = sqlite3_bind_int(stmt, 1, settings->display_mode);
+        value = db_value_int(settings->display_mode);
         break;
     case DB_SETTINGS_COLUMN_display_tab:
         if(settings->display_tab == NULL) {
-            res = sqlite3_bind_null(stmt, 1);
+            value = db_value_null();
         } else {
-            res = sqlite3_bind_int(stmt, 1, settings->display_tab->id);
+            value = db_value_int(settings->display_tab->id);
         }
         break;
     case DB_SETTINGS_COLUMN_downloads_dir:
@@ -313,26 +301,26 @@ void db_do_save_setting(db_t* db, settings_t* settings, db_settings_column_t col
                 os_key,
                 json_object_new_string(plat_path_cstr(settings->downloads_dir[os])));
         }
-        res = sqlite3_bind_json(stmt, 1, downloads_dir_json);
+        value = db_value_json(downloads_dir_json);
         json_object_put(downloads_dir_json);
         break;
     case DB_SETTINGS_COLUMN_ext_background_add:
-        res = sqlite3_bind_int(stmt, 1, settings->ext_background_add);
+        value = db_value_int(settings->ext_background_add);
         break;
     case DB_SETTINGS_COLUMN_ext_highlight_tags:
-        res = sqlite3_bind_int(stmt, 1, settings->ext_highlight_tags);
+        value = db_value_int(settings->ext_highlight_tags);
         break;
     case DB_SETTINGS_COLUMN_ext_icon_glow:
-        res = sqlite3_bind_int(stmt, 1, settings->ext_icon_glow);
+        value = db_value_int(settings->ext_icon_glow);
         break;
     case DB_SETTINGS_COLUMN_filter_all_tabs:
-        res = sqlite3_bind_int(stmt, 1, settings->filter_all_tabs);
+        value = db_value_int(settings->filter_all_tabs);
         break;
     case DB_SETTINGS_COLUMN_fit_images:
-        res = sqlite3_bind_int(stmt, 1, settings->fit_images);
+        value = db_value_int(settings->fit_images);
         break;
     case DB_SETTINGS_COLUMN_grid_columns:
-        res = sqlite3_bind_int(stmt, 1, settings->grid_columns);
+        value = db_value_int(settings->grid_columns);
         break;
     case DB_SETTINGS_COLUMN_hidden_timeline_events:
         json_object* hidden_timeline_events_json = json_object_new_array();
@@ -340,29 +328,29 @@ void db_do_save_setting(db_t* db, settings_t* settings, db_settings_column_t col
             if(settings->hidden_timeline_events[ev] == false) continue;
             json_object_array_add(hidden_timeline_events_json, json_object_new_int(ev));
         }
-        res = sqlite3_bind_json(stmt, 1, hidden_timeline_events_json);
+        value = db_value_json(hidden_timeline_events_json);
         json_object_put(hidden_timeline_events_json);
         break;
     case DB_SETTINGS_COLUMN_hide_empty_tabs:
-        res = sqlite3_bind_int(stmt, 1, settings->hide_empty_tabs);
+        value = db_value_int(settings->hide_empty_tabs);
         break;
     case DB_SETTINGS_COLUMN_highlight_tags:
-        res = sqlite3_bind_int(stmt, 1, settings->highlight_tags);
+        value = db_value_int(settings->highlight_tags);
         break;
     case DB_SETTINGS_COLUMN_ignore_semaphore_timeouts:
-        res = sqlite3_bind_int(stmt, 1, settings->ignore_semaphore_timeouts);
+        value = db_value_int(settings->ignore_semaphore_timeouts);
         break;
     case DB_SETTINGS_COLUMN_independent_tab_views:
-        res = sqlite3_bind_int(stmt, 1, settings->independent_tab_views);
+        value = db_value_int(settings->independent_tab_views);
         break;
     case DB_SETTINGS_COLUMN_insecure_ssl:
-        res = sqlite3_bind_int(stmt, 1, settings->insecure_ssl);
+        value = db_value_int(settings->insecure_ssl);
         break;
     case DB_SETTINGS_COLUMN_interface_scaling:
-        res = sqlite3_bind_float(stmt, 1, settings->interface_scaling);
+        value = db_value_float(settings->interface_scaling);
         break;
     case DB_SETTINGS_COLUMN_last_successful_refresh:
-        res = sqlite3_bind_int64(stmt, 1, settings->last_successful_refresh);
+        value = db_value_int(settings->last_successful_refresh);
         break;
     case DB_SETTINGS_COLUMN_manual_sort_list:
         json_object* manual_sort_list_json = json_object_new_array_ext(
@@ -370,119 +358,119 @@ void db_do_save_setting(db_t* db, settings_t* settings, db_settings_column_t col
         for each(game_ptr*, game, game_ptr_array_t, settings->manual_sort_list) {
             json_object_array_add(manual_sort_list_json, json_object_new_int((*game)->id));
         }
-        res = sqlite3_bind_json(stmt, 1, manual_sort_list_json);
+        value = db_value_json(manual_sort_list_json);
         json_object_put(manual_sort_list_json);
         break;
     case DB_SETTINGS_COLUMN_mark_installed_after_add:
-        res = sqlite3_bind_int(stmt, 1, settings->mark_installed_after_add);
+        value = db_value_int(settings->mark_installed_after_add);
         break;
     case DB_SETTINGS_COLUMN_max_connections:
-        res = sqlite3_bind_int(stmt, 1, settings->max_connections);
+        value = db_value_int(settings->max_connections);
         break;
     case DB_SETTINGS_COLUMN_max_retries:
-        res = sqlite3_bind_int(stmt, 1, settings->max_retries);
+        value = db_value_int(settings->max_retries);
         break;
     case DB_SETTINGS_COLUMN_notifs_show_update_banner:
-        res = sqlite3_bind_int(stmt, 1, settings->notifs_show_update_banner);
+        value = db_value_int(settings->notifs_show_update_banner);
         break;
     case DB_SETTINGS_COLUMN_play_gifs:
-        res = sqlite3_bind_int(stmt, 1, settings->play_gifs);
+        value = db_value_int(settings->play_gifs);
         break;
     case DB_SETTINGS_COLUMN_play_gifs_unfocused:
-        res = sqlite3_bind_int(stmt, 1, settings->play_gifs_unfocused);
+        value = db_value_int(settings->play_gifs_unfocused);
         break;
     case DB_SETTINGS_COLUMN_preload_nearby_images:
-        res = sqlite3_bind_int(stmt, 1, settings->preload_nearby_images);
+        value = db_value_int(settings->preload_nearby_images);
         break;
     case DB_SETTINGS_COLUMN_proxy_type:
-        res = sqlite3_bind_int(stmt, 1, settings->proxy_type);
+        value = db_value_int(settings->proxy_type);
         break;
     case DB_SETTINGS_COLUMN_proxy_host:
-        res = sqlite3_bind_mstring(stmt, 1, settings->proxy_host);
+        value = db_value_mstring(settings->proxy_host);
         break;
     case DB_SETTINGS_COLUMN_proxy_port:
-        res = sqlite3_bind_int(stmt, 1, settings->proxy_port);
+        value = db_value_int(settings->proxy_port);
         break;
     case DB_SETTINGS_COLUMN_proxy_username:
-        res = sqlite3_bind_mstring(stmt, 1, settings->proxy_username);
+        value = db_value_mstring(settings->proxy_username);
         break;
     case DB_SETTINGS_COLUMN_proxy_password:
-        res = sqlite3_bind_mstring(stmt, 1, settings->proxy_password);
+        value = db_value_mstring(settings->proxy_password);
         break;
     case DB_SETTINGS_COLUMN_quick_filters:
-        res = sqlite3_bind_int(stmt, 1, settings->quick_filters);
+        value = db_value_int(settings->quick_filters);
         break;
     case DB_SETTINGS_COLUMN_refresh_archived_games:
-        res = sqlite3_bind_int(stmt, 1, settings->refresh_archived_games);
+        value = db_value_int(settings->refresh_archived_games);
         break;
     case DB_SETTINGS_COLUMN_refresh_completed_games:
-        res = sqlite3_bind_int(stmt, 1, settings->refresh_completed_games);
+        value = db_value_int(settings->refresh_completed_games);
         break;
     case DB_SETTINGS_COLUMN_render_when_unfocused:
-        res = sqlite3_bind_int(stmt, 1, settings->render_when_unfocused);
+        value = db_value_int(settings->render_when_unfocused);
         break;
     case DB_SETTINGS_COLUMN_request_timeout:
-        res = sqlite3_bind_int(stmt, 1, settings->request_timeout);
+        value = db_value_int(settings->request_timeout);
         break;
     case DB_SETTINGS_COLUMN_rpc_enabled:
-        res = sqlite3_bind_int(stmt, 1, settings->rpc_enabled);
+        value = db_value_int(settings->rpc_enabled);
         break;
     case DB_SETTINGS_COLUMN_rpdl_password:
-        res = sqlite3_bind_mstring(stmt, 1, settings->rpdl_password);
+        value = db_value_mstring(settings->rpdl_password);
         break;
     case DB_SETTINGS_COLUMN_rpdl_token:
-        res = sqlite3_bind_mstring(stmt, 1, settings->rpdl_token);
+        value = db_value_mstring(settings->rpdl_token);
         break;
     case DB_SETTINGS_COLUMN_rpdl_username:
-        res = sqlite3_bind_mstring(stmt, 1, settings->rpdl_username);
+        value = db_value_mstring(settings->rpdl_username);
         break;
     case DB_SETTINGS_COLUMN_scroll_amount:
-        res = sqlite3_bind_float(stmt, 1, settings->scroll_amount);
+        value = db_value_float(settings->scroll_amount);
         break;
     case DB_SETTINGS_COLUMN_scroll_smooth:
-        res = sqlite3_bind_int(stmt, 1, settings->scroll_smooth);
+        value = db_value_int(settings->scroll_smooth);
         break;
     case DB_SETTINGS_COLUMN_scroll_smooth_speed:
-        res = sqlite3_bind_float(stmt, 1, settings->scroll_smooth_speed);
+        value = db_value_float(settings->scroll_smooth_speed);
         break;
     case DB_SETTINGS_COLUMN_select_executable_after_add:
-        res = sqlite3_bind_int(stmt, 1, settings->select_executable_after_add);
+        value = db_value_int(settings->select_executable_after_add);
         break;
     case DB_SETTINGS_COLUMN_show_remove_btn:
-        res = sqlite3_bind_int(stmt, 1, settings->show_remove_btn);
+        value = db_value_int(settings->show_remove_btn);
         break;
     case DB_SETTINGS_COLUMN_software_webview:
-        res = sqlite3_bind_int(stmt, 1, settings->software_webview);
+        value = db_value_int(settings->software_webview);
         break;
     case DB_SETTINGS_COLUMN_start_in_background:
-        res = sqlite3_bind_int(stmt, 1, settings->start_in_background);
+        value = db_value_int(settings->start_in_background);
         break;
     case DB_SETTINGS_COLUMN_start_refresh:
-        res = sqlite3_bind_int(stmt, 1, settings->start_refresh);
+        value = db_value_int(settings->start_refresh);
         break;
     case DB_SETTINGS_COLUMN_style_accent:
-        res = sqlite3_bind_imcolor4(stmt, 1, settings->style_accent);
+        value = db_value_imcolor4(settings->style_accent);
         break;
     case DB_SETTINGS_COLUMN_style_alt_bg:
-        res = sqlite3_bind_imcolor4(stmt, 1, settings->style_alt_bg);
+        value = db_value_imcolor4(settings->style_alt_bg);
         break;
     case DB_SETTINGS_COLUMN_style_bg:
-        res = sqlite3_bind_imcolor4(stmt, 1, settings->style_bg);
+        value = db_value_imcolor4(settings->style_bg);
         break;
     case DB_SETTINGS_COLUMN_style_border:
-        res = sqlite3_bind_imcolor4(stmt, 1, settings->style_border);
+        value = db_value_imcolor4(settings->style_border);
         break;
     case DB_SETTINGS_COLUMN_style_corner_radius:
-        res = sqlite3_bind_int(stmt, 1, settings->style_corner_radius);
+        value = db_value_int(settings->style_corner_radius);
         break;
     case DB_SETTINGS_COLUMN_style_text:
-        res = sqlite3_bind_imcolor4(stmt, 1, settings->style_text);
+        value = db_value_imcolor4(settings->style_text);
         break;
     case DB_SETTINGS_COLUMN_style_text_dim:
-        res = sqlite3_bind_imcolor4(stmt, 1, settings->style_text_dim);
+        value = db_value_imcolor4(settings->style_text_dim);
         break;
     case DB_SETTINGS_COLUMN_table_header_outside_list:
-        res = sqlite3_bind_int(stmt, 1, settings->table_header_outside_list);
+        value = db_value_int(settings->table_header_outside_list);
         break;
     case DB_SETTINGS_COLUMN_tags_highlights:
         json_object* tags_highlights_json = json_object_new_object();
@@ -495,44 +483,36 @@ void db_do_save_setting(db_t* db, settings_t* settings, db_settings_column_t col
                 tag_key,
                 json_object_new_int(settings->tags_highlights[tag]));
         }
-        res = sqlite3_bind_json(stmt, 1, tags_highlights_json);
+        value = db_value_json(tags_highlights_json);
         json_object_put(tags_highlights_json);
         break;
     case DB_SETTINGS_COLUMN_tex_compress:
-        res = sqlite3_bind_int(stmt, 1, settings->tex_compress);
+        value = db_value_int(settings->tex_compress);
         break;
     case DB_SETTINGS_COLUMN_tex_compress_replace:
-        res = sqlite3_bind_int(stmt, 1, settings->tex_compress_replace);
+        value = db_value_int(settings->tex_compress_replace);
         break;
     case DB_SETTINGS_COLUMN_timestamp_format:
-        res = sqlite3_bind_mstring(stmt, 1, settings->timestamp_format);
+        value = db_value_mstring(settings->timestamp_format);
         break;
     case DB_SETTINGS_COLUMN_unload_offscreen_images:
-        res = sqlite3_bind_int(stmt, 1, settings->unload_offscreen_images);
+        value = db_value_int(settings->unload_offscreen_images);
         break;
     case DB_SETTINGS_COLUMN_vsync:
-        res = sqlite3_bind_int(stmt, 1, settings->vsync);
+        value = db_value_int(settings->vsync);
         break;
     case DB_SETTINGS_COLUMN_weighted_score:
-        res = sqlite3_bind_int(stmt, 1, settings->weighted_score);
+        value = db_value_int(settings->weighted_score);
         break;
     case DB_SETTINGS_COLUMN_zoom_area:
-        res = sqlite3_bind_int(stmt, 1, settings->zoom_area);
+        value = db_value_int(settings->zoom_area);
         break;
     case DB_SETTINGS_COLUMN_zoom_enabled:
-        res = sqlite3_bind_int(stmt, 1, settings->zoom_enabled);
+        value = db_value_int(settings->zoom_enabled);
         break;
     case DB_SETTINGS_COLUMN_zoom_times:
-        res = sqlite3_bind_float(stmt, 1, settings->zoom_times);
+        value = db_value_float(settings->zoom_times);
         break;
     }
-    db_assert(db, res, SQLITE_OK, "sqlite3_bind_*()");
-
-    res = sqlite3_step(stmt);
-    db_assert(db, res, SQLITE_DONE, "sqlite3_step()");
-
-    res = sqlite3_finalize(stmt);
-    db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
-
-    m_string_clear(sql);
+    db_save_column(db, &db_settings_table, column, 0, value);
 }

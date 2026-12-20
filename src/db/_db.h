@@ -11,29 +11,52 @@ typedef enum : uint8_t {
     DB_MESSAGE_TYPE_QUIT,
     DB_MESSAGE_TYPE_BACKUP,
 
+    DB_MESSAGE_TYPE_SAVE_COLUMN,
+
     DB_MESSAGE_TYPE_LOAD_SETTINGS,
-    DB_MESSAGE_TYPE_SAVE_SETTING,
 
     DB_MESSAGE_TYPE_LOAD_GAMES,
-    DB_MESSAGE_TYPE_SAVE_GAME,
     DB_MESSAGE_TYPE_CREATE_GAME,
     DB_MESSAGE_TYPE_DELETE_GAME,
 
     DB_MESSAGE_TYPE_CREATE_GAME_TIMELINE_EVENT,
 
     DB_MESSAGE_TYPE_LOAD_TABS,
-    DB_MESSAGE_TYPE_SAVE_TAB,
     DB_MESSAGE_TYPE_CREATE_TAB,
     DB_MESSAGE_TYPE_DELETE_TAB,
 
     DB_MESSAGE_TYPE_LOAD_LABELS,
-    DB_MESSAGE_TYPE_SAVE_LABEL,
     DB_MESSAGE_TYPE_CREATE_LABEL,
     DB_MESSAGE_TYPE_DELETE_LABEL,
 
     DB_MESSAGE_TYPE_LOAD_COOKIES,
     DB_MESSAGE_TYPE_SAVE_COOKIES,
 } db_message_type_t;
+
+typedef enum : uint8_t {
+    DB_VALUE_TYPE_NULL,
+    DB_VALUE_TYPE_INT,
+    DB_VALUE_TYPE_FLOAT,
+    DB_VALUE_TYPE_TEXT,
+} db_value_type_t;
+
+// Owns its text, so it can be sent to the db thread without touching the object it came from
+typedef struct {
+    db_value_type_t type;
+    union {
+        int64_t i;
+        float64_t f;
+        char* text;
+    };
+} db_value_t;
+
+#define db_value_null()   ((db_value_t){.type = DB_VALUE_TYPE_NULL})
+#define db_value_int(x)   ((db_value_t){.type = DB_VALUE_TYPE_INT, .i = (x)})
+#define db_value_float(x) ((db_value_t){.type = DB_VALUE_TYPE_FLOAT, .f = (x)})
+#define db_value_mstring(x) \
+    ((db_value_t){.type = DB_VALUE_TYPE_TEXT, .text = strdup(m_string_get_cstr(x))})
+db_value_t db_value_json(json_object* json);
+db_value_t db_value_imcolor4(ImColor4 im_color);
 
 typedef struct {
     db_message_type_t type;
@@ -56,21 +79,11 @@ typedef struct {
         } load;
         union {
             struct {
-                settings_t* ptr;
-                db_settings_column_t column;
-            } setting;
-            struct {
-                game_t* ptr;
-                db_games_column_t column;
-            } game;
-            struct {
-                tab_ptr ptr;
-                db_tabs_column_t column;
-            } tab;
-            struct {
-                label_ptr ptr;
-                db_labels_column_t column;
-            } label;
+                const db_table_t* table;
+                size_t index;
+                int64_t row_id;
+                db_value_t value;
+            } column;
             struct {
                 cookie_dict_ptr ptr;
             } cookies;
@@ -135,6 +148,12 @@ struct db_t {
     } while(0)
 
 void db_create_table(db_t* db, const db_table_t* table);
+void db_save_column(
+    db_t* db,
+    const db_table_t* table,
+    size_t column,
+    int64_t row_id,
+    db_value_t value);
 void db_append_column_names(m_string_ptr sql, const db_table_t* table);
 
 #define sqlite3_column_count(pStmt)    (size_t)sqlite3_column_count(pStmt)
@@ -156,7 +175,6 @@ ImColor4 sqlite3_column_imcolor4(sqlite3_stmt* stmt, int32_t col);
         SQLITE_TRANSIENT)
 #define json_object_object_add_unique(obj, key, val) \
     json_object_object_add_ex(obj, key, val, JSON_C_OBJECT_ADD_KEY_IS_NEW)
-int32_t sqlite3_bind_imcolor4(sqlite3_stmt* stmt, int32_t param, ImColor4 im_color);
 
 void db_do_load_cookies(db_t* db, cookie_dict_ptr cookies);
 void db_do_save_cookies(db_t* db, cookie_dict_ptr cookies);
@@ -170,12 +188,10 @@ game_timeline_event_ptr db_do_create_game_timeline_event(
 void db_do_delete_game_timeline_events(db_t* db, game_id_t game_id);
 
 void db_do_load_games(db_t* db, game_ptr_dict_ptr games, label_list_ptr labels, tab_list_ptr tabs);
-void db_do_save_game(db_t* db, game_t* game, db_games_column_t column);
 game_t* db_do_create_game(db_t* db, game_ptr_dict_ptr games, game_id_t id);
 void db_do_delete_game(db_t* db, game_t* game, game_ptr_dict_ptr games);
 
 void db_do_load_labels(db_t* db, label_list_ptr labels);
-void db_do_save_label(db_t* db, label_ptr label, db_labels_column_t column);
 label_ptr db_do_create_label(db_t* db, label_list_ptr labels);
 void db_do_delete_label(db_t* db, label_ptr label, label_list_ptr labels);
 
@@ -184,9 +200,7 @@ void db_do_load_settings(
     settings_t* settings,
     browser_list_ptr browsers,
     tab_list_ptr tabs);
-void db_do_save_setting(db_t* db, settings_t* settings, db_settings_column_t column);
 
 void db_do_load_tabs(db_t* db, tab_list_ptr tabs);
-void db_do_save_tab(db_t* db, tab_ptr tab, db_tabs_column_t column);
 tab_ptr db_do_create_tab(db_t* db, tab_list_ptr tabs);
 void db_do_delete_tab(db_t* db, tab_ptr tab, tab_list_ptr tabs);

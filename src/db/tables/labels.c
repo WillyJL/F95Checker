@@ -45,46 +45,23 @@ void db_do_load_labels(db_t* db, label_list_ptr labels) {
     label_list_update_positions(labels, db);
 }
 
-void db_do_save_label(db_t* db, label_ptr label, db_labels_column_t column) {
-    int32_t res;
-    m_string_t sql;
-    m_string_init(sql);
-
-    m_string_printf(
-        sql,
-        "UPDATE %s SET %s=? WHERE id=?",
-        db_labels_table.name,
-        db_labels_table.columns[column].name);
-    sqlite3_stmt* stmt;
-    res = sqlite3_prepare_v2(db->conn, m_string_get_cstr(sql), -1, &stmt, NULL);
-    db_assert(db, res, SQLITE_OK, "sqlite3_prepare_v2()");
-
-    res = sqlite3_bind_int(stmt, 2, label->id);
-    db_assert(db, res, SQLITE_OK, "sqlite3_bind_int()");
-
+void db_save_label(db_t* db, label_ptr label, db_labels_column_t column) {
+    db_value_t value;
     switch(column) {
     case DB_LABELS_COLUMN_id:
-        res = sqlite3_bind_int(stmt, 1, label->id);
+        value = db_value_int(label->id);
         break;
     case DB_LABELS_COLUMN_name:
-        res = sqlite3_bind_mstring(stmt, 1, label->name);
+        value = db_value_mstring(label->name);
         break;
     case DB_LABELS_COLUMN_color:
-        res = sqlite3_bind_imcolor4(stmt, 1, label->color);
+        value = db_value_imcolor4(label->color);
         break;
     case DB_LABELS_COLUMN_position:
-        res = sqlite3_bind_int(stmt, 1, label->position);
+        value = db_value_int(label->position);
         break;
     }
-    db_assert(db, res, SQLITE_OK, "sqlite3_bind_*()");
-
-    res = sqlite3_step(stmt);
-    db_assert(db, res, SQLITE_DONE, "sqlite3_step()");
-
-    res = sqlite3_finalize(stmt);
-    db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
-
-    m_string_clear(sql);
+    db_save_column(db, &db_labels_table, column, label->id, value);
 }
 
 label_ptr db_do_create_label(db_t* db, label_list_ptr labels) {

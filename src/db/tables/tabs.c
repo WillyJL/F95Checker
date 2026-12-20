@@ -53,53 +53,30 @@ void db_do_load_tabs(db_t* db, tab_list_ptr tabs) {
     tab_list_update_positions(tabs, db);
 }
 
-void db_do_save_tab(db_t* db, tab_ptr tab, db_tabs_column_t column) {
-    int32_t res;
-    m_string_t sql;
-    m_string_init(sql);
-
-    m_string_printf(
-        sql,
-        "UPDATE %s SET %s=? WHERE id=?",
-        db_tabs_table.name,
-        db_tabs_table.columns[column].name);
-    sqlite3_stmt* stmt;
-    res = sqlite3_prepare_v2(db->conn, m_string_get_cstr(sql), -1, &stmt, NULL);
-    db_assert(db, res, SQLITE_OK, "sqlite3_prepare_v2()");
-
-    res = sqlite3_bind_int(stmt, 2, tab->id);
-    db_assert(db, res, SQLITE_OK, "sqlite3_bind_int()");
-
+void db_save_tab(db_t* db, tab_ptr tab, db_tabs_column_t column) {
+    db_value_t value;
     switch(column) {
     case DB_TABS_COLUMN_id:
-        res = sqlite3_bind_int(stmt, 1, tab->id);
+        value = db_value_int(tab->id);
         break;
     case DB_TABS_COLUMN_name:
-        res = sqlite3_bind_mstring(stmt, 1, tab->name);
+        value = db_value_mstring(tab->name);
         break;
     case DB_TABS_COLUMN_icon:
-        res = sqlite3_bind_mstring(stmt, 1, tab->icon);
+        value = db_value_mstring(tab->icon);
         break;
     case DB_TABS_COLUMN_color:
         if(tab->color.w == 0) {
-            res = sqlite3_bind_null(stmt, 1);
+            value = db_value_null();
         } else {
-            res = sqlite3_bind_imcolor4(stmt, 1, tab->color);
+            value = db_value_imcolor4(tab->color);
         }
         break;
     case DB_TABS_COLUMN_position:
-        res = sqlite3_bind_int(stmt, 1, tab->position);
+        value = db_value_int(tab->position);
         break;
     }
-    db_assert(db, res, SQLITE_OK, "sqlite3_bind_*()");
-
-    res = sqlite3_step(stmt);
-    db_assert(db, res, SQLITE_DONE, "sqlite3_step()");
-
-    res = sqlite3_finalize(stmt);
-    db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
-
-    m_string_clear(sql);
+    db_save_column(db, &db_tabs_table, column, tab->id, value);
 }
 
 tab_ptr db_do_create_tab(db_t* db, tab_list_ptr tabs) {
