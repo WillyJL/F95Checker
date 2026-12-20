@@ -58,6 +58,30 @@ static void browser_finish_init(browser_ptr browser) {
 
 #elif PLAT_OS == PLAT_OS_LINUX
 
+#include <unistd.h>
+
+// Like shutil.which(), a bare name is looked up in PATH
+static bool browser_executable_exists(const char* executable) {
+    if(strchr(executable, '/') != NULL) {
+        return access(executable, X_OK) == 0;
+    }
+    const char* path_env = getenv("PATH");
+    if(path_env == NULL) return false;
+
+    bool found = false;
+    char* path_dirs = strdup(path_env);
+    char* save = NULL;
+    for(char* dir = strtok_r(path_dirs, ":", &save); dir != NULL && !found;
+        dir = strtok_r(NULL, ":", &save)) {
+        plat_path_t* path = plat_path_init(dir);
+        plat_path_join(path, executable);
+        found = plat_path_is_file(path) && access(plat_path_cstr(path), X_OK) == 0;
+        plat_path_free(path);
+    }
+    free(path_dirs);
+    return found;
+}
+
 static void browser_parse_desktop_file(browser_list_ptr browsers, plat_path_t* desktop_file) {
     PLAT_LOG_T(PFX, "Parsing '%s'...", plat_path_cstr(desktop_file));
 
@@ -90,15 +114,22 @@ static void browser_parse_desktop_file(browser_list_ptr browsers, plat_path_t* d
                 if(args == NULL) continue;
                 m_string_right(*line, strlen("Exec="));
                 shlex_split(m_string_get_cstr(*line), args);
-                for each(m_string_t*, arg, m_string_list_t, args) {
-                    if(m_string_start_with_str_p(*arg, "%")) {
-                        m_string_list_remove(args, arg_it);
+                // Drop field codes like %u, removing moves the iterator to the next arg already
+                m_string_list_it_t it;
+                for(m_string_list_it(it, args); !m_string_list_end_p(it);) {
+                    const m_string_t* arg = m_string_list_cref(it);
+                    if(m_string_size(*arg) == 2 && m_string_get_char(*arg, 0) == '%') {
+                        m_string_list_remove(args, it);
+                    } else {
+                        m_string_list_next(it);
                     }
                 }
             }
         }
 
-        if(!m_string_empty_p(browser->name) && !m_string_list_empty_p(browser->args_regular)) {
+        if(!m_string_empty_p(browser->name) && !m_string_list_empty_p(browser->args_regular) &&
+           browser_executable_exists(
+               m_string_get_cstr(*m_string_list_front(browser->args_regular)))) {
             PLAT_LOG_T(PFX, "  Found '%s':", m_string_get_cstr(browser->name));
             for each(m_string_t*, arg, m_string_list_t, browser->args_regular) {
                 PLAT_LOG_T(PFX, "    - %s", m_string_get_cstr(*arg));
@@ -110,7 +141,20 @@ static void browser_parse_desktop_file(browser_list_ptr browsers, plat_path_t* d
                 }
             }
             browser_finish_init(browser);
-            browser_list_push_back_move(browsers, &browser);
+            // Same browser can be found in multiple data dirs
+            bool is_duplicate = false;
+            for each(browser_t*, other, browser_list_t, browsers) {
+                if((*other)->hash == browser->hash) {
+                    is_duplicate = true;
+                    break;
+                }
+            }
+            if(is_duplicate) {
+                PLAT_LOG_T(PFX, "  Already found, skipping");
+                browser_clear(browser);
+            } else {
+                browser_list_push_back_move(browsers, &browser);
+            }
         } else {
             browser_clear(browser);
         }
