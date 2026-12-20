@@ -184,6 +184,11 @@ static void gui_ui_games_list_tick_index(gui_t* gui, ImGuiTableSortSpecs* sort_s
         gui->ui_state.need_game_index_rebuild = true;
     }
 
+    if(gui->ui_state.game_index_generation != gui->app->games_generation) {
+        gui->ui_state.game_index_generation = gui->app->games_generation;
+        gui->ui_state.need_game_index_rebuild = true;
+    }
+
     // FIXME: check if filters changed and mark for game index rebuild
 
     if(sort_specs->SpecsDirty) {
@@ -200,7 +205,7 @@ static void gui_ui_games_list_tick_index(gui_t* gui, ImGuiTableSortSpecs* sort_s
             gui->app->tabs,
             is_manual_sort ? gui->app->settings->manual_sort_list : NULL);
         if(manual_sort_list_changed) {
-            db_save_setting(gui->app->db, gui->app->settings, DB_SETTINGS_COLUMN_manual_sort_list);
+            app_setting_changed(gui->app, DB_SETTINGS_COLUMN_manual_sort_list);
         }
     }
 }

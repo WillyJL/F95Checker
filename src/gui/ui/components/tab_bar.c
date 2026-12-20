@@ -154,6 +154,6 @@ void gui_ui_tab_bar(gui_t* gui) {
         gui->ui_state.current_tab = selected_tab;
         gui->ui_state.need_game_index_rebuild = true;
         gui->app->settings->display_tab = selected_tab;
-        db_save_setting(gui->app->db, gui->app->settings, DB_SETTINGS_COLUMN_display_tab);
+        app_setting_changed(gui->app, DB_SETTINGS_COLUMN_display_tab);
     }
 }

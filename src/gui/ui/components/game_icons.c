@@ -8,8 +8,7 @@ void gui_ui_game_icons(gui_t* gui, game_t* game) {
         if(ImGui_IsItemClickedEx(ImGuiMouseButton_Middle) ||
            (ImGui_IsKeyDown(ImGuiKey_LeftAlt) && ImGui_IsItemClicked())) {
             game->archived = false;
-            db_save_game(gui->app->db, game, DB_GAMES_COLUMN_archived);
-            gui->ui_state.need_game_index_rebuild = true;
+            app_game_changed(gui->app, game, DB_GAMES_COLUMN_archived);
         } else if(gui->app->settings->quick_filters && ImGui_IsItemClicked()) {
             // TODO: add archived filter
         }
@@ -31,8 +30,7 @@ void gui_ui_game_icons(gui_t* gui, game_t* game) {
         if(ImGui_IsItemClickedEx(ImGuiMouseButton_Middle) ||
            (ImGui_IsKeyDown(ImGuiKey_LeftAlt) && ImGui_IsItemClicked())) {
             game->updated = false;
-            db_save_game(gui->app->db, game, DB_GAMES_COLUMN_updated);
-            gui->ui_state.need_game_index_rebuild = true;
+            app_game_changed(gui->app, game, DB_GAMES_COLUMN_updated);
         } else if(gui->app->settings->quick_filters && ImGui_IsItemClicked()) {
             // TODO: add updated filter
         }
@@ -60,8 +58,7 @@ void gui_ui_game_icons(gui_t* gui, game_t* game) {
         if(ImGui_IsItemClickedEx(ImGuiMouseButton_Middle) ||
            (ImGui_IsKeyDown(ImGuiKey_LeftAlt) && ImGui_IsItemClicked())) {
             game->unknown_tags_flag = false;
-            db_save_game(gui->app->db, game, DB_GAMES_COLUMN_unknown_tags_flag);
-            gui->ui_state.need_game_index_rebuild = true;
+            app_game_changed(gui->app, game, DB_GAMES_COLUMN_unknown_tags_flag);
         } else if(ImGui_IsKeyDown(ImGuiKey_LeftShift) && ImGui_IsItemClicked()) {
             m_string_t unknown_tags;
             m_string_init(unknown_tags);

@@ -5,7 +5,7 @@ int main(int argc, char** argv) {
     UNUSED(argc);
     UNUSED(argv);
     int ret = 0;
-    f95checker_t f95checker;
+    f95checker_t f95checker = {};
 
     plat_init();
 

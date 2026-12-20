@@ -7,6 +7,7 @@ void gui_ui_init(gui_t* gui) {
     gui->ui_state.dragging_tab = NULL;
     game_index_init(gui->ui_state.game_index);
     gui->ui_state.need_game_index_rebuild = true;
+    gui->ui_state.game_index_generation = gui->app->games_generation;
     gui->ui_state.is_filtering = false;
     gui->ui_state.ghost_columns_enabled_count = 0;
     gui->ui_state.prev_manual_sort = false;
@@ -222,10 +223,7 @@ void gui_ui_draw(gui_t* gui) {
         gui->app->settings->browser_custom_arguments,
         ImGuiInputTextFlags_None);
     if(ImGui_IsItemDeactivatedAfterEdit()) {
-        db_save_setting(
-            gui->app->db,
-            gui->app->settings,
-            DB_SETTINGS_COLUMN_browser_custom_arguments);
+        app_setting_changed(gui->app, DB_SETTINGS_COLUMN_browser_custom_arguments);
     }
 
     ImGui_AlignTextToFramePadding();
@@ -241,14 +239,14 @@ void gui_ui_draw(gui_t* gui) {
         "%d min",
         ImGuiSliderFlags_None);
     if(ImGui_IsItemDeactivatedAfterEdit()) {
-        db_save_setting(gui->app->db, gui->app->settings, DB_SETTINGS_COLUMN_bg_refresh_interval);
+        app_setting_changed(gui->app, DB_SETTINGS_COLUMN_bg_refresh_interval);
     }
 
     ImGui_AlignTextToFramePadding();
     ImGui_Text("Vsync:");
     ImGui_SameLine();
     if(gui_ui_checkbox(gui, "###vsync", &gui->app->settings->vsync)) {
-        db_save_setting(gui->app->db, gui->app->settings, DB_SETTINGS_COLUMN_vsync);
+        app_setting_changed(gui->app, DB_SETTINGS_COLUMN_vsync);
         // gui_window_set_vsync(gui, settings->vsync);
     }
 
@@ -256,7 +254,7 @@ void gui_ui_draw(gui_t* gui) {
     ImGui_Text("BG on Close:");
     ImGui_SameLine();
     if(gui_ui_checkbox(gui, "###background_on_close", &gui->app->settings->background_on_close)) {
-        db_save_setting(gui->app->db, gui->app->settings, DB_SETTINGS_COLUMN_background_on_close);
+        app_setting_changed(gui->app, DB_SETTINGS_COLUMN_background_on_close);
     }
 
     ImGui_AlignTextToFramePadding();
@@ -268,18 +266,15 @@ void gui_ui_draw(gui_t* gui) {
         (float32_t*)&gui->app->settings->style_accent,
         ImGuiColorEditFlags_None);
     if(ImGui_IsItemDeactivatedAfterEdit()) {
-        db_save_setting(gui->app->db, gui->app->settings, DB_SETTINGS_COLUMN_style_accent);
+        app_setting_changed(gui->app, DB_SETTINGS_COLUMN_style_accent);
     }
 
     if(ImGui_Button("Test save JSON fields")) {
-        db_save_setting(gui->app->db, gui->app->settings, DB_SETTINGS_COLUMN_default_exe_dir);
-        db_save_setting(gui->app->db, gui->app->settings, DB_SETTINGS_COLUMN_downloads_dir);
-        db_save_setting(gui->app->db, gui->app->settings, DB_SETTINGS_COLUMN_tags_highlights);
-        db_save_setting(gui->app->db, gui->app->settings, DB_SETTINGS_COLUMN_manual_sort_list);
-        db_save_setting(
-            gui->app->db,
-            gui->app->settings,
-            DB_SETTINGS_COLUMN_hidden_timeline_events);
+        app_setting_changed(gui->app, DB_SETTINGS_COLUMN_default_exe_dir);
+        app_setting_changed(gui->app, DB_SETTINGS_COLUMN_downloads_dir);
+        app_setting_changed(gui->app, DB_SETTINGS_COLUMN_tags_highlights);
+        app_setting_changed(gui->app, DB_SETTINGS_COLUMN_manual_sort_list);
+        app_setting_changed(gui->app, DB_SETTINGS_COLUMN_hidden_timeline_events);
     }
 
     ImGui_BeginGroup();

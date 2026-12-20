@@ -42,6 +42,7 @@ typedef struct gui_t {
         tab_ptr dragging_tab;
         game_index_t game_index;
         bool need_game_index_rebuild;
+        uint32_t game_index_generation;
         bool is_filtering;
         float32_t ghost_columns_enabled_count;
         bool columns_enabled[22];

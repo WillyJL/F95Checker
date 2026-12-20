@@ -28,7 +28,6 @@ void gui_ui_game_rating(gui_t* gui, game_t* game) {
         float32_t rounded_doubled = roundf((mouse_x - left_x) * 10 / rating_size.x);
         game->rating = CLAMP(rounded_doubled, 0.0f, 10.0f) / 2;
     } else if(ImGui_IsItemDeactivated()) {
-        db_save_game(gui->app->db, game, DB_GAMES_COLUMN_rating);
-        gui->ui_state.need_game_index_rebuild = true;
+        app_game_changed(gui->app, game, DB_GAMES_COLUMN_rating);
     }
 }
