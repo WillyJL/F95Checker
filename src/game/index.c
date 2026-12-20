@@ -2,175 +2,88 @@
 
 #define PFX "Game"
 
-static int32_t game_index_sort_asc_type(game_t* const* a, game_t* const* b) {
-    return strcasecmp(game_type[(*a)->type].name, game_type[(*b)->type].name);
-}
-static int32_t game_index_sort_desc_type(game_t* const* a, game_t* const* b) {
-    return -strcasecmp(game_type[(*a)->type].name, game_type[(*b)->type].name);
+#define GAME_INDEX_CMP(a, b) (((a) > (b)) - ((a) < (b)))
+
+static int32_t game_index_compare_key(game_sort_key_t key, const game_t* a, const game_t* b) {
+    switch(key) {
+    case GAME_SORT_KEY_NONE:
+        return 0;
+    case GAME_SORT_KEY_TYPE:
+        return strcasecmp(game_type[a->type].name, game_type[b->type].name);
+    case GAME_SORT_KEY_NAME:
+        return m_string_cmpi(a->name, b->name);
+    case GAME_SORT_KEY_DEVELOPER:
+        return m_string_cmpi(a->developer, b->developer);
+    case GAME_SORT_KEY_LAST_UPDATED:
+        return GAME_INDEX_CMP(a->last_updated, b->last_updated);
+    case GAME_SORT_KEY_LAST_LAUNCHED:
+        return GAME_INDEX_CMP(a->last_launched, b->last_launched);
+    case GAME_SORT_KEY_ADDED_ON:
+        return GAME_INDEX_CMP(a->added_on, b->added_on);
+    case GAME_SORT_KEY_FINISHED:
+        // FIXME: placeholder, sort correctly
+        return GAME_INDEX_CMP(a->id, b->id);
+    case GAME_SORT_KEY_INSTALLED:
+        // FIXME: placeholder, sort correctly
+        return GAME_INDEX_CMP(a->id, b->id);
+    case GAME_SORT_KEY_RATING:
+        return GAME_INDEX_CMP(a->rating, b->rating);
+    case GAME_SORT_KEY_NOTES:
+        // Empty notes go after the rest when ascending
+        if(m_string_empty_p(a->notes) != m_string_empty_p(b->notes)) {
+            return m_string_empty_p(a->notes) ? 1 : -1;
+        }
+        return m_string_cmpi(a->notes, b->notes);
+    case GAME_SORT_KEY_STATUS:
+        return GAME_INDEX_CMP(a->status, b->status);
+    case GAME_SORT_KEY_SCORE:
+        // FIXME: use weighted score if set
+        return GAME_INDEX_CMP(a->score, b->score);
+    }
+    return 0;
 }
 
-static int32_t game_index_sort_asc_name(game_t* const* a, game_t* const* b) {
-    return m_string_cmpi((*a)->name, (*b)->name);
-}
-static int32_t game_index_sort_desc_name(game_t* const* a, game_t* const* b) {
-    return -m_string_cmpi((*a)->name, (*b)->name);
-}
+// qsort() has no context argument, and only the main thread rebuilds the index anyway
+static thread_local const game_sort_spec_t* game_index_sort_specs;
+static thread_local size_t game_index_sort_specs_count;
 
-static int32_t game_index_sort_asc_developer(game_t* const* a, game_t* const* b) {
-    return m_string_cmpi((*a)->developer, (*b)->developer);
-}
-static int32_t game_index_sort_desc_developer(game_t* const* a, game_t* const* b) {
-    return -m_string_cmpi((*a)->developer, (*b)->developer);
-}
+// One comparison over all keys, since qsort() isn't stable and can't sort one key at a time
+static int32_t game_index_compare(game_t* const* a_ptr, game_t* const* b_ptr) {
+    const game_t* a = *a_ptr;
+    const game_t* b = *b_ptr;
 
-static int32_t game_index_sort_asc_last_updated(game_t* const* a, game_t* const* b) {
-    return ((*a)->last_updated < (*b)->last_updated) ? -1 :
-                                                       ((*a)->last_updated > (*b)->last_updated);
-}
-static int32_t game_index_sort_desc_last_updated(game_t* const* a, game_t* const* b) {
-    return ((*a)->last_updated > (*b)->last_updated) ? -1 :
-                                                       ((*a)->last_updated < (*b)->last_updated);
-}
+    // Unchecked games first, archived games last
+    const bool a_unchecked = a->type == GAME_TYPE_UNCHECKED;
+    const bool b_unchecked = b->type == GAME_TYPE_UNCHECKED;
+    if(a_unchecked != b_unchecked) {
+        return a_unchecked ? -1 : 1;
+    }
+    if(a->archived != b->archived) {
+        return a->archived ? 1 : -1;
+    }
+    // TODO: add option to pin games to top?
 
-static int32_t game_index_sort_asc_last_launched(game_t* const* a, game_t* const* b) {
-    return ((*a)->last_launched < (*b)->last_launched) ?
-               -1 :
-               ((*a)->last_launched > (*b)->last_launched);
-}
-static int32_t game_index_sort_desc_last_launched(game_t* const* a, game_t* const* b) {
-    return ((*a)->last_launched > (*b)->last_launched) ?
-               -1 :
-               ((*a)->last_launched < (*b)->last_launched);
-}
+    for(size_t i = 0; i < game_index_sort_specs_count; i++) {
+        const game_sort_spec_t* spec = &game_index_sort_specs[i];
+        const int32_t res = game_index_compare_key(spec->key, a, b);
+        if(res != 0) {
+            return spec->ascending ? res : -res;
+        }
+    }
 
-static int32_t game_index_sort_asc_added_on(game_t* const* a, game_t* const* b) {
-    return ((*a)->added_on < (*b)->added_on) ? -1 : ((*a)->added_on > (*b)->added_on);
-}
-static int32_t game_index_sort_desc_added_on(game_t* const* a, game_t* const* b) {
-    return ((*a)->added_on > (*b)->added_on) ? -1 : ((*a)->added_on < (*b)->added_on);
-}
-
-static int32_t game_index_sort_asc_finished(game_t* const* a, game_t* const* b) {
-    // FIXME: placeholder, sort correctly
-    return ((*a)->id < (*b)->id) ? -1 : ((*a)->id > (*b)->id);
-}
-static int32_t game_index_sort_desc_finished(game_t* const* a, game_t* const* b) {
-    // FIXME: placeholder, sort correctly
-    return ((*a)->id < (*b)->id) ? -1 : ((*a)->id > (*b)->id);
-}
-
-static int32_t game_index_sort_asc_installed(game_t* const* a, game_t* const* b) {
-    // FIXME: placeholder, sort correctly
-    return ((*a)->id < (*b)->id) ? -1 : ((*a)->id > (*b)->id);
-}
-static int32_t game_index_sort_desc_installed(game_t* const* a, game_t* const* b) {
-    // FIXME: placeholder, sort correctly
-    return ((*a)->id < (*b)->id) ? -1 : ((*a)->id > (*b)->id);
-}
-
-static int32_t game_index_sort_asc_rating(game_t* const* a, game_t* const* b) {
-    return ((*a)->rating < (*b)->rating) ? -1 : ((*a)->rating > (*b)->rating);
-}
-static int32_t game_index_sort_desc_rating(game_t* const* a, game_t* const* b) {
-    return ((*a)->rating > (*b)->rating) ? -1 : ((*a)->rating < (*b)->rating);
-}
-
-static int32_t game_index_sort_asc_notes(game_t* const* a, game_t* const* b) {
-    return (m_string_empty_p((*a)->notes) || m_string_empty_p((*b)->notes)) ?
-               (m_string_empty_p((*a)->notes) > m_string_empty_p((*b)->notes)) :
-               m_string_cmpi((*a)->notes, (*b)->notes);
-}
-static int32_t game_index_sort_desc_notes(game_t* const* a, game_t* const* b) {
-    return (m_string_empty_p((*a)->notes) || m_string_empty_p((*b)->notes)) ?
-               (m_string_empty_p((*a)->notes) < m_string_empty_p((*b)->notes)) :
-               -m_string_cmpi((*a)->notes, (*b)->notes);
-}
-
-static int32_t game_index_sort_asc_status(game_t* const* a, game_t* const* b) {
-    return ((*a)->status < (*b)->status) ? -1 : ((*a)->status > (*b)->status);
-}
-static int32_t game_index_sort_desc_status(game_t* const* a, game_t* const* b) {
-    return ((*a)->status > (*b)->status) ? -1 : ((*a)->status < (*b)->status);
-}
-
-static int32_t game_index_sort_asc_score(game_t* const* a, game_t* const* b) {
-    return ((*a)->score < (*b)->score) ? -1 : ((*a)->score > (*b)->score);
-}
-static int32_t game_index_sort_desc_score(game_t* const* a, game_t* const* b) {
-    return ((*a)->score > (*b)->score) ? -1 : ((*a)->score < (*b)->score);
-}
-
-static int32_t game_index_sort_archived(game_t* const* a, game_t* const* b) {
-    return (*a)->archived > (*b)->archived;
-}
-
-static int32_t game_index_sort_unchecked(game_t* const* a, game_t* const* b) {
-    return ((*a)->type == GAME_TYPE_UNCHECKED) < ((*b)->type == GAME_TYPE_UNCHECKED);
+    // Ties need a fixed order, otherwise it depends on the sort algorithm
+    return GAME_INDEX_CMP(a->id, b->id);
 }
 
 static void game_index_sort_array(
     game_ptr_array_ptr game_array,
     const game_sort_spec_t* sort_specs,
     size_t sort_specs_count) {
-    // Iterate in reverse for proper multi-sort ordering
-    for(size_t i = sort_specs_count; i-- > 0;) {
-        int32_t (*sort_func)(game_t* const*, game_t* const*) = NULL;
-        const bool sort_asc = sort_specs[i].ascending;
-
-        switch(sort_specs[i].key) {
-        case GAME_SORT_KEY_NONE:
-            break;
-        case GAME_SORT_KEY_TYPE:
-            sort_func = sort_asc ? &game_index_sort_asc_type : &game_index_sort_desc_type;
-            break;
-        case GAME_SORT_KEY_NAME:
-            sort_func = sort_asc ? &game_index_sort_asc_name : &game_index_sort_desc_name;
-            break;
-        case GAME_SORT_KEY_DEVELOPER:
-            sort_func = sort_asc ? &game_index_sort_asc_developer :
-                                   &game_index_sort_desc_developer;
-            break;
-        case GAME_SORT_KEY_LAST_UPDATED:
-            sort_func = sort_asc ? &game_index_sort_asc_last_updated :
-                                   &game_index_sort_desc_last_updated;
-            break;
-        case GAME_SORT_KEY_LAST_LAUNCHED:
-            sort_func = sort_asc ? &game_index_sort_asc_last_launched :
-                                   &game_index_sort_desc_last_launched;
-            break;
-        case GAME_SORT_KEY_ADDED_ON:
-            sort_func = sort_asc ? &game_index_sort_asc_added_on : &game_index_sort_desc_added_on;
-            break;
-        case GAME_SORT_KEY_FINISHED:
-            sort_func = sort_asc ? &game_index_sort_asc_finished : &game_index_sort_desc_finished;
-            break;
-        case GAME_SORT_KEY_INSTALLED:
-            sort_func = sort_asc ? &game_index_sort_asc_installed :
-                                   &game_index_sort_desc_installed;
-            break;
-        case GAME_SORT_KEY_RATING:
-            sort_func = sort_asc ? &game_index_sort_asc_rating : &game_index_sort_desc_rating;
-            break;
-        case GAME_SORT_KEY_NOTES:
-            sort_func = sort_asc ? &game_index_sort_asc_notes : &game_index_sort_desc_notes;
-            break;
-        case GAME_SORT_KEY_STATUS:
-            sort_func = sort_asc ? &game_index_sort_asc_status : &game_index_sort_desc_status;
-            break;
-        case GAME_SORT_KEY_SCORE:
-            // FIXME: use weighted score if set
-            sort_func = sort_asc ? &game_index_sort_asc_score : &game_index_sort_desc_score;
-            break;
-        }
-        if(sort_func != NULL) {
-            game_ptr_array_special_sort(game_array, sort_func);
-        }
-    }
-
-    // Group into archived and unchecked
-    game_ptr_array_special_sort(game_array, game_index_sort_archived);
-    game_ptr_array_special_sort(game_array, game_index_sort_unchecked);
-    // TODO: add option to pin games to top?
+    game_index_sort_specs = sort_specs;
+    game_index_sort_specs_count = sort_specs_count;
+    game_ptr_array_special_sort(game_array, game_index_compare);
+    game_index_sort_specs = NULL;
+    game_index_sort_specs_count = 0;
 }
 
 static bool game_index_fill_array(
