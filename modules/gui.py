@@ -342,6 +342,9 @@ class MainGUI():
         self.resizing_previews_height = False
         self.filters: list[Filter] = []
         self.poll_chars: list[int] = []
+        self.mouse_buttons: list[bool] = [False, False, False]        # Physical state, from glfw callback
+        self.mouse_click_latch: list[bool] = [False, False, False]   # Press happened since last frame
+        self.mouse_force_release: list[bool] = [False, False, False]  # Release the forced press next frame
         self.refresh_ratio_smooth = 0.0
         self.bg_mode_timer: float = None
         self.input_chars: list[int] = []
@@ -402,6 +405,26 @@ class MainGUI():
         glfw.window_hint(glfw.VISIBLE, False)
         glfw.window_hint_string(glfw.WAYLAND_APP_ID, "F95Checker")
 
+        # Clamp the saved window size to the monitor it will be shown on.
+        # A size saved on a bigger screen (or before a resolution/DPI change) would
+        # otherwise create a window wider than the screen, pushing the right sidebar
+        # (and its buttons) outside of the visible and clickable area.
+        try:
+            monitors = glfw.get_monitors() or []
+            workarea = None
+            if len(pos) == 2:
+                for monitor in monitors:
+                    area = glfw.get_monitor_workarea(monitor)
+                    if area[0] <= pos[0] < area[0] + area[2] and area[1] <= pos[1] < area[1] + area[3]:
+                        workarea = area
+                        break
+            if workarea is None and monitors:
+                workarea = glfw.get_monitor_workarea(glfw.get_primary_monitor() or monitors[0])
+            if workarea and workarea[2] > 0 and workarea[3] > 0:
+                size = (min(size[0], workarea[2]), min(size[1], workarea[3]))
+        except Exception:
+            pass
+
         # Create a windowed mode window and its OpenGL context
         self.window: glfw._GLFWwindow = glfw.create_window(*size, "F95Checker", None, None)
         if not self.window:
@@ -426,6 +449,11 @@ class MainGUI():
         glfw.set_window_focus_callback(self.window, self.focus_callback)
         glfw.set_window_pos_callback(self.window, self.pos_callback)
         glfw.set_drop_callback(self.window, self.drop_callback)
+        # imgui's glfw backend only *polls* mouse buttons in process_inputs(), so any
+        # click that starts and ends between two loop iterations is lost forever
+        # (hover keeps working, clicks do nothing). Track button events ourselves and
+        # guarantee imgui sees at least one pressed frame. See apply_mouse_buttons().
+        glfw.set_mouse_button_callback(self.window, self.mouse_button_callback)
         glfw.swap_interval(globals.settings.vsync_ratio)
 
         # Query supported Wayland protocls
@@ -850,6 +878,36 @@ class MainGUI():
     def close(self, *_, **__):
         glfw.set_window_should_close(self.window, True)
 
+    def mouse_button_callback(self, window: glfw._GLFWwindow, button: int, action: int, mods: int):
+        if not 0 <= button <= 2 or action not in (glfw.PRESS, glfw.RELEASE):
+            return
+        pressed = action == glfw.PRESS
+        self.mouse_buttons[button] = pressed
+        if pressed:
+            self.mouse_click_latch[button] = True
+
+    def apply_mouse_buttons(self):
+        """Feed mouse button state to imgui without losing clicks that happen between frames.
+
+        imgui's glfw integration reads io.mouse_down by polling glfw.get_mouse_button(),
+        so a press+release that both land between two frames is never seen and the click
+        is dropped. We keep our own event-driven state and force one "pressed" frame for
+        every press event, so imgui always registers the click.
+        """
+        io = imgui.io
+        for button in range(3):
+            if self.mouse_click_latch[button]:
+                # Guarantee one frame where imgui sees the button pressed
+                io.mouse_down[button] = True
+                self.mouse_click_latch[button] = False
+                self.mouse_force_release[button] = True
+            elif self.mouse_force_release[button]:
+                # Then go back to the real state (still held -> keep pressed, released -> release)
+                self.mouse_force_release[button] = False
+                io.mouse_down[button] = self.mouse_buttons[button]
+            else:
+                io.mouse_down[button] = self.mouse_buttons[button]
+
     def char_callback(self, window: glfw._GLFWwindow, char: int):
         self.impl.char_callback(window, char)
         self.poll_chars.append(char)
@@ -955,6 +1013,7 @@ class MainGUI():
                 glfw.poll_events()
                 self.input_chars, self.poll_chars = self.poll_chars, self.input_chars
                 self.impl.process_inputs()
+                self.apply_mouse_buttons()
                 if self.call_soon:
                     while self.call_soon and (call_soon := self.call_soon.pop(0)):
                         call_soon()
