@@ -202,6 +202,19 @@ void db_create_table(db_t* db, const db_table_t* table) {
         if(res == SQLITE_ERROR) {
             continue; // Doesn't exist, nothing to rename
         }
+        res = sqlite3_table_column_metadata(
+            db->conn,
+            db->name,
+            table->name,
+            rename->name,
+            NULL,
+            NULL,
+            NULL,
+            NULL,
+            NULL);
+        if(res == SQLITE_OK) {
+            continue; // New one exists already, old one gets removed below
+        }
         db_migration_prelude(
             db,
             "Renaming '%s.%s' to '%s.%s'",
