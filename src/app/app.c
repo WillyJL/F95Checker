@@ -2,14 +2,28 @@
 
 #define PFX "App"
 
-app_t* app_init() {
+plat_path_t* app_default_data_dir() {
+#if PLAT_OS == PLAT_OS_WINDOWS
+    plat_path_t* path = plat_path_init(getenv("USERPROFILE"));
+    plat_path_join(path, "AppData/Roaming/f95checker");
+#elif PLAT_OS == PLAT_OS_LINUX
+    plat_path_t* path = plat_path_init(getenv("HOME"));
+    plat_path_join(path, ".config/f95checker");
+#elif PLAT_OS == PLAT_OS_MACOS
+    plat_path_t* path = plat_path_init(getenv("HOME"));
+    plat_path_join(path, "Library/Application Support/f95checker");
+#endif
+    return path;
+}
+
+app_t* app_init(plat_path_t* data_dir) {
     PLAT_LOG_D(PFX, "Initializing...");
     app_t* app = malloc(sizeof(app_t));
 
     browser_list_init(app->browsers);
     browser_discover_installed(app->browsers);
 
-    app->db = db_init();
+    app->db = db_init(data_dir);
     if(app->db == NULL) {
         browser_list_clear(app->browsers);
         free(app);

@@ -21,8 +21,10 @@ typedef struct app_t {
     uint32_t games_generation;
 } app_t;
 
+plat_path_t* app_default_data_dir();
+
 // NULL if the app can't start
-app_t* app_init();
+app_t* app_init(plat_path_t* data_dir);
 void app_free(app_t* app);
 
 void app_setting_changed(app_t* app, db_settings_column_t column);

@@ -85,7 +85,9 @@ int main(int argc, char** argv) {
     PLAT_LOG_I(PFX, "v" PLAT_APP_VERSION " starting...");
     const plat_time_ms_t init_start = plat_time_get_mono_ms();
 
-    app_t* app = app_init();
+    plat_path_t* data_dir = app_default_data_dir();
+    app_t* app = app_init(data_dir);
+    plat_path_free(data_dir);
     if(app == NULL) {
         return 1;
     }

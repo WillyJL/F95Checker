@@ -2,27 +2,12 @@
 
 #include "_db.h"
 
-#define DB_FILE         "temp.sqlite3" // TODO: change when its ready
 #define DB_THREAD_STACK (1024 * 1024)
 
 static plat_thread_result_t db_thread(void* ctx);
 static bool db_handle_message(db_t* db, db_message_t* message);
 
-static plat_path_t* db_data_dir() {
-#if PLAT_OS == PLAT_OS_WINDOWS
-    plat_path_t* path = plat_path_init(getenv("USERPROFILE"));
-    plat_path_join(path, "AppData/Roaming/f95checker");
-#elif PLAT_OS == PLAT_OS_LINUX
-    plat_path_t* path = plat_path_init(getenv("HOME"));
-    plat_path_join(path, ".config/f95checker");
-#elif PLAT_OS == PLAT_OS_MACOS
-    plat_path_t* path = plat_path_init(getenv("HOME"));
-    plat_path_join(path, "Library/Application Support/f95checker");
-#endif
-    return path;
-}
-
-db_t* db_init() {
+db_t* db_init(plat_path_t* data_dir) {
     db_t* db = malloc(sizeof(db_t));
     int32_t res;
 
@@ -33,9 +18,9 @@ db_t* db_init() {
         return NULL;
     }
 
-    db->path = db_data_dir();
+    db->path = plat_path_dup(data_dir);
     plat_path_mkdir(db->path, true);
-    plat_path_join(db->path, DB_FILE);
+    plat_path_join(db->path, DB_FILE_NAME);
     res = sqlite3_open(plat_path_cstr(db->path), &db->conn);
 
     if(res != SQLITE_OK) {
