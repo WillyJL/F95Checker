@@ -149,10 +149,11 @@ target_link_libraries(${PROJECT_NAME} wolfssl)
 
 # Run targets
 add_custom_target(run
-    COMMAND ./${PROJECT_NAME}
+    COMMAND ./${PROJECT_NAME} "$<$<CONFIG:Debug>:--log-level=debug>"
     DEPENDS ${PROJECT_NAME}
     WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
     USES_TERMINAL
+    COMMAND_EXPAND_LISTS
 )
 add_custom_target(gdb
     COMMAND gdb -q ./${PROJECT_NAME}
