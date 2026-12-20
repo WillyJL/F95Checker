@@ -216,8 +216,12 @@ static void gui_ui_games_list_tick_index(gui_t* gui, ImGuiTableSortSpecs* sort_s
         for(int32_t i = 0; i < sort_specs->SpecsCount; i++) {
             const ImGuiTableColumnSortSpecs* sort_spec = &sort_specs->Specs[i];
             plat_assert(sort_spec->ColumnIndex < _GAMES_LIST_COLUMN_MAX);
+            game_sort_key_t key = games_list_column[sort_spec->ColumnIndex].sort_key;
+            if(key == GAME_SORT_KEY_SCORE && gui->app->settings->weighted_score) {
+                key = GAME_SORT_KEY_SCORE_WEIGHTED;
+            }
             game_sort_specs[game_sort_specs_count++] = (game_sort_spec_t){
-                .key = games_list_column[sort_spec->ColumnIndex].sort_key,
+                .key = key,
                 .ascending = sort_spec->SortDirection == ImGuiSortDirection_Ascending,
             };
         }

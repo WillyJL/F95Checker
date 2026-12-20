@@ -35,6 +35,7 @@ static game_t* fixture_add_game(fixture_t* f, game_id_t id, const char* name) {
     game->last_updated = 0;
     game->last_launched = 0;
     game->score = 0;
+    game->votes = 0;
     game->rating = 0;
     game->archived = false;
     game->tab = NULL;
@@ -258,6 +259,60 @@ TEST(sort_ties_by_id) {
     CHECK_STR(fixture_ids(&f, TAB_ID_NULL), "1,2,3,4");
     fixture_rebuild(&f, NULL, 0);
     CHECK_STR(fixture_ids(&f, TAB_ID_NULL), "1,2,3,4");
+
+    fixture_free(&f);
+}
+
+TEST(sort_finished_installed) {
+    fixture_t f;
+    fixture_init(&f);
+    const char* const games[][3] = {
+        // version, finished, installed
+        {"v2", "", ""},
+        {"v2", "v2", "v2"},
+        {"v2", "v1", "v2"},
+        // Finished is compared to the version when not installed, otherwise to installed
+        {"v2", "v2", ""},
+        {"v2", "v1", "v1"},
+    };
+    for(size_t i = 0; i < ARRAY_LEN(games); i++) {
+        game_t* game = fixture_add_game(&f, i + 1, "same");
+        m_string_set(game->version, games[i][0]);
+        m_string_set(game->finished, games[i][1]);
+        m_string_set(game->installed, games[i][2]);
+    }
+
+    // Finished an older version, then finished this one, then not finished
+    const game_sort_spec_t finished[] = {{GAME_SORT_KEY_FINISHED, true}};
+    fixture_rebuild(&f, finished, ARRAY_LEN(finished));
+    CHECK_STR(fixture_ids(&f, TAB_ID_NULL), "3,2,4,5,1");
+
+    // Installed an older version, then installed this one, then not installed
+    const game_sort_spec_t installed[] = {{GAME_SORT_KEY_INSTALLED, true}};
+    fixture_rebuild(&f, installed, ARRAY_LEN(installed));
+    CHECK_STR(fixture_ids(&f, TAB_ID_NULL), "5,2,3,1,4");
+
+    fixture_free(&f);
+}
+
+TEST(sort_score_weighted) {
+    fixture_t f;
+    fixture_init(&f);
+    game_t* few_votes = fixture_add_game(&f, 1, "a");
+    few_votes->score = 5;
+    few_votes->votes = 2;
+    game_t* many_votes = fixture_add_game(&f, 2, "b");
+    many_votes->score = 4.5;
+    many_votes->votes = 1000;
+    CHECK_FLOAT(game_score_weighted(many_votes), 4.5 * 1000 / 1100);
+
+    const game_sort_spec_t plain[] = {{GAME_SORT_KEY_SCORE, false}};
+    fixture_rebuild(&f, plain, ARRAY_LEN(plain));
+    CHECK_STR(fixture_ids(&f, TAB_ID_NULL), "1,2");
+
+    const game_sort_spec_t weighted[] = {{GAME_SORT_KEY_SCORE_WEIGHTED, false}};
+    fixture_rebuild(&f, weighted, ARRAY_LEN(weighted));
+    CHECK_STR(fixture_ids(&f, TAB_ID_NULL), "2,1");
 
     fixture_free(&f);
 }

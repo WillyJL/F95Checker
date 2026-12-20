@@ -68,6 +68,9 @@ typedef game_t* game_ptr;
 game_t* game_init();
 void game_free(game_t* game);
 
+// Score pulled towards 0 when there are few votes
+float64_t game_score_weighted(const game_t* game);
+
 M_DICT_OA_DEF2(game_ptr_dict, game_id_t, game_ptr)
 #define M_OPL_game_ptr_dict_t() M_DICT_OPLIST(game_ptr_dict, M_OPL_game_id_t(), M_OPL_game_ptr())
 
@@ -91,6 +94,7 @@ typedef enum : uint8_t {
     GAME_SORT_KEY_NOTES,
     GAME_SORT_KEY_STATUS,
     GAME_SORT_KEY_SCORE,
+    GAME_SORT_KEY_SCORE_WEIGHTED,
 } game_sort_key_t;
 
 typedef struct {

@@ -4,6 +4,20 @@
 
 #define GAME_INDEX_CMP(a, b) (((a) > (b)) - ((a) < (b)))
 
+// Ascending goes finished an older version, finished this one, not finished
+static int32_t game_index_finished_rank(const game_t* game) {
+    if(m_string_empty_p(game->finished)) return 2;
+    const m_string_t* current = m_string_empty_p(game->installed) ? &game->version :
+                                                                    &game->installed;
+    return m_string_equal_p(game->finished, *current) ? 1 : 0;
+}
+
+// Ascending goes installed an older version, installed this one, not installed
+static int32_t game_index_installed_rank(const game_t* game) {
+    if(m_string_empty_p(game->installed)) return 2;
+    return m_string_equal_p(game->installed, game->version) ? 1 : 0;
+}
+
 static int32_t game_index_compare_key(game_sort_key_t key, const game_t* a, const game_t* b) {
     switch(key) {
     case GAME_SORT_KEY_NONE:
@@ -21,11 +35,9 @@ static int32_t game_index_compare_key(game_sort_key_t key, const game_t* a, cons
     case GAME_SORT_KEY_ADDED_ON:
         return GAME_INDEX_CMP(a->added_on, b->added_on);
     case GAME_SORT_KEY_FINISHED:
-        // FIXME: placeholder, sort correctly
-        return GAME_INDEX_CMP(a->id, b->id);
+        return GAME_INDEX_CMP(game_index_finished_rank(a), game_index_finished_rank(b));
     case GAME_SORT_KEY_INSTALLED:
-        // FIXME: placeholder, sort correctly
-        return GAME_INDEX_CMP(a->id, b->id);
+        return GAME_INDEX_CMP(game_index_installed_rank(a), game_index_installed_rank(b));
     case GAME_SORT_KEY_RATING:
         return GAME_INDEX_CMP(a->rating, b->rating);
     case GAME_SORT_KEY_NOTES:
@@ -37,8 +49,9 @@ static int32_t game_index_compare_key(game_sort_key_t key, const game_t* a, cons
     case GAME_SORT_KEY_STATUS:
         return GAME_INDEX_CMP(a->status, b->status);
     case GAME_SORT_KEY_SCORE:
-        // FIXME: use weighted score if set
         return GAME_INDEX_CMP(a->score, b->score);
+    case GAME_SORT_KEY_SCORE_WEIGHTED:
+        return GAME_INDEX_CMP(game_score_weighted(a), game_score_weighted(b));
     }
     return 0;
 }

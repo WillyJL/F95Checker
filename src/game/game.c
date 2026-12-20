@@ -40,6 +40,14 @@ game_t* game_init() {
     return game;
 }
 
+float64_t game_score_weighted(const game_t* game) {
+    // Bayesian average with 100 votes of 0 stars as the prior
+    const float64_t prior_votes = 100;
+    const float64_t prior_score = 0;
+    return (game->votes * (float64_t)game->score + prior_votes * prior_score) /
+           (game->votes + prior_votes);
+}
+
 void game_free(game_t* game) {
     m_string_clear(game->name);
     m_string_clear(game->version);
