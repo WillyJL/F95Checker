@@ -16,6 +16,12 @@ from modules import meta
 
 CACHE_TTL = dt.timedelta(days=7).total_seconds()
 SHORT_TTL = dt.timedelta(days=2).total_seconds()
+# Missing threads near the newest known id might get privated/unprivated often, so retry
+# them about as often as their estimated age, assuming ~1000 new threads per week. Ids
+# above it don't exist yet, so retry them around when they're expected to appear
+THREAD_MISSING_RETRY_DELAY_PER_ID = dt.timedelta(weeks=1).total_seconds() / 1000
+THREAD_MISSING_RETRY_DELAY_MIN = dt.timedelta(hours=1).total_seconds()
+THREAD_MISSING_RETRY_DELAY_MAX = f95zone.ERROR_THREAD_MISSING.retry_delay
 LAST_CHANGE_ELIGIBLE_FIELDS = (
     "name",
     "version",
@@ -41,6 +47,7 @@ logger = logging.getLogger(__name__)
 redis: aredis.Redis = None
 locks_lock = asyncio.Lock()
 locks: dict[asyncio.Lock] = {}
+top_thread_id = 0
 
 LAST_CACHED = "LAST_CACHED"
 EXPIRE_TIME = "EXPIRE_TIME"
@@ -49,6 +56,7 @@ INTERNAL_KEYWORDS = (
     CACHED_WITH := "CACHED_WITH",
     LAST_CHANGE := "LAST_CHANGE",
     HASHED_META := "HASHED_META",
+    ID_OVER_TOP := "ID_OVER_TOP",
 )
 NAME_FORMAT = "thread:{id}"
 
@@ -69,11 +77,51 @@ async def lifespan():
                 raise
             await asyncio.sleep(5)
 
+    await _find_top_thread_id()
+
     try:
         yield
     finally:
         await redis.aclose()
         redis = None
+
+
+async def _find_top_thread_id() -> None:
+    name_prefix = NAME_FORMAT.format(id="")
+    ids = [
+        int(name.removeprefix(name_prefix))
+        async for name in redis.scan_iter(NAME_FORMAT.format(id="*"), 10000, "hash")
+    ]
+    ids.sort(reverse=True)
+    for i in range(0, len(ids), 1000):
+        chunk = ids[i : i + 1000]
+        pipe = redis.pipeline()
+        for id in chunk:
+            pipe.hget(NAME_FORMAT.format(id=id), INDEX_ERROR)
+        for id, index_error in zip(chunk, await pipe.execute()):
+            if not index_error:
+                update_top_thread_id(id)
+                return
+
+
+def update_top_thread_id(id: int) -> None:
+    global top_thread_id
+    if id > top_thread_id:
+        top_thread_id = id
+        logger.info(f"New top thread id {top_thread_id}")
+
+
+def _missing_retry_delay(id: int) -> int:
+    if not top_thread_id:
+        return THREAD_MISSING_RETRY_DELAY_MIN
+    id_distance = abs(top_thread_id - id)
+    return min(
+        max(
+            id_distance * THREAD_MISSING_RETRY_DELAY_PER_ID,
+            THREAD_MISSING_RETRY_DELAY_MIN,
+        ),
+        THREAD_MISSING_RETRY_DELAY_MAX,
+    )
 
 
 # https://stackoverflow.com/a/67057328
@@ -118,11 +166,16 @@ async def get_thread(id: int, allow_stale=False) -> dict[str, str]:
 
 
 async def _is_thread_cache_outdated(id: int, name: str) -> bool:
-    last_cached, expire_time = await redis.hmget(name, (LAST_CACHED, EXPIRE_TIME))
+    last_cached, expire_time, id_over_top = await redis.hmget(
+        name, (LAST_CACHED, EXPIRE_TIME, ID_OVER_TOP)
+    )
     if last_cached and not expire_time:
         expire_time = int(last_cached) + CACHE_TTL
     # Never cached or cache expired
-    return not last_cached or time.time() >= int(expire_time)
+    if not last_cached or time.time() >= int(expire_time):
+        return True
+    # Was missing because it didn't exist yet, but newer threads exist now
+    return bool(id_over_top) and id < top_thread_id
 
 
 async def _maybe_update_thread_cache(id: int, name: str) -> None:
@@ -153,12 +206,17 @@ async def _update_thread_cache(id: int, name: str) -> None:
             INDEX_ERROR: result.error_flag,
             EXPIRE_TIME: int(now + result.retry_delay),
         }
+        if result.error_flag == f95zone.ERROR_THREAD_MISSING.error_flag:
+            new_fields[EXPIRE_TIME] = int(now + _missing_retry_delay(id))
+            if id > top_thread_id:
+                new_fields[ID_OVER_TOP] = 1
         if result.details:
             new_fields[INDEX_ERROR] += f": {result.details}"
         # Consider new error as a change
         if old_fields.get(INDEX_ERROR) != new_fields.get(INDEX_ERROR):
             new_fields[LAST_CHANGE] = int(now)
     else:
+        update_top_thread_id(id)
         # F95zone responded, cache new thread data
         new_fields = {
             **result,
@@ -191,6 +249,7 @@ async def _update_thread_cache(id: int, name: str) -> None:
             new_fields[LAST_CHANGE] = int(now)
             logger.info(f"Data for {name} changed")
 
+    new_fields.setdefault(ID_OVER_TOP, "")
     new_fields[LAST_CACHED] = int(now)
     new_fields[CACHED_WITH] = meta.version
     if LAST_CHANGE not in old_fields and LAST_CHANGE not in new_fields:

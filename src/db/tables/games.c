@@ -401,10 +401,7 @@ void db_save_game(db_t* db, game_t* game, db_games_column_t column) {
                 review_json,
                 "user",
                 json_object_new_string(m_string_get_cstr((*review)->user)));
-            json_object_object_add(
-                review_json,
-                "score",
-                json_object_new_int((int32_t)(*review)->score));
+            json_object_object_add(review_json, "score", json_object_new_double((*review)->score));
             json_object_object_add(
                 review_json,
                 "message",

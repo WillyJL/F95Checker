@@ -5,6 +5,7 @@ import datetime as dt
 import logging
 import os
 import re
+import socket
 import sys
 
 import aiohttp
@@ -17,10 +18,11 @@ RATELIMIT = aiolimiter.AsyncLimiter(max_rate=1, time_period=0.25)
 TIMEOUT = aiohttp.ClientTimeout(total=30, connect=30, sock_read=30, sock_connect=30)
 LOGIN_ERROR_MESSAGES = (
     b'<a href="/login/" data-xf-click="overlay">Log in or register now.</a>',
-    b"<title>Log in | F95zone</title>",
+    b"<title>Log in | F95zone",
     b'<form action="/login/login" method="post" class="block"',
 )
 RATELIMIT_FORUM_ERRORS = (
+    b'<body data-template="f95rl_paused">',
     b"<title>429 Too Many Requests</title>",
     b"<h1>429 Too Many Requests</h1>",
     b"<title>Error 429</title>",
@@ -112,7 +114,19 @@ ERROR_INTERNAL_ERROR = IndexerError(
 @contextlib.asynccontextmanager
 async def lifespan():
     global session, cookies
+
+    async def on_request_redirect(
+        session, ctx, params: aiohttp.TraceRequestRedirectParams
+    ):
+        logger.debug(
+            f"Redirect: {params.response.status} {params.method} {params.url} -> {params.response.headers.get('Location')}"
+        )
+
+    trace_config = aiohttp.TraceConfig()
+    trace_config.on_request_redirect.append(on_request_redirect)
+
     session = aiohttp.ClientSession(
+        connector=aiohttp.TCPConnector(family=socket.AF_INET),
         cookie_jar=aiohttp.DummyCookieJar(),
         timeout=TIMEOUT,
         headers={
@@ -122,6 +136,7 @@ async def lifespan():
                 f"aiohttp/{aiohttp.__version__}"
             ),
         },
+        trace_configs=[trace_config],
     )
     cookies = {
         "xf_user": os.environ.get("COOKIE_XF_USER"),
