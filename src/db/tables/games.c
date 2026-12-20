@@ -214,8 +214,10 @@ void db_do_load_games(db_t* db, game_ptr_dict_ptr games, label_list_ptr labels, 
         db_assert(db, res, SQLITE_ROW, "sqlite3_step()");
         game_t* game = game_init();
         db_parse_game(db, stmt, game, labels, tabs);
+        PLAT_LOG_T(PFX, "Loaded game %d '%s'", game->id, m_string_get_cstr(game->name));
         game_ptr_dict_set_at(games, game->id, game);
     }
+    PLAT_LOG_D(PFX, "Loaded %zu games", game_ptr_dict_size(games));
 
     res = sqlite3_finalize(stmt);
     db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");

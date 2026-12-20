@@ -1,10 +1,14 @@
 #include "settings.h"
 
+#define PFX "Settings"
+
 void settings_after_games_load(settings_t* settings, game_ptr_dict_ptr games) {
     for each(game_id_t*, id, game_id_array_t, settings->_manual_sort_list_temp) {
         game_ptr* game = game_ptr_dict_get(games, *id);
         if(game) {
             game_ptr_array_push_back(settings->manual_sort_list, *game);
+        } else {
+            PLAT_LOG_T(PFX, "Dropping unknown game %d from manual sort list", *id);
         }
     }
 }

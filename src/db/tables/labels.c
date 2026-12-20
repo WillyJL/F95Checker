@@ -34,8 +34,10 @@ void db_do_load_labels(db_t* db, label_list_ptr labels) {
         label_t label;
         label_init(label);
         db_parse_label(db, stmt, label);
+        PLAT_LOG_T(PFX, "Loaded label %d '%s'", label->id, m_string_get_cstr(label->name));
         label_list_push_back_move(labels, &label);
     }
+    PLAT_LOG_D(PFX, "Loaded %zu labels", label_list_size(labels));
 
     res = sqlite3_finalize(stmt);
     db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");

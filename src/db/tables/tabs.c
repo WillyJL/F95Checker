@@ -42,8 +42,10 @@ void db_do_load_tabs(db_t* db, tab_list_ptr tabs) {
         tab_t tab;
         tab_init(tab);
         db_parse_tab(db, stmt, tab);
+        PLAT_LOG_T(PFX, "Loaded tab %d '%s'", tab->id, m_string_get_cstr(tab->name));
         tab_list_push_back_move(tabs, &tab);
     }
+    PLAT_LOG_D(PFX, "Loaded %zu tabs", tab_list_size(tabs));
 
     res = sqlite3_finalize(stmt);
     db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");

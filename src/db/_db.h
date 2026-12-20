@@ -7,6 +7,8 @@
 #include <plat/plat.h>
 #include <sqlite3/sqlite3.h>
 
+#define PFX "Db"
+
 typedef enum : uint8_t {
     DB_MESSAGE_TYPE_QUIT,
     DB_MESSAGE_TYPE_BACKUP,

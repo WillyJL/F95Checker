@@ -72,4 +72,4 @@ void gui_tick(gui_t* gui);
 
 void gui_free(gui_t* gui);
 
-#define gui_perror(s) PLAT_LOG_E("GUI", "%s: %s", s, SDL_GetError())
+#define gui_perror(s) PLAT_LOG_E("Gui", "%s: %s", s, SDL_GetError())

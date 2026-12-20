@@ -2,6 +2,8 @@
 
 #include <icons/icons.h>
 
+#define PFX "Gui"
+
 // TODO: maybe this should be done differently, storing uncompressed RGBA in the binary takes ~9MB currently
 
 #define SDL_CreateSurfaceFromEmbeddedIcon(icon_name) \
@@ -32,6 +34,7 @@ void gui_icons_init(gui_t* gui) {
     gui->icons.refreshing[13] = SDL_CreateSurfaceFromEmbeddedIcon(refreshing14);
     gui->icons.refreshing[14] = SDL_CreateSurfaceFromEmbeddedIcon(refreshing15);
     gui->icons.refreshing[15] = SDL_CreateSurfaceFromEmbeddedIcon(refreshing16);
+    PLAT_LOG_T(PFX, "Loaded icons");
 }
 
 void gui_icons_free(gui_t* gui) {

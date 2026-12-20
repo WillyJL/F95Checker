@@ -246,4 +246,6 @@ void browser_discover_installed(browser_list_ptr browsers) {
 #elif PLAT_OS == PLAT_OS_MACOS
 #error Not implemented // FIXME: browsers on macos
 #endif
+
+    PLAT_LOG_D(PFX, "Found %zu browsers", browser_list_size(browsers));
 }

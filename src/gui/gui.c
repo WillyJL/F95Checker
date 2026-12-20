@@ -6,7 +6,10 @@
 #include "ui/ui.h"
 #include "window.h"
 
+#define PFX "Gui"
+
 gui_t* gui_init(f95checker_t* app) {
+    PLAT_LOG_D(PFX, "Initializing...");
     gui_t* gui = malloc(sizeof(gui_t));
     gui->app = app;
     gui->should_close = false;
@@ -38,6 +41,7 @@ gui_t* gui_init(f95checker_t* app) {
 
     gui_ui_apply_styles(gui);
 
+    PLAT_LOG_D(PFX, "Initialized%s", gui->background_mode ? " in background mode" : "");
     return gui;
 }
 
@@ -60,6 +64,7 @@ void gui_tick(gui_t* gui) {
 }
 
 void gui_free(gui_t* gui) {
+    PLAT_LOG_D(PFX, "Freeing...");
     gui_ui_free(gui);
     gui_window_free(gui);
     gui_tray_free(gui);

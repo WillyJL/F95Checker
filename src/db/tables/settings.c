@@ -208,6 +208,7 @@ void db_do_load_settings(
     res = sqlite3_step(stmt);
     db_assert(db, res, SQLITE_ROW, "sqlite3_step()");
     db_parse_settings(db, stmt, settings, browsers, tabs);
+    PLAT_LOG_D(PFX, "Loaded settings");
 
     res = sqlite3_finalize(stmt);
     db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");

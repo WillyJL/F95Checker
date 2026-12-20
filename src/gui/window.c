@@ -5,6 +5,8 @@
 #include <dcimgui/backends/dcimgui_impl_sdl3.h>
 #include <dcimgui/backends/dcimgui_impl_sdlgpu3.h>
 
+#define PFX "Gui"
+
 bool gui_window_init(gui_t* gui) {
     // FIXME: handle DPI correctly
     // TODO: see if still needs to draw one frame hidden on other platforms, linux wayland doesnt
@@ -36,6 +38,7 @@ bool gui_window_init(gui_t* gui) {
         SDL_DestroyWindow(gui->window);
         return false;
     }
+    PLAT_LOG_D(PFX, "Created window, GPU driver '%s'", SDL_GetGPUDeviceDriver(gui->window_gpu));
     gui_window_set_vsync(gui, gui->app->settings->vsync);
 
     IMGUI_CHECKVERSION();
@@ -76,6 +79,7 @@ void gui_window_hide(gui_t* gui) {
 }
 
 void gui_window_set_vsync(gui_t* gui, bool vsync) {
+    PLAT_LOG_T(PFX, "VSync %s", vsync ? "enabled" : "disabled");
     SDL_SetGPUSwapchainParameters(
         gui->window_gpu,
         gui->window,

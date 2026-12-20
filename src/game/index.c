@@ -1,5 +1,7 @@
 #include "game.h"
 
+#define PFX "Game"
+
 static int32_t game_index_sort_asc_type(game_t* const* a, game_t* const* b) {
     return strcasecmp(game_type[(*a)->type].name, game_type[(*b)->type].name);
 }
@@ -186,6 +188,7 @@ static bool game_index_fill_array(
                 }
             }
             if(!found) {
+                PLAT_LOG_T(PFX, "Adding game %d to manual sort list", pair->key);
                 game_ptr_array_push_back(manual_sort_list, pair->value);
                 changed = true;
             }
@@ -244,6 +247,12 @@ bool game_index_rebuild(
     }
 
     game_ptr_array_clear(tab_game_array);
+
+    PLAT_LOG_T(
+        PFX,
+        "Rebuilt index of %zu games, %s",
+        game_ptr_array_size(game_array),
+        manual_sort_list != NULL ? "manual sort" : "sorted");
 
     game_ptr_array_clear(game_array);
 

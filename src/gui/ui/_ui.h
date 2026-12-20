@@ -5,6 +5,8 @@
 #include "components/_components.h" // IWYU pragma: export
 #include "widgets/_widgets.h" // IWYU pragma: export
 
+#define PFX "Gui"
+
 float32_t gui_ui_size(gui_t* gui, float32_t size);
 ImColor4 gui_ui_color_alpha(gui_t* gui, ImColor4 color, float32_t alpha);
 ImColor4 gui_ui_color_text(gui_t* gui, ImColor4 background_color);

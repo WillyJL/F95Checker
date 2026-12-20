@@ -4,7 +4,10 @@
 
 #include "types/datetime.h"
 
+#define PFX "Gui"
+
 static void gui_tray_callback_watermark(void* ctx, SDL_TrayEntry* invoker) {
+    PLAT_LOG_T(PFX, "Tray watermark clicked");
     gui_t* gui = ctx;
     UNUSED(invoker);
 
@@ -13,6 +16,7 @@ static void gui_tray_callback_watermark(void* ctx, SDL_TrayEntry* invoker) {
 
 static bool refreshing = false;
 static void gui_tray_callback_refresh_now(void* ctx, SDL_TrayEntry* invoker) {
+    PLAT_LOG_T(PFX, "Tray refresh now clicked");
     gui_t* gui = ctx;
     UNUSED(invoker);
 
@@ -23,6 +27,7 @@ static void gui_tray_callback_refresh_now(void* ctx, SDL_TrayEntry* invoker) {
 
 static bool refresh_paused = false;
 static void gui_tray_callback_toggle_pause(void* ctx, SDL_TrayEntry* invoker) {
+    PLAT_LOG_T(PFX, "Tray toggle pause clicked");
     gui_t* gui = ctx;
     UNUSED(gui);
     UNUSED(invoker);
@@ -33,6 +38,7 @@ static void gui_tray_callback_toggle_pause(void* ctx, SDL_TrayEntry* invoker) {
 }
 
 static void gui_tray_callback_toggle_gui(void* ctx, SDL_TrayEntry* invoker) {
+    PLAT_LOG_T(PFX, "Tray toggle GUI clicked");
     gui_t* gui = ctx;
     UNUSED(invoker);
 
@@ -44,6 +50,7 @@ static void gui_tray_callback_toggle_gui(void* ctx, SDL_TrayEntry* invoker) {
 }
 
 static void gui_tray_callback_quit(void* ctx, SDL_TrayEntry* invoker) {
+    PLAT_LOG_T(PFX, "Tray quit clicked");
     gui_t* gui = ctx;
     UNUSED(gui);
     UNUSED(invoker);
@@ -59,6 +66,7 @@ bool gui_tray_init(gui_t* gui) {
         gui_perror("SDL_CreateTray()");
         return false;
     }
+    PLAT_LOG_D(PFX, "Created tray");
 
     gui->tray_menu = SDL_CreateTrayMenu(gui->tray);
 

@@ -28,8 +28,10 @@ void db_do_load_cookies(db_t* db, cookie_dict_ptr cookies) {
         db_assert(db, res, SQLITE_ROW, "sqlite3_step()");
         m_string_set(key, sqlite3_column_text(stmt, DB_COOKIES_COLUMN_key));
         m_string_set(value, sqlite3_column_text(stmt, DB_COOKIES_COLUMN_value));
+        PLAT_LOG_T(PFX, "Loaded cookie '%s'", m_string_get_cstr(key));
         cookie_dict_set_at(cookies, key, value);
     }
+    PLAT_LOG_D(PFX, "Loaded %zu cookies", cookie_dict_size(cookies));
 
     m_string_clear(key);
     m_string_clear(value);

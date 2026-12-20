@@ -2,8 +2,6 @@
 
 #include "_db.h"
 
-#define PFX "Db"
-
 #define DB_FILE         "temp.sqlite3" // TODO: change when its ready
 #define DB_THREAD_STACK (1024 * 1024)
 
@@ -51,6 +49,7 @@ db_t* db_init() {
     // TODO: make note somewhere that legacy json and ini config (pre v9.0) are no longer migrated,
     // need v11.x to migrate to sqlite3 from those legacy configs, then this will work fine
 
+    PLAT_LOG_D(PFX, "Opened '%s'", plat_path_cstr(db->path));
     db->name = strdup(sqlite3_db_name(db->conn, 0));
 
     // Use WAL mode for more efficient writes
@@ -122,6 +121,7 @@ static void db_do_backup(db_t* db) {
     res = sqlite3_wal_checkpoint_v2(db->conn, db->name, SQLITE_CHECKPOINT_TRUNCATE, NULL, NULL);
     db_assert(db, res, SQLITE_OK, "sqlite3_wal_checkpoint_v2()");
 
+    PLAT_LOG_D(PFX, "Saving backup...");
     plat_path_t* backup = plat_path_dup(db->path);
     m_string_t name;
     m_string_init_set(name, plat_path_name(backup));
@@ -476,6 +476,13 @@ static void db_do_save_column(
     res = sqlite3_prepare_v2(db->conn, m_string_get_cstr(sql), -1, &stmt, NULL);
     db_assert(db, res, SQLITE_OK, "sqlite3_prepare_v2()");
 
+    PLAT_LOG_T(
+        PFX,
+        "Saving %s.%s where %s=%lld",
+        table->name,
+        table->columns[column].name,
+        primary_key->name,
+        (long long)row_id);
     res = sqlite3_bind_db_value(stmt, 1, value);
     db_assert(db, res, SQLITE_OK, "sqlite3_bind_db_value()");
 
@@ -738,12 +745,15 @@ static plat_thread_result_t db_thread(void* ctx) {
     db_t* db = ctx;
     bool quit = false;
     bool in_transaction = false;
+    size_t batch_size = 0;
+    PLAT_LOG_D(PFX, "Thread started");
 
     // Writes that queue up while the disk is busy get committed together, so they share one sync
     db_message_t message;
     while(true) {
         if(!db_message_queue_pop_blocking(&message, db->queue, !quit && !in_transaction)) {
             if(!in_transaction) break;
+            PLAT_LOG_T(PFX, "Committing batch of %zu messages", batch_size);
             db_exec(db, "COMMIT");
             in_transaction = false;
             continue;
@@ -751,11 +761,16 @@ static plat_thread_result_t db_thread(void* ctx) {
 
         const bool can_batch = db_message_can_batch(&message);
         if(in_transaction && !can_batch) {
+            PLAT_LOG_T(PFX, "Committing batch of %zu messages", batch_size);
             db_exec(db, "COMMIT");
             in_transaction = false;
         } else if(!in_transaction && can_batch) {
             db_exec(db, "BEGIN");
             in_transaction = true;
+            batch_size = 0;
+        }
+        if(in_transaction) {
+            batch_size++;
         }
 
         if(db_handle_message(db, &message)) {
@@ -766,10 +781,12 @@ static plat_thread_result_t db_thread(void* ctx) {
         }
     }
 
+    PLAT_LOG_D(PFX, "Thread stopped");
     return 0;
 }
 
 void db_free(db_t* db) {
+    PLAT_LOG_D(PFX, "Stopping thread...");
     const db_message_t message = {
         .type = DB_MESSAGE_TYPE_QUIT,
     };

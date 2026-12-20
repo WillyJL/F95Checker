@@ -1,6 +1,9 @@
 #include "f95checker.h"
 
+#define PFX "App"
+
 f95checker_t* app_init() {
+    PLAT_LOG_D(PFX, "Initializing...");
     f95checker_t* app = malloc(sizeof(f95checker_t));
     app->gui = NULL;
 
@@ -37,6 +40,7 @@ f95checker_t* app_init() {
 }
 
 void app_free(f95checker_t* app) {
+    PLAT_LOG_D(PFX, "Freeing...");
     db_free(app->db);
 
     cookie_dict_clear(app->cookies);

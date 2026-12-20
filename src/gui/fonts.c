@@ -2,6 +2,8 @@
 
 #include <fonts/fonts.h>
 
+#define PFX "Gui"
+
 #define ImFontAtlas_AddFontFromEmbeddedTTF(fonts, font_name, font_size, font_config) \
     ImFontAtlas_AddFontFromMemoryCompressedTTF(                                      \
         fonts,                                                                       \
@@ -54,6 +56,7 @@ void gui_fonts_init(gui_t* gui) {
     gui->fonts.mono = ImFontAtlas_AddFontFromEmbeddedTTF(f, jetbrainsmono_regular, 17, jbm_cfg);
 
     // FIXME: load missing fonts
+    PLAT_LOG_T(PFX, "Loaded fonts");
 }
 
 void gui_fonts_free(gui_t* gui) {

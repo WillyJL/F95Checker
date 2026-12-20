@@ -193,6 +193,7 @@ static void gui_ui_games_list_tick_index(gui_t* gui, ImGuiTableSortSpecs* sort_s
     const bool is_manual_sort = gui->ui_state.columns_enabled[GAMES_LIST_COLUMN_MANUAL_SORT];
     if(gui->ui_state.prev_manual_sort != is_manual_sort) {
         gui->ui_state.prev_manual_sort = is_manual_sort;
+        PLAT_LOG_T(PFX, "Manual sort %s", is_manual_sort ? "enabled" : "disabled");
         gui->ui_state.need_game_index_rebuild = true;
     }
 

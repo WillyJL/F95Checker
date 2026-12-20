@@ -47,6 +47,7 @@ void db_do_load_game_timeline_events(db_t* db, game_ptr_dict_ptr games) {
 
     game_id_array_t unknown_game_ids;
     game_id_array_init(unknown_game_ids);
+    size_t timeline_events_count = 0;
 
     game_t* game = NULL;
     plat_assert(sqlite3_column_count(stmt) == db_timeline_events_table.columns_count);
@@ -75,12 +76,15 @@ void db_do_load_game_timeline_events(db_t* db, game_ptr_dict_ptr games) {
         game_timeline_event_init(timeline_event);
         db_parse_game_timeline_event(db, stmt, timeline_event);
         game_timeline_event_list_push_back_move(game->timeline_events, &timeline_event);
+        timeline_events_count++;
     }
+    PLAT_LOG_D(PFX, "Loaded %zu timeline events", timeline_events_count);
 
     res = sqlite3_finalize(stmt);
     db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
 
     for each(game_id_t*, unknown_game_id, game_id_array_t, unknown_game_ids) {
+        PLAT_LOG_D(PFX, "Deleting timeline events of unknown game %d", *unknown_game_id);
         db_do_delete_game_timeline_events(db, *unknown_game_id);
     }
     game_id_array_clear(unknown_game_ids);
