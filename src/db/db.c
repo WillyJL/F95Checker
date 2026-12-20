@@ -372,18 +372,48 @@ void db_create_table(db_t* db, const db_table_t* table) {
 
 ImColor4 sqlite3_column_imcolor4(sqlite3_stmt* stmt, int32_t col) {
     const char* hex_color = sqlite3_column_text(stmt, col);
-    uint8_t r, g, b;
-    int32_t res = sscanf(hex_color, "#%02hhx%02hhx%02hhx", &r, &g, &b);
-    if(res != 3) {
-        r = g = b = 255;
+    uint8_t r, g, b, a = 255;
+    int32_t res = sscanf(hex_color, "#%02hhx%02hhx%02hhx%02hhx", &r, &g, &b, &a);
+    if(res < 3) {
+        r = g = b = a = 255;
     }
     ImColor4 im_color = {
         .x = (float32_t)r / 255,
         .y = (float32_t)g / 255,
         .z = (float32_t)b / 255,
-        .w = 1.0,
+        .w = (float32_t)a / 255,
     };
     return im_color;
+}
+
+json_object* sqlite3_column_json_os_dict(sqlite3_stmt* stmt, int32_t col) {
+    const char* text = sqlite3_column_text(stmt, col);
+    json_object* json = json_tokener_parse(text);
+    if(json_object_is_type(json, json_type_object)) {
+        return json;
+    }
+    json_object_put(json);
+    json = json_object_new_object();
+    if(text != NULL && text[0] != '\0') {
+        json_object_object_add(json, "", json_object_new_string(text));
+    }
+    return json;
+}
+
+json_object* db_json_os_dict_get(json_object* json, plat_os_t os) {
+    char os_key[4];
+    snprintf(os_key, sizeof(os_key), "%d", os);
+    json_object* value = json_object_object_get(json, os_key);
+    if(value == NULL && os == PLAT_OS) {
+        value = json_object_object_get(json, "");
+    }
+    return value;
+}
+
+void db_json_os_dict_add(json_object* json, plat_os_t os, json_object* value) {
+    char os_key[4];
+    snprintf(os_key, sizeof(os_key), "%d", os);
+    json_object_object_add(json, os_key, value);
 }
 
 db_value_t db_value_json(json_object* json) {
@@ -394,7 +424,7 @@ db_value_t db_value_json(json_object* json) {
 }
 
 db_value_t db_value_imcolor4(ImColor4 im_color) {
-    char hex_color[8];
+    char hex_color[10];
     int32_t res = snprintf(
         hex_color,
         sizeof(hex_color),
@@ -402,8 +432,16 @@ db_value_t db_value_imcolor4(ImColor4 im_color) {
         (uint8_t)(im_color.x * 255),
         (uint8_t)(im_color.y * 255),
         (uint8_t)(im_color.z * 255));
-    if(res != sizeof(hex_color) - 1) {
-        strlcpy(hex_color, "#FFFFFF", sizeof(hex_color));
+    // Alpha only when it matters, Python reads both forms
+    if(res == 7 && im_color.w < 1.0f) {
+        res += snprintf(
+            &hex_color[res],
+            sizeof(hex_color) - res,
+            "%02hhx",
+            (uint8_t)(im_color.w * 255));
+    }
+    if(res != 7 && res != 9) {
+        strlcpy(hex_color, "#ffffff", sizeof(hex_color));
     }
     return (db_value_t){.type = DB_VALUE_TYPE_TEXT, .text = strdup(hex_color)};
 }

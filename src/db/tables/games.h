@@ -16,6 +16,7 @@
     COLUMN(__, last_full_check, .type = "INTEGER", .def = "0")                    \
     COLUMN(__, last_check_version, .type = "TEXT", .def = "''")                   \
     COLUMN(__, last_launched, .type = "INTEGER", .def = "0")                      \
+    COLUMN(__, playtime, .type = "REAL", .def = "0")                              \
     COLUMN(__, score, .type = "REAL", .def = "0")                                 \
     COLUMN(__, votes, .type = "INTEGER", .def = "0")                              \
     COLUMN(__, rating, .type = "REAL", .def = "0")                                \
@@ -24,6 +25,7 @@
     COLUMN(__, updated, .type = "INTEGER", .def = "NULL")                         \
     COLUMN(__, archived, .type = "INTEGER", .def = "0")                           \
     COLUMN(__, executables, .type = "TEXT", .def = "'[]'")                        \
+    COLUMN(__, launch_wrapper, .type = "TEXT", .def = "'{}'")                     \
     COLUMN(__, description, .type = "TEXT", .def = "''")                          \
     COLUMN(__, changelog, .type = "TEXT", .def = "''")                            \
     COLUMN(__, tags, .type = "TEXT", .def = "'[]'")                               \

@@ -173,14 +173,22 @@ TEST(game_create) {
     game_t* game = app_game_create(f.app, 1234);
     CHECK_INT(game->id, 1234);
     CHECK(!game->custom);
+    CHECK_MSTR(game->name, "Unknown (1234)");
+    CHECK_MSTR(game->url, "https://f95zone.to/threads/1234");
     CHECK(game->added_on > 0);
+    CHECK_INT(game->last_updated, 0);
+    CHECK_INT(game->type, GAME_TYPE_UNCHECKED);
+    CHECK_INT(game->status, GAME_STATUS_UNCHECKED);
+    CHECK_MSTR(game->version, "Unchecked");
     CHECK(f.app->games_generation != generation);
 
     // Custom games count down from -1, skipping used ids
     game = app_game_create(f.app, -1);
     CHECK_INT(game->id, -1);
     CHECK(game->custom);
-    CHECK_MSTR(game->name, "Custom (-1)");
+    CHECK_MSTR(game->name, "Custom game (-1)");
+    CHECK_MSTR(game->url, "");
+    CHECK_INT(game->last_updated, datestamp_from_timestamp(game->added_on));
     CHECK_INT(app_game_create(f.app, -1)->id, -2);
 
     fixture_reopen(&f);

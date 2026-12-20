@@ -1,7 +1,7 @@
 #include "game.h"
 
 game_t* game_init() {
-    game_t* game = malloc(sizeof(game_t));
+    game_t* game = calloc(1, sizeof(game_t));
 
     m_string_init(game->name);
     m_string_init(game->version);
@@ -12,6 +12,9 @@ game_t* game_init() {
     m_string_init(game->installed);
 
     m_string_list_init(game->executables);
+    for(plat_os_t os = _PLAT_OS_MIN; os < _PLAT_OS_MAX; os++) {
+        m_string_init(game->launch_wrapper[os]);
+    }
 
     m_string_init(game->description);
     m_string_init(game->changelog);
@@ -47,6 +50,9 @@ void game_free(game_t* game) {
     m_string_clear(game->installed);
 
     m_string_list_clear(game->executables);
+    for(plat_os_t os = _PLAT_OS_MIN; os < _PLAT_OS_MAX; os++) {
+        m_string_clear(game->launch_wrapper[os]);
+    }
 
     m_string_clear(game->description);
     m_string_clear(game->changelog);

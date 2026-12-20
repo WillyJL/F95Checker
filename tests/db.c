@@ -90,6 +90,22 @@ TEST(color_hex_round_trip) {
         free(value.text);
     }
 
+    // Alpha is kept, and only written when it's not opaque, Python reads either form
+    const char* const alpha_cases[][2] = {
+        {"#12345680", "#12345680"},
+        {"#123456ff", "#123456"},
+        {"#123456", "#123456"},
+    };
+    for(size_t i = 0; i < ARRAY_LEN(alpha_cases); i++) {
+        CHECK(sqlite3_bind_text(stmt, 1, alpha_cases[i][0], -1, SQLITE_STATIC) == SQLITE_OK);
+        CHECK(sqlite3_step(stmt) == SQLITE_ROW);
+        ImColor4 color = sqlite3_column_imcolor4(stmt, 0);
+        CHECK(sqlite3_reset(stmt) == SQLITE_OK);
+        db_value_t value = db_value_imcolor4(color);
+        CHECK_STR(value.text, alpha_cases[i][1]);
+        free(value.text);
+    }
+
     sqlite3_finalize(stmt);
     sqlite3_close(conn);
 }
@@ -103,14 +119,17 @@ TEST(game_round_trip) {
     label_ptr label_a = app_label_create(app);
     label_ptr label_b = app_label_create(app);
     const tab_id_t tab_id = tab->id;
+    const label_id_t label_a_id = label_a->id;
     const label_id_t label_b_id = label_b->id;
-    UNUSED(label_a);
 
     game_t* game = app_game_create(app, 1234);
     CHECK_INT(game->id, 1234);
     CHECK(!game->custom);
     CHECK_MSTR(game->name, "Unknown (1234)");
 
+    game->playtime = 12345.5;
+    m_string_set(game->launch_wrapper[PLAT_OS_WINDOWS], "wrapper.exe %command%");
+    m_string_set(game->launch_wrapper[PLAT_OS_LINUX], "gamemoderun %command%");
     m_string_set(game->name, "Some \"Game\" \xe2\x9c\x93");
     m_string_set(game->version, "v1.2");
     m_string_set(game->developer, "Dev");
@@ -138,6 +157,7 @@ TEST(game_round_trip) {
     m_string_set(*m_string_list_push_back_new(game->unknown_tags), "weird tag");
     game->unknown_tags_flag = true;
     label_ptr_list_push_back(game->labels, label_b);
+    label_ptr_list_push_back(game->labels, label_a);
     game->tab = tab;
     m_string_set(game->notes, "My notes");
     m_string_set(game->image_url, "https://example.com/image.png");
@@ -182,6 +202,10 @@ TEST(game_round_trip) {
     CHECK_INT(game->last_full_check, 1700000200);
     CHECK_MSTR(game->last_check_version, "v1.1");
     CHECK_INT(game->last_launched, 1700000300);
+    CHECK_FLOAT(game->playtime, 12345.5);
+    CHECK_MSTR(game->launch_wrapper[PLAT_OS_WINDOWS], "wrapper.exe %command%");
+    CHECK_MSTR(game->launch_wrapper[PLAT_OS_LINUX], "gamemoderun %command%");
+    CHECK_MSTR(game->launch_wrapper[PLAT_OS_MACOS], "");
     CHECK_FLOAT(game->score, 4.25);
     CHECK_INT(game->votes, 321);
     CHECK_FLOAT(game->rating, 3.5);
@@ -200,8 +224,10 @@ TEST(game_round_trip) {
     CHECK_INT(m_string_list_size(game->unknown_tags), 1);
     CHECK_MSTR(*m_string_list_front(game->unknown_tags), "weird tag");
     CHECK(game->unknown_tags_flag);
-    CHECK_INT(label_ptr_list_size(game->labels), 1);
-    CHECK_INT((*label_ptr_list_front(game->labels))->id, label_b_id);
+    // Back in position order
+    CHECK_INT(label_ptr_list_size(game->labels), 2);
+    CHECK_INT((*label_ptr_list_front(game->labels))->id, label_a_id);
+    CHECK_INT((*label_ptr_list_back(game->labels))->id, label_b_id);
     CHECK(game->tab == app_find_tab(app, tab_id));
     CHECK_MSTR(game->notes, "My notes");
     CHECK_MSTR(game->image_url, "https://example.com/image.png");
@@ -234,6 +260,10 @@ TEST(settings_round_trip) {
 
     // Defaults of a fresh db
     CHECK(app->settings->display_tab == NULL);
+    CHECK(app->settings->unload_offscreen_images);
+    CHECK(app->settings->downloads_extract);
+    CHECK_INT(app->settings->image_io_threads, 4);
+    CHECK_INT(app->settings->previews_height, 200);
     CHECK_INT(game_ptr_array_size(app->settings->manual_sort_list), 0);
     db_value_t accent = db_value_imcolor4(app->settings->style_accent);
     CHECK_STR(accent.text, SETTINGS_DEF_STYLE_ACCENT);
@@ -254,6 +284,26 @@ TEST(settings_round_trip) {
     plat_path_set(settings->default_exe_dir[PLAT_OS], "/some/dir");
     settings->tags_highlights[1] = TAG_HIGHLIGHT_POSITIVE;
     settings->hidden_timeline_events[GAME_TIMELINE_EVENT_LAUNCHED] = true;
+    settings->app_beta_updates = true;
+    settings->downloads_extract = false;
+    m_string_set(settings->github_token, "ghp_token");
+    settings->image_io_threads = 7;
+    settings->image_decode_threads = 5;
+    settings->image_decode_gif_max = 1;
+    settings->previews_enabled = true;
+    settings->previews_height = 321;
+    m_string_set(settings->default_launch_wrapper[PLAT_OS_LINUX][GAME_TYPE_RENPY], "renpy-wrap");
+    m_string_set(settings->default_launch_wrapper[PLAT_OS_WINDOWS][GAME_TYPE_UNITY], "unity-wrap");
+    m_string_set(
+        *m_string_list_push_back_new(settings->wine_extra_runners_dirs[PLAT_OS_LINUX]),
+        "/a");
+    m_string_set(
+        *m_string_list_push_back_new(settings->wine_extra_runners_dirs[PLAT_OS_LINUX]),
+        "/b");
+    plat_path_set(settings->wine_prefixes_dir[PLAT_OS_MACOS], "/prefixes");
+    for(db_settings_column_t column = 0; column <= DB_SETTINGS_COLUMN_zoom_times; column++) {
+        app_setting_changed(app, column);
+    }
     app_setting_changed(app, DB_SETTINGS_COLUMN_display_tab);
     app_setting_changed(app, DB_SETTINGS_COLUMN_manual_sort_list);
     app_setting_changed(app, DB_SETTINGS_COLUMN_bg_refresh_interval);
@@ -283,6 +333,21 @@ TEST(settings_round_trip) {
     CHECK_INT(settings->tags_highlights[2], TAG_HIGHLIGHT_NONE);
     CHECK(settings->hidden_timeline_events[GAME_TIMELINE_EVENT_LAUNCHED]);
     CHECK(!settings->hidden_timeline_events[GAME_TIMELINE_EVENT_ADDED]);
+    CHECK(settings->app_beta_updates);
+    CHECK(!settings->downloads_extract);
+    CHECK_MSTR(settings->github_token, "ghp_token");
+    CHECK_INT(settings->image_io_threads, 7);
+    CHECK_INT(settings->image_decode_threads, 5);
+    CHECK_INT(settings->image_decode_gif_max, 1);
+    CHECK(settings->previews_enabled);
+    CHECK_INT(settings->previews_height, 321);
+    CHECK_MSTR(settings->default_launch_wrapper[PLAT_OS_LINUX][GAME_TYPE_RENPY], "renpy-wrap");
+    CHECK_MSTR(settings->default_launch_wrapper[PLAT_OS_WINDOWS][GAME_TYPE_UNITY], "unity-wrap");
+    CHECK_MSTR(settings->default_launch_wrapper[PLAT_OS_LINUX][GAME_TYPE_UNITY], "");
+    CHECK_INT(m_string_list_size(settings->wine_extra_runners_dirs[PLAT_OS_LINUX]), 2);
+    CHECK_STR(str_list_at(settings->wine_extra_runners_dirs[PLAT_OS_LINUX], 1), "/b");
+    CHECK_INT(m_string_list_size(settings->wine_extra_runners_dirs[PLAT_OS_WINDOWS]), 0);
+    CHECK_STR(plat_path_cstr(settings->wine_prefixes_dir[PLAT_OS_MACOS]), "/prefixes");
 
     app_free(app);
     test_temp_dir_free(dir);
@@ -406,20 +471,24 @@ static const char db_python_fixture[] =
     "arguments TEXT DEFAULT \"[]\", type INTEGER DEFAULT 1);"
 
     "INSERT INTO settings (_, display_tab, manual_sort_list, style_accent, default_exe_dir,"
-    "tags_highlights, hidden_timeline_events, bg_refresh_interval)"
+    "tags_highlights, hidden_timeline_events, bg_refresh_interval, github_token,"
+    "default_launch_wrapper, wine_extra_runners_dirs, wine_prefixes_dir, vsync_ratio, display_mode)"
     "VALUES (0, 2, '[20, 999, 10]', '#00ff00', '{\"1\": \"C:\\\\Games\", \"2\": \"/games\"}',"
-    "'{\"3\": 2}', '[2]', 45);"
-    "INSERT INTO tabs (id, name, color, position) VALUES (1, 'First', NULL, 5), (2, 'Second', "
+    "'{\"3\": 2, \"4\": 9}', '[2]', 45, 'tok', '{\"2\": {\"14\": \"wrap\"}}', '{\"2\": [\"/r1\"]}',"
+    "'{\"2\": \"/wine\"}', 0, 9);"
+    "INSERT INTO tabs (id, name, color, position) VALUES (1, '', NULL, 5), (2, 'Second', "
     "'#123456', 3);"
-    "INSERT INTO labels (id, name, color, position) VALUES (1, 'Label', '#abcdef', 0);"
+    "INSERT INTO labels (id, name, color, position) VALUES (1, 'Label', '#abcdef', 1),"
+    "(2, 'Other', '#11223380', 0);"
     "INSERT INTO games (id, custom, name, version, type, status, executables, tags, labels, tab,"
     "rating, playtime, launch_wrapper, finished, installed, downloads, reviews) VALUES"
-    "(10, 0, 'Game', 'v2', 14, 1, '[\"/a/game.sh\"]', '[1, 3]', '[1, 77]', 2, 4.5, 3600, '{}',"
-    "'v1', 'v2', '[[\"Win\", [[\"Mega\", \"https://mega\"]]]]',"
+    "(10, 0, 'Game', 'v2', 14, 1, '[\"/a/game.sh\"]', '[1, 3]', '[1, 77, 2]', 2, 4.5, 3600,"
+    "'{\"2\": \"gamemoderun %command%\"}', 'v1', 'v2', '[[\"Win\", [[\"Mega\", \"https://mega\"]]]]',"
     "'[{\"user\": \"u\", \"score\": 5, \"message\": \"m\", \"likes\": 1, \"timestamp\": 9}]'),"
-    "(20, NULL, 'Old custom', 'v1', 14, 6, '[]', '[]', '[]', 1, 0, 0, '{}', '1', '', '[]', '[]');"
+    "(20, NULL, 'Old custom', 'v1', 14, 6, '[]', '[]', '[]', 1, 0, 0, '{}', 'True', '', '[]', '[]'),"
+    "(30, 0, 'Future', 'v3', 99, 42, '[]', '[]', '[]', NULL, 0, 0, '{}', 'False', '', '[]', '[]');"
     "INSERT INTO timeline_events (game_id, timestamp, arguments, type) VALUES"
-    "(10, 100, '[\"v1\", \"v2\"]', 7), (999, 100, '[]', 1);"
+    "(10, 100, '[\"v1\", \"v2\"]', 7), (10, 200, '[]', 99), (999, 100, '[]', 1);"
     "INSERT INTO cookies (key, value) VALUES ('xf_user', 'abc');";
 
 TEST(migrate_python_db) {
@@ -442,14 +511,20 @@ TEST(migrate_python_db) {
     CHECK_INT(first->position, 0);
     CHECK_INT(second->id, 1);
     CHECK_INT(second->position, 1);
+    CHECK_MSTR(second->name, TAB_DEF_NAME);
     CHECK_FLOAT(second->color.w, 0);
     db_value_t color = db_value_imcolor4(first->color);
     CHECK_STR(color.text, "#123456");
     free(color.text);
 
-    CHECK_INT(label_list_size(app->labels), 1);
-    label_ptr label = *label_list_front(app->labels);
+    CHECK_INT(label_list_size(app->labels), 2);
+    label_ptr other_label = *label_list_front(app->labels);
+    label_ptr label = *label_list_back(app->labels);
+    CHECK_MSTR(other_label->name, "Other");
     CHECK_MSTR(label->name, "Label");
+    color = db_value_imcolor4(other_label->color);
+    CHECK_STR(color.text, "#11223380");
+    free(color.text);
 
     settings_t* settings = app->settings;
     CHECK(settings->display_tab == first);
@@ -463,9 +538,17 @@ TEST(migrate_python_db) {
     CHECK_STR(plat_path_cstr(settings->default_exe_dir[PLAT_OS_WINDOWS]), "C:\\Games");
     CHECK_STR(plat_path_cstr(settings->default_exe_dir[PLAT_OS_LINUX]), "/games");
     CHECK_INT(settings->tags_highlights[3], 2);
+    CHECK_INT(settings->tags_highlights[4], TAG_HIGHLIGHT_NONE);
     CHECK(settings->hidden_timeline_events[2]);
+    CHECK_MSTR(settings->github_token, "tok");
+    CHECK_MSTR(settings->default_launch_wrapper[PLAT_OS_LINUX][GAME_TYPE_RENPY], "wrap");
+    CHECK_INT(m_string_list_size(settings->wine_extra_runners_dirs[PLAT_OS_LINUX]), 1);
+    CHECK_STR(plat_path_cstr(settings->wine_prefixes_dir[PLAT_OS_LINUX]), "/wine");
+    // Renamed from vsync_ratio
+    CHECK(!settings->vsync);
+    CHECK_INT(settings->display_mode, DISPLAY_MODE_LIST);
 
-    CHECK_INT(game_ptr_dict_size(app->games), 2);
+    CHECK_INT(game_ptr_dict_size(app->games), 3);
     game_t* game = app_find_game(app, 10);
     CHECK(game != NULL);
     CHECK(!game->custom);
@@ -477,39 +560,53 @@ TEST(migrate_python_db) {
     CHECK(m_bitset_get(game->tags, 1));
     CHECK(m_bitset_get(game->tags, 3));
     CHECK(!m_bitset_get(game->tags, 2));
-    // Unknown label ids are dropped
-    CHECK_INT(label_ptr_list_size(game->labels), 1);
-    CHECK(*label_ptr_list_front(game->labels) == label);
+    CHECK_FLOAT(game->playtime, 3600);
+    CHECK_MSTR(game->launch_wrapper[PLAT_OS_LINUX], "gamemoderun %command%");
+    // Unknown label ids are dropped, the rest go in position order
+    CHECK_INT(label_ptr_list_size(game->labels), 2);
+    CHECK(*label_ptr_list_front(game->labels) == other_label);
+    CHECK(*label_ptr_list_back(game->labels) == label);
     CHECK(game->tab == first);
     // Updated was NULL, so it's derived from installed vs version
     CHECK(!game->updated);
     CHECK_INT(game_download_list_size(game->downloads), 1);
     CHECK_INT(game_review_list_size(game->reviews), 1);
     CHECK_FLOAT((*game_review_list_front(game->reviews))->score, 5);
+    // Events of unknown types are skipped
     CHECK_INT(game_timeline_event_list_size(game->timeline_events), 1);
 
-    // Custom was NULL, so it's derived from status, and finished "1" means finished the version
+    // Custom was NULL, so it's derived from status, and finished "True" means finished the version
     game = app_find_game(app, 20);
     CHECK(game != NULL);
     CHECK(game->custom);
     CHECK_MSTR(game->finished, "v1");
     CHECK(game->tab == second);
 
+    // Unknown ids become unknown, finished "False" means not finished
+    game = app_find_game(app, 30);
+    CHECK(game != NULL);
+    CHECK_INT(game->type, GAME_TYPE_UNKNOWN);
+    CHECK_INT(game->status, GAME_STATUS_UNKNOWN);
+    CHECK_MSTR(game->finished, "");
+
     CHECK_INT(cookie_dict_size(app->cookies), 1);
     app_free(app);
 
     conn = db_open_raw(dir);
-    CHECK(!db_has_column(conn, "games", "playtime"));
-    CHECK(!db_has_column(conn, "games", "launch_wrapper"));
-    CHECK(!db_has_column(conn, "settings", "github_token"));
-    CHECK(db_has_column(conn, "games", "reviews"));
+    CHECK(db_has_column(conn, "games", "playtime"));
+    CHECK(db_has_column(conn, "games", "launch_wrapper"));
+    CHECK(db_has_column(conn, "settings", "github_token"));
+    CHECK(db_has_column(conn, "settings", "wine_prefixes_dir"));
+    CHECK(db_has_column(conn, "settings", "vsync"));
+    CHECK(!db_has_column(conn, "settings", "vsync_ratio"));
+    CHECK(db_has_column(conn, "settings", "render_when_unfocused"));
     // Orphaned timeline events are cleaned up
     sqlite3_stmt* stmt;
     CHECK(
         sqlite3_prepare_v2(conn, "SELECT COUNT(*) FROM timeline_events", -1, &stmt, NULL) ==
         SQLITE_OK);
     CHECK(sqlite3_step(stmt) == SQLITE_ROW);
-    CHECK_INT(sqlite3_column_int(stmt, 0), 1);
+    CHECK_INT(sqlite3_column_int(stmt, 0), 2);
     sqlite3_finalize(stmt);
     sqlite3_close(conn);
 
@@ -560,6 +657,50 @@ TEST(migrate_columns) {
     CHECK_STR(db_column_type(conn, "labels", "position"), "INTEGER");
     CHECK(!db_has_column(conn, "games", "played"));
     CHECK(!db_has_column(conn, "games", "last_played"));
+    sqlite3_close(conn);
+
+    test_temp_dir_free(dir);
+}
+
+// Values from before Python's own migrations, which the C version has to handle at load instead
+TEST(migrate_legacy_values) {
+    plat_path_t* dir = test_temp_dir_init();
+    sqlite3* conn = db_open_raw(dir);
+    db_exec_raw(
+        conn,
+        "CREATE TABLE settings (_ INTEGER PRIMARY KEY CHECK (_=0), default_exe_dir TEXT,"
+        "downloads_dir TEXT);"
+        "INSERT INTO settings (_, default_exe_dir, downloads_dir) VALUES (0, '/plain/dir',"
+        "'{\"\": \"/empty/key\"}');"
+        "CREATE TABLE games (id INTEGER PRIMARY KEY, version TEXT, played INTEGER);"
+        "INSERT INTO games (id, version, played) VALUES (1, 'v9', 1), (2, 'v9', 0);");
+    sqlite3_close(conn);
+
+    app_t* app = app_init(dir);
+    CHECK(app != NULL);
+    CHECK_STR(plat_path_cstr(app->settings->default_exe_dir[PLAT_OS]), "/plain/dir");
+    CHECK_STR(plat_path_cstr(app->settings->downloads_dir[PLAT_OS]), "/empty/key");
+    // Bool played became text finished, 1 means the current version
+    game_t* game = app_find_game(app, 1);
+    CHECK(game != NULL);
+    CHECK_MSTR(game->finished, "v9");
+    game = app_find_game(app, 2);
+    CHECK(game != NULL);
+    CHECK_MSTR(game->finished, "");
+
+    // Saving writes them back keyed by OS
+    app_setting_changed(app, DB_SETTINGS_COLUMN_default_exe_dir);
+    app_free(app);
+    conn = db_open_raw(dir);
+    sqlite3_stmt* stmt;
+    CHECK(
+        sqlite3_prepare_v2(conn, "SELECT default_exe_dir FROM settings", -1, &stmt, NULL) ==
+        SQLITE_OK);
+    CHECK(sqlite3_step(stmt) == SQLITE_ROW);
+    char expected[64];
+    snprintf(expected, sizeof(expected), "{\"%d\":\"/plain/dir\"}", PLAT_OS);
+    CHECK_STR(sqlite3_column_text(stmt, 0), expected);
+    sqlite3_finalize(stmt);
     sqlite3_close(conn);
 
     test_temp_dir_free(dir);

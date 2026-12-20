@@ -7,7 +7,11 @@ static void db_parse_tab(db_t* db, sqlite3_stmt* stmt, tab_ptr tab) {
     size_t col = 0;
 
     tab->id = sqlite3_column_int(stmt, col++);
+    // Python left the default name empty and only showed it as the default
     m_string_set(tab->name, sqlite3_column_text(stmt, col++));
+    if(m_string_empty_p(tab->name)) {
+        m_string_set(tab->name, TAB_DEF_NAME);
+    }
     m_string_set(tab->icon, sqlite3_column_text(stmt, col++));
 
     if(sqlite3_column_type(stmt, col) == SQLITE_NULL) {

@@ -4,6 +4,7 @@
 
 #define _SETTINGS(__, COLUMN, RENAME)                                                           \
     COLUMN(__, _, .type = "INTEGER", .primary_key = true, .extra = "CHECK (_=0)")               \
+    COLUMN(__, app_beta_updates, .type = "INTEGER", .def = "0")                                 \
     COLUMN(__, background_on_close, .type = "INTEGER", .def = "0")                              \
     COLUMN(__, bg_notifs_interval, .type = "INTEGER", .def = "15")                              \
     COLUMN(__, bg_refresh_interval, .type = "INTEGER", .def = "30")                             \
@@ -19,20 +20,26 @@
     COLUMN(__, copy_urls_as_bbcode, .type = "INTEGER", .def = "0")                              \
     COLUMN(__, datestamp_format, .type = "TEXT", .def = "'%b %d, %Y'")                          \
     COLUMN(__, default_exe_dir, .type = "TEXT", .def = "'{}'")                                  \
+    COLUMN(__, default_launch_wrapper, .type = "TEXT", .def = "'{}'")                           \
     COLUMN(__, default_tab_is_new, .type = "INTEGER", .def = "0")                               \
     COLUMN(__, display_mode, .type = "INTEGER", .def = "1") /* DISPLAY_MODE_LIST */             \
     COLUMN(__, display_tab, .type = "INTEGER", .def = "NULL")                                   \
     COLUMN(__, downloads_dir, .type = "TEXT", .def = "'{}'")                                    \
+    COLUMN(__, downloads_extract, .type = "INTEGER", .def = "1")                                \
     COLUMN(__, ext_background_add, .type = "INTEGER", .def = "1")                               \
     COLUMN(__, ext_highlight_tags, .type = "INTEGER", .def = "1")                               \
     COLUMN(__, ext_icon_glow, .type = "INTEGER", .def = "1")                                    \
     COLUMN(__, filter_all_tabs, .type = "INTEGER", .def = "0")                                  \
     COLUMN(__, fit_images, .type = "INTEGER", .def = "0")                                       \
+    COLUMN(__, github_token, .type = "TEXT", .def = "''")                                       \
     COLUMN(__, grid_columns, .type = "INTEGER", .def = "3")                                     \
     COLUMN(__, hidden_timeline_events, .type = "TEXT", .def = "'[]'")                           \
     COLUMN(__, hide_empty_tabs, .type = "INTEGER", .def = "0")                                  \
     COLUMN(__, highlight_tags, .type = "INTEGER", .def = "1")                                   \
     COLUMN(__, ignore_semaphore_timeouts, .type = "INTEGER", .def = "0")                        \
+    COLUMN(__, image_io_threads, .type = "INTEGER", .def = "4")                                 \
+    COLUMN(__, image_decode_threads, .type = "INTEGER", .def = "3")                             \
+    COLUMN(__, image_decode_gif_max, .type = "INTEGER", .def = "2")                             \
     COLUMN(__, independent_tab_views, .type = "INTEGER", .def = "0")                            \
     COLUMN(__, insecure_ssl, .type = "INTEGER", .def = "0")                                     \
     COLUMN(__, interface_scaling, .type = "REAL", .def = "1.0")                                 \
@@ -45,6 +52,8 @@
     COLUMN(__, play_gifs, .type = "INTEGER", .def = "1")                                        \
     COLUMN(__, play_gifs_unfocused, .type = "INTEGER", .def = "0")                              \
     COLUMN(__, preload_nearby_images, .type = "INTEGER", .def = "0")                            \
+    COLUMN(__, previews_enabled, .type = "INTEGER", .def = "0")                                 \
+    COLUMN(__, previews_height, .type = "INTEGER", .def = "200")                                \
     COLUMN(__, proxy_type, .type = "INTEGER", .def = "1") /* PROXY_TYPE_DISABLED */             \
     COLUMN(__, proxy_host, .type = "TEXT", .def = "''")                                         \
     COLUMN(__, proxy_port, .type = "INTEGER", .def = "8080")                                    \
@@ -83,9 +92,11 @@
     COLUMN(__, tex_compress, .type = "INTEGER", .def = "1") /* TEX_COMPRESS_DISABLED */         \
     COLUMN(__, tex_compress_replace, .type = "INTEGER", .def = "0")                             \
     COLUMN(__, timestamp_format, .type = "TEXT", .def = "'%d/%m/%Y %H:%M'")                     \
-    COLUMN(__, unload_offscreen_images, .type = "INTEGER", .def = "0")                          \
+    COLUMN(__, unload_offscreen_images, .type = "INTEGER", .def = "1")                          \
     COLUMN(__, vsync, .type = "INTEGER", .def = "1")                                            \
     COLUMN(__, weighted_score, .type = "INTEGER", .def = "0")                                   \
+    COLUMN(__, wine_extra_runners_dirs, .type = "TEXT", .def = "'{}'")                          \
+    COLUMN(__, wine_prefixes_dir, .type = "TEXT", .def = "'{}'")                                \
     COLUMN(__, zoom_area, .type = "INTEGER", .def = "50")                                       \
     COLUMN(__, zoom_enabled, .type = "INTEGER", .def = "1")                                     \
     COLUMN(__, zoom_times, .type = "REAL", .def = "4.0")                                        \

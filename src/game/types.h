@@ -55,6 +55,7 @@ typedef enum : uint8_t {
     GAME_STATUS_UNCHECKED = 5,
     GAME_STATUS_CUSTOM = 6,
     GAME_STATUS_UNKNOWN = 7,
+    _GAME_STATUS_MAX = 8,
 } game_status_t;
 typedef struct {
     ImColor4 color;
@@ -251,6 +252,10 @@ typedef struct {
 } game_timeline_event_type_info_t;
 extern const game_timeline_event_type_info_t game_timeline_event_type[];
 
+static inline bool game_timeline_event_type_is_valid(int64_t type) {
+    return type > 0 && type < _GAME_TIMELINE_EVENT_MAX;
+}
+
 M_TUPLE_DEF2(
     game_timeline_event,
     (type, game_timeline_event_type_t),
@@ -298,6 +303,7 @@ typedef enum {
     GAME_TYPE_MISC = 1,
     GAME_TYPE_UNCHECKED = 23,
     GAME_TYPE_UNKNOWN = 32,
+    _GAME_TYPE_MAX = 33,
 } game_type_t;
 typedef struct {
     const char* name;
@@ -305,3 +311,8 @@ typedef struct {
     game_category_t category;
 } game_type_info_t;
 extern const game_type_info_t game_type[];
+
+// Ids have gaps, so check the table too
+static inline bool game_type_is_valid(int64_t type) {
+    return type > 0 && type < _GAME_TYPE_MAX && game_type[type].name != NULL;
+}

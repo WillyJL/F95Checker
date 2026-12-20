@@ -9,6 +9,7 @@
 #include "types/tab.h"
 
 #define GAME_IMAGE_URL_MISSING ("missing")
+#define GAME_THREAD_URL        ("https://f95zone.to/threads/")
 
 typedef int32_t game_id_t;
 #define M_OPL_game_id_t() M_INT_OPLIST(int32_t)
@@ -31,6 +32,7 @@ typedef struct {
     timestamp_t last_full_check;
     m_string_t last_check_version;
     datestamp_t last_launched;
+    float64_t playtime;
     float32_t score;
     uint32_t votes;
     float32_t rating;
@@ -39,6 +41,7 @@ typedef struct {
     bool updated;
     bool archived;
     m_string_list_t executables;
+    m_string_t launch_wrapper[_PLAT_OS_MAX];
     m_string_t description;
     m_string_t changelog;
     m_bitset_t tags;

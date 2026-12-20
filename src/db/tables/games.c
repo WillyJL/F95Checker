@@ -22,14 +22,18 @@ static void db_parse_game(
     m_string_set(game->name, sqlite3_column_text(stmt, col++));
     m_string_set(game->version, sqlite3_column_text(stmt, col++));
     m_string_set(game->developer, sqlite3_column_text(stmt, col++));
-    game->type = sqlite3_column_int(stmt, col++);
-    game->status = sqlite3_column_int(stmt, col++);
+    // Like Python, ids this version doesn't know become unknown
+    const int32_t type = sqlite3_column_int(stmt, col++);
+    game->type = game_type_is_valid(type) ? type : GAME_TYPE_UNKNOWN;
+    const int32_t status = sqlite3_column_int(stmt, col++);
+    game->status = status > 0 && status < _GAME_STATUS_MAX ? status : GAME_STATUS_UNKNOWN;
     m_string_set(game->url, sqlite3_column_text(stmt, col++));
     game->added_on = sqlite3_column_int64(stmt, col++);
     game->last_updated = sqlite3_column_int64(stmt, col++);
     game->last_full_check = sqlite3_column_int64(stmt, col++);
     m_string_set(game->last_check_version, sqlite3_column_text(stmt, col++));
     game->last_launched = sqlite3_column_int64(stmt, col++);
+    game->playtime = sqlite3_column_double(stmt, col++);
     game->score = sqlite3_column_float(stmt, col++);
     game->votes = sqlite3_column_int(stmt, col++);
     game->rating = sqlite3_column_float(stmt, col++);
@@ -58,6 +62,14 @@ static void db_parse_game(
         m_string_set(*m_string_list_push_back_new(game->executables), executables_text);
     }
 
+    json_object* launch_wrapper_json = sqlite3_column_json_os_dict(stmt, col++);
+    for(plat_os_t os = _PLAT_OS_MIN; os < _PLAT_OS_MAX; os++) {
+        json_object* launch_wrapper = db_json_os_dict_get(launch_wrapper_json, os);
+        if(!json_object_is_type(launch_wrapper, json_type_string)) continue;
+        m_string_set(game->launch_wrapper[os], json_object_get_string(launch_wrapper));
+    }
+    json_object_put(launch_wrapper_json);
+
     m_string_set(game->description, sqlite3_column_text(stmt, col++));
     m_string_set(game->changelog, sqlite3_column_text(stmt, col++));
 
@@ -81,13 +93,17 @@ static void db_parse_game(
 
     game->unknown_tags_flag = sqlite3_column_int(stmt, col++);
 
+    // Labels are kept in position order, and the labels list already is
     json_object* labels_json = sqlite3_column_json(stmt, col++);
-    for(size_t i = 0; i < json_object_array_length(labels_json); i++) {
-        json_object* label_id = json_object_array_get_idx(labels_json, i);
-        label_id_t label_id_int = json_object_get_int(label_id);
+    const size_t labels_count = json_object_array_length(labels_json);
+    if(labels_count > 0) {
         for each(label_t*, label, label_list_t, labels) {
-            if((*label)->id == label_id_int) {
-                label_ptr_list_push_back(game->labels, *label);
+            for(size_t i = 0; i < labels_count; i++) {
+                json_object* label_id = json_object_array_get_idx(labels_json, i);
+                if((*label)->id == json_object_get_int(label_id)) {
+                    label_ptr_list_push_back(game->labels, *label);
+                    break;
+                }
             }
         }
     }
@@ -178,17 +194,24 @@ static void db_parse_game(
                         !m_string_equal_p(game->installed, game->version);
     }
 
-    if(m_string_equal_p(game->finished, "1") &&
-       (!m_string_equal_p(game->installed, "1") && !m_string_equal_p(game->version, "1"))) {
+    // Finished used to be a bool, Python migrated it to "True"/"False" but here it stays "1"/"0"
+    const char* finished_true = NULL;
+    const char* finished_false = NULL;
+    if(m_string_equal_p(game->finished, "True") || m_string_equal_p(game->finished, "1")) {
+        finished_true = m_string_get_cstr(game->finished);
+    } else if(m_string_equal_p(game->finished, "False") || m_string_equal_p(game->finished, "0")) {
+        finished_false = m_string_get_cstr(game->finished);
+    }
+    if(finished_true != NULL && !m_string_equal_p(game->installed, finished_true) &&
+       !m_string_equal_p(game->version, finished_true)) {
         if(!m_string_empty_p(game->installed)) {
             m_string_set(game->finished, game->installed);
         } else {
             m_string_set(game->finished, game->version);
         }
-    }
-
-    if(m_string_equal_p(game->finished, "0") &&
-       (!m_string_equal_p(game->installed, "0") && !m_string_equal_p(game->version, "0"))) {
+    } else if(
+        finished_false != NULL && !m_string_equal_p(game->installed, finished_false) &&
+        !m_string_equal_p(game->version, finished_false)) {
         m_string_reset(game->finished);
     }
 }
@@ -269,6 +292,9 @@ void db_save_game(db_t* db, game_t* game, db_games_column_t column) {
     case DB_GAMES_COLUMN_last_launched:
         value = db_value_int(game->last_launched);
         break;
+    case DB_GAMES_COLUMN_playtime:
+        value = db_value_float(game->playtime);
+        break;
     case DB_GAMES_COLUMN_score:
         value = db_value_float(game->score);
         break;
@@ -299,6 +325,18 @@ void db_save_game(db_t* db, game_t* game, db_games_column_t column) {
         }
         value = db_value_json(executables_json);
         json_object_put(executables_json);
+        break;
+    case DB_GAMES_COLUMN_launch_wrapper:
+        json_object* launch_wrapper_json = json_object_new_object();
+        for(plat_os_t os = _PLAT_OS_MIN; os < _PLAT_OS_MAX; os++) {
+            if(m_string_empty_p(game->launch_wrapper[os])) continue;
+            db_json_os_dict_add(
+                launch_wrapper_json,
+                os,
+                json_object_new_string(m_string_get_cstr(game->launch_wrapper[os])));
+        }
+        value = db_value_json(launch_wrapper_json);
+        json_object_put(launch_wrapper_json);
         break;
     case DB_GAMES_COLUMN_description:
         value = db_value_mstring(game->description);
@@ -429,7 +467,8 @@ game_t* db_do_create_game(db_t* db, game_id_t id) {
 
     m_string_printf(
         sql,
-        "INSERT INTO %s (id,custom,name,added_on) VALUES (?,?,?,?) RETURNING ",
+        "INSERT INTO %s (id,custom,name,url,added_on,last_updated) VALUES (?,?,?,?,?,?) "
+        "RETURNING ",
         db_games_table.name);
     db_append_column_names(sql, &db_games_table);
     sqlite3_stmt* stmt;
@@ -445,16 +484,29 @@ game_t* db_do_create_game(db_t* db, game_id_t id) {
     db_assert(db, res, SQLITE_OK, "sqlite3_bind_int()");
 
     // name
-    m_string_t name;
-    m_string_init_printf(name, "%s (%d)", custom ? "Custom" : "Unknown", id);
-    res = sqlite3_bind_mstring(stmt, 3, name);
+    m_string_t str;
+    m_string_init_printf(str, "%s (%d)", custom ? "Custom game" : "Unknown", id);
+    res = sqlite3_bind_mstring(stmt, 3, str);
     db_assert(db, res, SQLITE_OK, "sqlite3_bind_mstring()");
-    m_string_clear(name);
+
+    // url
+    if(custom) {
+        m_string_reset(str);
+    } else {
+        m_string_printf(str, "%s%d", GAME_THREAD_URL, id);
+    }
+    res = sqlite3_bind_mstring(stmt, 4, str);
+    db_assert(db, res, SQLITE_OK, "sqlite3_bind_mstring()");
+    m_string_clear(str);
 
     // added_on
     plat_time_spec_t ts = plat_time_get_real();
-    res = sqlite3_bind_int64(stmt, 4, ts.tv_sec);
-    db_assert(db, res, SQLITE_OK, "sqlite3_bind_int()");
+    res = sqlite3_bind_int64(stmt, 5, ts.tv_sec);
+    db_assert(db, res, SQLITE_OK, "sqlite3_bind_int64()");
+
+    // last_updated, custom games have nothing to check it against
+    res = sqlite3_bind_int64(stmt, 6, custom ? datestamp_from_timestamp(ts.tv_sec) : 0);
+    db_assert(db, res, SQLITE_OK, "sqlite3_bind_int64()");
 
     plat_assert(sqlite3_column_count(stmt) == db_games_table.columns_count);
     res = sqlite3_step(stmt);

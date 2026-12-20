@@ -147,6 +147,10 @@ void db_append_column_names(m_string_ptr sql, const db_table_t* table);
 #define sqlite3_column_float(pStmt, i) (float32_t) sqlite3_column_double(pStmt, i)
 #define sqlite3_column_json(pStmt, i)  json_tokener_parse(sqlite3_column_text(pStmt, i))
 ImColor4 sqlite3_column_imcolor4(sqlite3_stmt* stmt, int32_t col);
+// Python wrote plain values as {"": value}, which means the current OS
+json_object* sqlite3_column_json_os_dict(sqlite3_stmt* stmt, int32_t col);
+json_object* db_json_os_dict_get(json_object* json, plat_os_t os);
+void db_json_os_dict_add(json_object* json, plat_os_t os, json_object* value);
 #define sqlite3_bind_float(pStmt, i, rValue) sqlite3_bind_double(pStmt, i, (float64_t)rValue)
 #define sqlite3_bind_mstring(pStmt, i, str) \
     sqlite3_bind_text(pStmt, i, m_string_get_cstr(str), -1, SQLITE_TRANSIENT)

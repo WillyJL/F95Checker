@@ -20,6 +20,7 @@
 
 typedef struct {
     // FIXME: update from python version
+    bool app_beta_updates;
     bool background_on_close;
     int32_t bg_notifs_interval;
     int32_t bg_refresh_interval;
@@ -35,20 +36,26 @@ typedef struct {
     bool copy_urls_as_bbcode;
     m_string_t datestamp_format;
     plat_path_t* default_exe_dir[_PLAT_OS_MAX];
+    m_string_t default_launch_wrapper[_PLAT_OS_MAX][_GAME_TYPE_MAX];
     bool default_tab_is_new;
     display_mode_t display_mode;
     tab_ptr display_tab;
     plat_path_t* downloads_dir[_PLAT_OS_MAX];
+    bool downloads_extract;
     bool ext_background_add;
     bool ext_highlight_tags;
     bool ext_icon_glow;
     bool filter_all_tabs;
     bool fit_images;
+    m_string_t github_token;
     int32_t grid_columns;
     bool hidden_timeline_events[_GAME_TIMELINE_EVENT_MAX];
     bool hide_empty_tabs;
     bool highlight_tags;
     bool ignore_semaphore_timeouts;
+    int32_t image_io_threads;
+    int32_t image_decode_threads;
+    int32_t image_decode_gif_max;
     bool independent_tab_views;
     bool insecure_ssl;
     float32_t interface_scaling;
@@ -61,6 +68,8 @@ typedef struct {
     bool play_gifs;
     bool play_gifs_unfocused;
     bool preload_nearby_images;
+    bool previews_enabled;
+    int32_t previews_height;
     proxy_type_t proxy_type;
     m_string_t proxy_host;
     int32_t proxy_port;
@@ -98,6 +107,8 @@ typedef struct {
     bool unload_offscreen_images;
     bool vsync;
     bool weighted_score;
+    m_string_list_t wine_extra_runners_dirs[_PLAT_OS_MAX];
+    plat_path_t* wine_prefixes_dir[_PLAT_OS_MAX];
     int32_t zoom_area;
     bool zoom_enabled;
     float32_t zoom_times;

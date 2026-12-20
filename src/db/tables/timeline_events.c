@@ -72,6 +72,13 @@ void db_do_load_game_timeline_events(db_t* db, game_ptr_dict_ptr games) {
             game = *game_ref;
         }
 
+        // Kept in the db in case a newer version wrote it
+        const int32_t type = sqlite3_column_int(stmt, DB_TIMELINE_EVENTS_COLUMN_type);
+        if(!game_timeline_event_type_is_valid(type)) {
+            PLAT_LOG_T(PFX, "Skipping timeline event of unknown type %d", type);
+            continue;
+        }
+
         game_timeline_event_t timeline_event;
         game_timeline_event_init(timeline_event);
         db_parse_game_timeline_event(db, stmt, timeline_event);
