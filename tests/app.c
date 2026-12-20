@@ -1,0 +1,252 @@
+#define TEST_SUITE "app"
+#include "test.h"
+
+#include "app/app.h"
+
+typedef struct {
+    plat_path_t* dir;
+    app_t* app;
+} fixture_t;
+
+static void fixture_init(fixture_t* f) {
+    f->dir = test_temp_dir_init();
+    f->app = app_init(f->dir);
+    plat_assert(f->app != NULL);
+}
+
+// Everything checked after this came back from the db
+static void fixture_reopen(fixture_t* f) {
+    app_free(f->app);
+    f->app = app_init(f->dir);
+    plat_assert(f->app != NULL);
+}
+
+static void fixture_free(fixture_t* f) {
+    app_free(f->app);
+    test_temp_dir_free(f->dir);
+}
+
+static tab_ptr fixture_tab(fixture_t* f, tab_id_t id) {
+    for each(tab_t*, tab, tab_list_t, f->app->tabs) {
+        if((*tab)->id == id) return *tab;
+    }
+    return NULL;
+}
+
+static label_ptr fixture_label(fixture_t* f, label_id_t id) {
+    for each(label_t*, label, label_list_t, f->app->labels) {
+        if((*label)->id == id) return *label;
+    }
+    return NULL;
+}
+
+static game_t* fixture_game(fixture_t* f, game_id_t id) {
+    game_ptr* game = game_ptr_dict_get(f->app->games, id);
+    return game != NULL ? *game : NULL;
+}
+
+// Tab ids in list order, checking positions match along the way
+static const char* fixture_tab_ids(fixture_t* f) {
+    static char buf[256];
+    buf[0] = '\0';
+    int32_t position = 0;
+    for each(tab_t*, tab, tab_list_t, f->app->tabs) {
+        if((*tab)->position != position++) return "<bad position>";
+        const size_t len = strlen(buf);
+        snprintf(&buf[len], sizeof(buf) - len, "%s%d", len ? "," : "", (*tab)->id);
+    }
+    return buf;
+}
+
+TEST(tab_create) {
+    fixture_t f;
+    fixture_init(&f);
+    const uint32_t generation = f.app->games_generation;
+
+    tab_ptr a = app_tab_create(f.app);
+    tab_ptr b = app_tab_create(f.app);
+    tab_ptr c = app_tab_create(f.app);
+    CHECK(a->id != b->id && b->id != c->id && a->id != c->id);
+    CHECK_MSTR(a->name, TAB_DEF_NAME);
+    CHECK(f.app->games_generation != generation);
+
+    char expected[64];
+    snprintf(expected, sizeof(expected), "%d,%d,%d", a->id, b->id, c->id);
+    CHECK_STR(fixture_tab_ids(&f), expected);
+    fixture_reopen(&f);
+    CHECK_STR(fixture_tab_ids(&f), expected);
+
+    fixture_free(&f);
+}
+
+TEST(tab_move_after) {
+    fixture_t f;
+    fixture_init(&f);
+    const tab_id_t a = app_tab_create(f.app)->id;
+    const tab_id_t b = app_tab_create(f.app)->id;
+    const tab_id_t c = app_tab_create(f.app)->id;
+
+    app_tab_move_after(f.app, fixture_tab(&f, a), fixture_tab(&f, c));
+    char expected[64];
+    snprintf(expected, sizeof(expected), "%d,%d,%d", b, c, a);
+    CHECK_STR(fixture_tab_ids(&f), expected);
+    fixture_reopen(&f);
+    CHECK_STR(fixture_tab_ids(&f), expected);
+
+    app_tab_move_after(f.app, fixture_tab(&f, a), fixture_tab(&f, b));
+    snprintf(expected, sizeof(expected), "%d,%d,%d", b, a, c);
+    CHECK_STR(fixture_tab_ids(&f), expected);
+    fixture_reopen(&f);
+    CHECK_STR(fixture_tab_ids(&f), expected);
+
+    fixture_free(&f);
+}
+
+TEST(tab_delete) {
+    fixture_t f;
+    fixture_init(&f);
+    const tab_id_t a = app_tab_create(f.app)->id;
+    const tab_id_t b = app_tab_create(f.app)->id;
+    const tab_id_t c = app_tab_create(f.app)->id;
+    game_t* in_b = app_game_create(f.app, 1);
+    game_t* in_c = app_game_create(f.app, 2);
+    in_b->tab = fixture_tab(&f, b);
+    app_game_changed(f.app, in_b, DB_GAMES_COLUMN_tab);
+    in_c->tab = fixture_tab(&f, c);
+    app_game_changed(f.app, in_c, DB_GAMES_COLUMN_tab);
+    f.app->settings->display_tab = fixture_tab(&f, b);
+    app_setting_changed(f.app, DB_SETTINGS_COLUMN_display_tab);
+
+    const uint32_t generation = f.app->games_generation;
+    app_tab_delete(f.app, fixture_tab(&f, b));
+    CHECK(f.app->games_generation != generation);
+    CHECK(fixture_tab(&f, b) == NULL);
+    CHECK(in_b->tab == NULL);
+    CHECK(in_c->tab == fixture_tab(&f, c));
+    CHECK(f.app->settings->display_tab == NULL);
+
+    fixture_reopen(&f);
+    char expected[64];
+    snprintf(expected, sizeof(expected), "%d,%d", a, c);
+    CHECK_STR(fixture_tab_ids(&f), expected);
+    CHECK(fixture_game(&f, 1)->tab == NULL);
+    CHECK(fixture_game(&f, 2)->tab == fixture_tab(&f, c));
+    CHECK(f.app->settings->display_tab == NULL);
+
+    fixture_free(&f);
+}
+
+TEST(label_delete) {
+    fixture_t f;
+    fixture_init(&f);
+    const label_id_t a = app_label_create(f.app)->id;
+    const label_id_t b = app_label_create(f.app)->id;
+    const label_id_t c = app_label_create(f.app)->id;
+    game_t* game = app_game_create(f.app, 1);
+    label_ptr_list_push_back(game->labels, fixture_label(&f, a));
+    label_ptr_list_push_back(game->labels, fixture_label(&f, b));
+    app_game_changed(f.app, game, DB_GAMES_COLUMN_labels);
+
+    app_label_delete(f.app, fixture_label(&f, a));
+    CHECK(fixture_label(&f, a) == NULL);
+    CHECK_INT(label_ptr_list_size(game->labels), 1);
+    CHECK(*label_ptr_list_front(game->labels) == fixture_label(&f, b));
+    CHECK_INT(fixture_label(&f, b)->position, 0);
+    CHECK_INT(fixture_label(&f, c)->position, 1);
+
+    fixture_reopen(&f);
+    CHECK_INT(label_list_size(f.app->labels), 2);
+    CHECK_INT(fixture_label(&f, b)->position, 0);
+    CHECK_INT(fixture_label(&f, c)->position, 1);
+    game = fixture_game(&f, 1);
+    CHECK_INT(label_ptr_list_size(game->labels), 1);
+    CHECK(*label_ptr_list_front(game->labels) == fixture_label(&f, b));
+
+    fixture_free(&f);
+}
+
+TEST(game_create) {
+    fixture_t f;
+    fixture_init(&f);
+    const uint32_t generation = f.app->games_generation;
+
+    game_t* game = app_game_create(f.app, 1234);
+    CHECK_INT(game->id, 1234);
+    CHECK(!game->custom);
+    CHECK(game->added_on > 0);
+    CHECK(f.app->games_generation != generation);
+
+    // Custom games count down from -1, skipping used ids
+    game = app_game_create(f.app, -1);
+    CHECK_INT(game->id, -1);
+    CHECK(game->custom);
+    CHECK_MSTR(game->name, "Custom (-1)");
+    CHECK_INT(app_game_create(f.app, -1)->id, -2);
+
+    fixture_reopen(&f);
+    CHECK_INT(game_ptr_dict_size(f.app->games), 3);
+    CHECK(!fixture_game(&f, 1234)->custom);
+    CHECK(fixture_game(&f, -1)->custom);
+    CHECK(fixture_game(&f, -2)->custom);
+    CHECK_INT(app_game_create(f.app, -1)->id, -3);
+
+    fixture_free(&f);
+}
+
+TEST(game_delete) {
+    fixture_t f;
+    fixture_init(&f);
+    game_t* a = app_game_create(f.app, 1);
+    game_t* b = app_game_create(f.app, 2);
+    game_ptr_array_push_back(f.app->settings->manual_sort_list, a);
+    game_ptr_array_push_back(f.app->settings->manual_sort_list, b);
+    app_setting_changed(f.app, DB_SETTINGS_COLUMN_manual_sort_list);
+    m_string_list_t arguments;
+    m_string_list_init(arguments);
+    db_create_game_timeline_event(f.app->db, a, GAME_TIMELINE_EVENT_ADDED, arguments);
+    db_create_game_timeline_event(f.app->db, b, GAME_TIMELINE_EVENT_ADDED, arguments);
+    m_string_list_clear(arguments);
+
+    const uint32_t generation = f.app->games_generation;
+    app_game_delete(f.app, a);
+    CHECK(f.app->games_generation != generation);
+    CHECK(fixture_game(&f, 1) == NULL);
+    CHECK_INT(game_ptr_array_size(f.app->settings->manual_sort_list), 1);
+    CHECK(*game_ptr_array_get(f.app->settings->manual_sort_list, 0) == b);
+
+    fixture_reopen(&f);
+    CHECK(fixture_game(&f, 1) == NULL);
+    b = fixture_game(&f, 2);
+    CHECK(b != NULL);
+    CHECK_INT(game_timeline_event_list_size(b->timeline_events), 1);
+    CHECK_INT(game_ptr_array_size(f.app->settings->manual_sort_list), 1);
+    CHECK(*game_ptr_array_get(f.app->settings->manual_sort_list, 0) == b);
+
+    // A new game with the same id starts clean
+    a = app_game_create(f.app, 1);
+    CHECK_INT(game_timeline_event_list_size(a->timeline_events), 0);
+    fixture_reopen(&f);
+    CHECK_INT(game_timeline_event_list_size(fixture_game(&f, 1)->timeline_events), 0);
+
+    fixture_free(&f);
+}
+
+// Saves are async and batched, so lots of them in a burst must all land in order
+TEST(save_burst) {
+    fixture_t f;
+    fixture_init(&f);
+    game_t* game = app_game_create(f.app, 1);
+    for(int32_t i = 1; i <= 20000; i++) {
+        game->votes = i;
+        app_game_changed(f.app, game, DB_GAMES_COLUMN_votes);
+        m_string_printf(game->notes, "note %d", i);
+        app_game_changed(f.app, game, DB_GAMES_COLUMN_notes);
+    }
+
+    fixture_reopen(&f);
+    game = fixture_game(&f, 1);
+    CHECK_INT(game->votes, 20000);
+    CHECK_MSTR(game->notes, "note 20000");
+
+    fixture_free(&f);
+}

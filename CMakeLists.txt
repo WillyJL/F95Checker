@@ -39,13 +39,34 @@ add_library(${CORE} STATIC "${core_sources}")
 add_executable(${PROJECT_NAME} "${CMAKE_CURRENT_SOURCE_DIR}/src/main.c")
 target_link_libraries(${PROJECT_NAME} ${CORE})
 
-foreach(target ${CORE} ${PROJECT_NAME})
+# Tests, each file is a suite and runs as its own ctest test
+set(TESTS ${PROJECT_NAME}-tests)
+file(GLOB test_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.c" "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.h")
+add_executable(${TESTS} EXCLUDE_FROM_ALL "${test_sources}")
+target_link_libraries(${TESTS} ${CORE})
+enable_testing()
+foreach(test_source ${test_sources})
+    get_filename_component(suite "${test_source}" NAME_WE)
+    if(test_source MATCHES "\\.c$" AND NOT suite STREQUAL "main")
+        add_test(NAME ${PROJECT_NAME}.${suite} COMMAND ${TESTS} ${suite})
+    endif()
+endforeach()
+add_custom_target(check
+    COMMAND "${CMAKE_CTEST_COMMAND}" --output-on-failure
+    DEPENDS ${TESTS}
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+    USES_TERMINAL
+)
+
+foreach(target ${CORE} ${PROJECT_NAME} ${TESTS})
     target_compile_options(${target} PRIVATE "-Wall" "-Wextra" "-Werror")
     target_compile_options(${target} PRIVATE "-Wno-error=unused-function" "-Wno-error=unused-label" "-Wno-error=unused-parameter" "-Wno-error=unused-variable" "-Wno-error=unused-but-set-variable")
     target_compile_options(${target} PRIVATE "-flto=auto")
 endforeach()
-target_link_options(${PROJECT_NAME} PRIVATE "-fuse-ld=lld")
-target_link_libraries(${PROJECT_NAME} "-static-libgcc" "-static-libstdc++")
+foreach(target ${PROJECT_NAME} ${TESTS})
+    target_link_options(${target} PRIVATE "-fuse-ld=lld")
+    target_link_libraries(${target} "-static-libgcc" "-static-libstdc++")
+endforeach()
 
 # Clangd
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/.clangd.in ${CMAKE_CURRENT_SOURCE_DIR}/.clangd @ONLY)
@@ -176,11 +197,11 @@ add_custom_target(gdb
 add_custom_target(
     format
     DEPENDS c7zip-format dcimgui-format plat-format shlex-format
-    COMMAND clang-format -i -- ${sources}
+    COMMAND clang-format -i -- ${sources} ${test_sources}
 )
 # Check that formatting is correct
 add_custom_target(
     lint
     DEPENDS c7zip-lint dcimgui-lint plat-lint shlex-lint
-    COMMAND clang-format -n -Werror -- ${sources}
+    COMMAND clang-format -n -Werror -- ${sources} ${test_sources}
 )
