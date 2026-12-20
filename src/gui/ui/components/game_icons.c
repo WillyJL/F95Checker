@@ -8,9 +8,9 @@ void gui_ui_game_icons(gui_t* gui, game_t* game) {
         if(ImGui_IsItemClickedEx(ImGuiMouseButton_Middle) ||
            (ImGui_IsKeyDown(ImGuiKey_LeftAlt) && ImGui_IsItemClicked())) {
             game->archived = false;
-            db_save_game(gui->db, game, DB_GAMES_COLUMN_archived);
+            db_save_game(gui->app->db, game, DB_GAMES_COLUMN_archived);
             gui->ui_state.need_game_index_rebuild = true;
-        } else if(gui->settings->quick_filters && ImGui_IsItemClicked()) {
+        } else if(gui->app->settings->quick_filters && ImGui_IsItemClicked()) {
             // TODO: add archived filter
         }
         if(ImGui_BeginItemTooltip()) {
@@ -31,9 +31,9 @@ void gui_ui_game_icons(gui_t* gui, game_t* game) {
         if(ImGui_IsItemClickedEx(ImGuiMouseButton_Middle) ||
            (ImGui_IsKeyDown(ImGuiKey_LeftAlt) && ImGui_IsItemClicked())) {
             game->updated = false;
-            db_save_game(gui->db, game, DB_GAMES_COLUMN_updated);
+            db_save_game(gui->app->db, game, DB_GAMES_COLUMN_updated);
             gui->ui_state.need_game_index_rebuild = true;
-        } else if(gui->settings->quick_filters && ImGui_IsItemClicked()) {
+        } else if(gui->app->settings->quick_filters && ImGui_IsItemClicked()) {
             // TODO: add updated filter
         }
         if(ImGui_BeginItemTooltip()) {
@@ -60,7 +60,7 @@ void gui_ui_game_icons(gui_t* gui, game_t* game) {
         if(ImGui_IsItemClickedEx(ImGuiMouseButton_Middle) ||
            (ImGui_IsKeyDown(ImGuiKey_LeftAlt) && ImGui_IsItemClicked())) {
             game->unknown_tags_flag = false;
-            db_save_game(gui->db, game, DB_GAMES_COLUMN_unknown_tags_flag);
+            db_save_game(gui->app->db, game, DB_GAMES_COLUMN_unknown_tags_flag);
             gui->ui_state.need_game_index_rebuild = true;
         } else if(ImGui_IsKeyDown(ImGuiKey_LeftShift) && ImGui_IsItemClicked()) {
             m_string_t unknown_tags;
@@ -73,7 +73,7 @@ void gui_ui_game_icons(gui_t* gui, game_t* game) {
             }
             ImGui_SetClipboardText(m_string_get_cstr(unknown_tags));
             m_string_clear(unknown_tags);
-        } else if(gui->settings->quick_filters && ImGui_IsItemClicked()) {
+        } else if(gui->app->settings->quick_filters && ImGui_IsItemClicked()) {
             // TODO: add unknown tags filter
         }
         if(ImGui_BeginItemTooltip()) {

@@ -6,20 +6,11 @@
 #include "ui/ui.h"
 #include "window.h"
 
-gui_t* gui_init(
-    db_t* db,
-    settings_t* settings,
-    game_ptr_dict_ptr games,
-    label_list_ptr labels,
-    tab_list_ptr tabs) {
+gui_t* gui_init(f95checker_t* app) {
     gui_t* gui = malloc(sizeof(gui_t));
-    gui->db = db;
-    gui->settings = settings;
-    gui->games = games;
-    gui->labels = labels;
-    gui->tabs = tabs;
+    gui->app = app;
     gui->should_close = false;
-    gui->background_mode = gui->settings->start_in_background;
+    gui->background_mode = gui->app->settings->start_in_background;
 
     if(!gui_backend_init(gui)) {
         free(gui);

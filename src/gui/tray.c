@@ -124,7 +124,8 @@ static void gui_tray_update_next_refresh(gui_t* gui) {
     timestamp_t now = ts.tv_sec;
 
     // FIXME: hook into refresh system and timer
-    timestamp_t next_refresh = ts.tv_sec + (rand() % (gui->settings->bg_refresh_interval * 60));
+    timestamp_t next_refresh = ts.tv_sec +
+                               (rand() % (gui->app->settings->bg_refresh_interval * 60));
     if(refreshing) {
         m_string_cat(next_refresh_str, "Now");
     } else if(refresh_paused) {

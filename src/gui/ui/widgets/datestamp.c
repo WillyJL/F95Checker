@@ -12,9 +12,9 @@ void gui_ui_datestamp(gui_t* gui, datestamp_t datestamp, const char* alt) {
         size_t res = strftime(
             date,
             sizeof(date),
-            m_string_get_cstr(gui->settings->datestamp_format),
+            m_string_get_cstr(gui->app->settings->datestamp_format),
             tp);
-        if(res == 0 && !m_string_empty_p(gui->settings->datestamp_format)) {
+        if(res == 0 && !m_string_empty_p(gui->app->settings->datestamp_format)) {
             ImGui_TextUnformatted("Bad strftime() format!");
         } else {
             ImGui_TextUnformatted(date);

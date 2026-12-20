@@ -196,11 +196,11 @@ static void gui_ui_games_list_tick_index(gui_t* gui, ImGuiTableSortSpecs* sort_s
         const bool manual_sort_list_changed = game_index_rebuild(
             gui->ui_state.game_index,
             sort_specs,
-            gui->games,
-            gui->tabs,
-            is_manual_sort ? gui->settings->manual_sort_list : NULL);
+            gui->app->games,
+            gui->app->tabs,
+            is_manual_sort ? gui->app->settings->manual_sort_list : NULL);
         if(manual_sort_list_changed) {
-            db_save_setting(gui->db, gui->settings, DB_SETTINGS_COLUMN_manual_sort_list);
+            db_save_setting(gui->app->db, gui->app->settings, DB_SETTINGS_COLUMN_manual_sort_list);
         }
     }
 }
@@ -211,7 +211,7 @@ static bool gui_ui_games_list_begin(
     bool can_reorder,
     float32_t height) {
     m_string_t table_id;
-    if(gui->settings->independent_tab_views) {
+    if(gui->app->settings->independent_tab_views) {
         m_string_init_printf(
             table_id,
             "###game_list%d",

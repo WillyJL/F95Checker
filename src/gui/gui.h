@@ -5,18 +5,10 @@
 #include <plat/plat.h>
 #include <SDL3/SDL.h>
 
-#include "db/db.h"
-#include "game/game.h"
-#include "settings/settings.h"
-#include "types/label.h"
-#include "types/tab.h"
+#include "app/f95checker.h"
 
-typedef struct {
-    db_t* db;
-    settings_t* settings;
-    game_ptr_dict_ptr games;
-    label_list_ptr labels;
-    tab_list_ptr tabs;
+typedef struct gui_t {
+    f95checker_t* app;
 
     SDL_Tray* tray;
     SDL_TrayMenu* tray_menu;
@@ -72,12 +64,7 @@ typedef struct {
     bool background_mode;
 } gui_t;
 
-gui_t* gui_init(
-    db_t* db,
-    settings_t* settings,
-    game_ptr_dict_ptr games,
-    label_list_ptr labels,
-    tab_list_ptr tabs);
+gui_t* gui_init(f95checker_t* app);
 
 bool gui_should_close(gui_t* gui);
 void gui_tick(gui_t* gui);

@@ -1,4 +1,5 @@
-#include "f95checker.h"
+#include "app/f95checker.h"
+#include "gui/gui.h"
 
 int main(int argc, char** argv) {
     UNUSED(argc);
@@ -33,12 +34,7 @@ int main(int argc, char** argv) {
     cookie_dict_init(f95checker.cookies);
     db_load_cookies(f95checker.db, f95checker.cookies);
 
-    f95checker.gui = gui_init(
-        f95checker.db,
-        f95checker.settings,
-        f95checker.games,
-        f95checker.labels,
-        f95checker.tabs);
+    f95checker.gui = gui_init(&f95checker);
     if(f95checker.gui == NULL) {
         ret = 1;
         goto exit_gui;

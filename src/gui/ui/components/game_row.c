@@ -30,7 +30,7 @@ void gui_ui_game_row(gui_t* gui, game_t* game) {
             gui_ui_game_type(gui, game);
             break;
         case GAMES_LIST_COLUMN_NAME:
-            if(gui->settings->show_remove_btn) {
+            if(gui->app->settings->show_remove_btn) {
                 gui_ui_game_remove_button(gui, game);
                 ImGui_SameLine();
             }

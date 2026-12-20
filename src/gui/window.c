@@ -36,7 +36,7 @@ bool gui_window_init(gui_t* gui) {
         SDL_DestroyWindow(gui->window);
         return false;
     }
-    gui_window_set_vsync(gui, gui->settings->vsync);
+    gui_window_set_vsync(gui, gui->app->settings->vsync);
 
     IMGUI_CHECKVERSION();
     ImGui_CreateContext(NULL);
@@ -87,9 +87,9 @@ void gui_window_process_event(gui_t* gui, SDL_Event* event) {
     if(event->type == SDL_EVENT_MOUSE_WHEEL &&
        event->window.windowID == SDL_GetWindowID(gui->window)) {
         // Handle wheel events locally to apply scroll settings
-        event->wheel.x *= gui->settings->scroll_amount;
-        event->wheel.y *= gui->settings->scroll_amount;
-        if(gui->settings->scroll_smooth) {
+        event->wheel.x *= gui->app->settings->scroll_amount;
+        event->wheel.y *= gui->app->settings->scroll_amount;
+        if(gui->app->settings->scroll_smooth) {
             // Immediately stop if direction changes
             if(gui->window_state.scroll_energy.x * event->wheel.x < 0.0f) {
                 gui->window_state.scroll_energy.x = 0.0f;
@@ -115,10 +115,10 @@ void gui_window_new_frame(gui_t* gui) {
 
     // Apply smooth scrolling
     ImVec2 scroll_now;
-    if(gui->settings->scroll_smooth) {
+    if(gui->app->settings->scroll_smooth) {
         if(ABS(gui->window_state.scroll_energy.x) > 0.01f) {
             scroll_now.x = gui->window_state.scroll_energy.x * gui->io->DeltaTime *
-                           gui->settings->scroll_smooth_speed;
+                           gui->app->settings->scroll_smooth_speed;
             gui->window_state.scroll_energy.x -= scroll_now.x;
         } else {
             // Cutoff smoothing when it's basically stopped
@@ -127,7 +127,7 @@ void gui_window_new_frame(gui_t* gui) {
         }
         if(ABS(gui->window_state.scroll_energy.y) > 0.01f) {
             scroll_now.y = gui->window_state.scroll_energy.y * gui->io->DeltaTime *
-                           gui->settings->scroll_smooth_speed;
+                           gui->app->settings->scroll_smooth_speed;
             gui->window_state.scroll_energy.y -= scroll_now.y;
         } else {
             // Cutoff smoothing when it's basically stopped

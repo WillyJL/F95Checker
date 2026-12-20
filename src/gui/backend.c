@@ -43,7 +43,7 @@ void gui_backend_process_events(gui_t* gui) {
         if(event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
            event.window.windowID == SDL_GetWindowID(gui->window)) {
             // Window was closed, respect background mode settings
-            if(gui->settings->background_on_close) {
+            if(gui->app->settings->background_on_close) {
                 SDL_HideWindow(gui->window);
             } else {
                 gui->should_close = true;

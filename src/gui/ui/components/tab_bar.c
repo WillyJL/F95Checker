@@ -5,12 +5,12 @@
 void gui_ui_tab_bar(gui_t* gui) {
     UNUSED(gui);
     // Don't show tab bar
-    if(tab_list_empty_p(gui->tabs) ||
-       (gui->settings->filter_all_tabs && gui->ui_state.is_filtering)) {
+    if(tab_list_empty_p(gui->app->tabs) ||
+       (gui->app->settings->filter_all_tabs && gui->ui_state.is_filtering)) {
         return;
     }
 
-    bool select_display_tab = gui->ui_state.current_tab != gui->settings->display_tab;
+    bool select_display_tab = gui->ui_state.current_tab != gui->app->settings->display_tab;
     bool save_selected_tab = true;
     if(gui->ui_state.dragging_tab != NULL) {
         // Avoid ImGui interfering with forced reordering while dragging
@@ -19,7 +19,7 @@ void gui_ui_tab_bar(gui_t* gui) {
     } else if(game_index_empty_p(gui->ui_state.game_index)) {
         // First draw since launching, need to update index early
         // Also ImGui doesn't know yet what tab is selected
-        gui->ui_state.current_tab = gui->settings->display_tab;
+        gui->ui_state.current_tab = gui->app->settings->display_tab;
         gui_ui_games_list_tick_columns(gui, false);
         select_display_tab = true;
         save_selected_tab = false;
@@ -28,7 +28,7 @@ void gui_ui_tab_bar(gui_t* gui) {
     tab_ptr selected_tab = NULL;
     m_string_t str;
     m_string_init_set(str, "###tabbar");
-    for each(tab_t*, tab, tab_list_t, gui->tabs) {
+    for each(tab_t*, tab, tab_list_t, gui->app->tabs) {
         // ID string changes with tab ordering, forces ImGui to reorder manually when dragging
         m_string_cat_printf(str, "_%d", (*tab)->id);
     }
@@ -37,17 +37,17 @@ void gui_ui_tab_bar(gui_t* gui) {
 
         // First (Default/New) tab
         games_count = game_ptr_array_size(*game_index_get(gui->ui_state.game_index, TAB_ID_NULL));
-        if(games_count != 0 || !gui->settings->hide_empty_tabs) {
+        if(games_count != 0 || !gui->app->settings->hide_empty_tabs) {
             m_string_printf(
                 str,
                 "%s (%zu)###tab_" XSTR(TAB_ID_NULL),
-                gui->settings->default_tab_is_new ? mdi_alert_decagram " New" :
-                                                    mdi_heart_box " Default",
+                gui->app->settings->default_tab_is_new ? mdi_alert_decagram " New" :
+                                                         mdi_heart_box " Default",
                 games_count);
             if(ImGui_BeginTabItem(
                    m_string_get_cstr(str),
                    NULL,
-                   (select_display_tab && gui->settings->display_tab == NULL) ?
+                   (select_display_tab && gui->app->settings->display_tab == NULL) ?
                        ImGuiTabItemFlags_SetSelected :
                        ImGuiTabItemFlags_None)) {
                 selected_tab = NULL;
@@ -58,10 +58,10 @@ void gui_ui_tab_bar(gui_t* gui) {
         // Custom tabs
         tab_list_it_t swap_tabs[2] = {};
         tab_list_it_t prev_tab_it;
-        for each(tab_t*, tab, tab_list_t, gui->tabs) {
+        for each(tab_t*, tab, tab_list_t, gui->app->tabs) {
             games_count = game_ptr_array_size(
                 *game_index_get(gui->ui_state.game_index, (*tab)->id));
-            if(games_count == 0 && gui->settings->hide_empty_tabs) {
+            if(games_count == 0 && gui->app->settings->hide_empty_tabs) {
                 continue;
             }
 
@@ -82,7 +82,7 @@ void gui_ui_tab_bar(gui_t* gui) {
             if(ImGui_BeginTabItem(
                    m_string_get_cstr(str),
                    NULL,
-                   (select_display_tab && gui->settings->display_tab == *tab) ?
+                   (select_display_tab && gui->app->settings->display_tab == *tab) ?
                        ImGuiTabItemFlags_SetSelected :
                        ImGuiTabItemFlags_None)) {
                 selected_tab = *tab;
@@ -100,7 +100,8 @@ void gui_ui_tab_bar(gui_t* gui) {
                 float32_t mouse_x = ImGui_GetMousePos().x;
                 float32_t tab_left_x = ImGui_GetItemRectMin().x;
                 float32_t tab_right_x = ImGui_GetItemRectMax().x;
-                if(*tab != *tab_list_front(gui->tabs) && tab_left_x > 0 && mouse_x < tab_left_x) {
+                if(*tab != *tab_list_front(gui->app->tabs) && tab_left_x > 0 &&
+                   mouse_x < tab_left_x) {
                     if(ImGui_GetMouseDragDelta(ImGuiMouseButton_Left, -1).x < 0) {
                         gui->ui_state.dragging_tab = *tab;
                         *swap_tabs[0] = *prev_tab_it;
@@ -108,7 +109,7 @@ void gui_ui_tab_bar(gui_t* gui) {
                     }
                     ImGui_ResetMouseDragDelta();
                 } else if(
-                    *tab != *tab_list_back(gui->tabs) && tab_right_x > 0 &&
+                    *tab != *tab_list_back(gui->app->tabs) && tab_right_x > 0 &&
                     mouse_x > tab_right_x) {
                     if(ImGui_GetMouseDragDelta(ImGuiMouseButton_Left, -1).x > 0) {
                         gui->ui_state.dragging_tab = *tab;
@@ -138,8 +139,8 @@ void gui_ui_tab_bar(gui_t* gui) {
 
         // Swap tabs if they were reordered by dragging
         if((*swap_tabs[0]).current != NULL && (*swap_tabs[1]).current != NULL) {
-            tab_list_splice_at(gui->tabs, swap_tabs[1], gui->tabs, swap_tabs[0]);
-            tab_list_update_positions(gui->tabs, gui->db);
+            tab_list_splice_at(gui->app->tabs, swap_tabs[1], gui->app->tabs, swap_tabs[0]);
+            tab_list_update_positions(gui->app->tabs, gui->app->db);
         }
 
         ImGui_EndTabBar();
@@ -152,7 +153,7 @@ void gui_ui_tab_bar(gui_t* gui) {
         // FIXME: deselect games
         gui->ui_state.current_tab = selected_tab;
         gui->ui_state.need_game_index_rebuild = true;
-        gui->settings->display_tab = selected_tab;
-        db_save_setting(gui->db, gui->settings, DB_SETTINGS_COLUMN_display_tab);
+        gui->app->settings->display_tab = selected_tab;
+        db_save_setting(gui->app->db, gui->app->settings, DB_SETTINGS_COLUMN_display_tab);
     }
 }
