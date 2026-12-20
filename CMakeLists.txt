@@ -28,12 +28,22 @@ add_compile_options(
     "-fmacro-prefix-map=${CMAKE_SOURCE_DIR}=."
 )
 
-# Main executable
+# Everything but main() goes in a library, so tests can link against it too
+set(CORE ${PROJECT_NAME}-core)
 file(GLOB_RECURSE sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h")
-add_executable(${PROJECT_NAME} "${sources}")
-target_compile_options(${PROJECT_NAME} PRIVATE "-Wall" "-Wextra" "-Werror")
-target_compile_options(${PROJECT_NAME} PRIVATE "-Wno-error=unused-function" "-Wno-error=unused-label" "-Wno-error=unused-parameter" "-Wno-error=unused-variable" "-Wno-error=unused-but-set-variable")
-target_compile_options(${PROJECT_NAME} PRIVATE "-flto=auto")
+set(core_sources "${sources}")
+list(FILTER core_sources EXCLUDE REGEX "/src/main\\.c$")
+add_library(${CORE} STATIC "${core_sources}")
+
+# Main executable
+add_executable(${PROJECT_NAME} "${CMAKE_CURRENT_SOURCE_DIR}/src/main.c")
+target_link_libraries(${PROJECT_NAME} ${CORE})
+
+foreach(target ${CORE} ${PROJECT_NAME})
+    target_compile_options(${target} PRIVATE "-Wall" "-Wextra" "-Werror")
+    target_compile_options(${target} PRIVATE "-Wno-error=unused-function" "-Wno-error=unused-label" "-Wno-error=unused-parameter" "-Wno-error=unused-variable" "-Wno-error=unused-but-set-variable")
+    target_compile_options(${target} PRIVATE "-flto=auto")
+endforeach()
 target_link_options(${PROJECT_NAME} PRIVATE "-fuse-ld=lld")
 target_link_libraries(${PROJECT_NAME} "-static-libgcc" "-static-libstdc++")
 
@@ -57,7 +67,7 @@ set(Python_EXECUTABLE "${CMAKE_CURRENT_BINARY_DIR}/venv/bin/python")
 # plat
 add_subdirectory(lib/plat EXCLUDE_FROM_ALL)
 target_compile_definitions(plat PUBLIC PLAT_APP_NAME="${PROJECT_NAME}" PLAT_APP_VERSION="${CMAKE_PROJECT_VERSION}")
-target_link_libraries(${PROJECT_NAME} plat)
+target_link_libraries(${CORE} plat)
 
 # argtable3
 # Its cmake_minimum_required is too old for option() to respect normal variables by default
@@ -68,12 +78,12 @@ add_subdirectory(lib/argtable3 EXCLUDE_FROM_ALL)
 unset(CMAKE_POLICY_DEFAULT_CMP0077)
 # C23 strchr() returns const for const input, which its getopt code doesn't expect
 set_target_properties(argtable3 PROPERTIES C_STANDARD 11)
-target_link_libraries(${PROJECT_NAME} argtable3)
+target_link_libraries(${CORE} argtable3)
 
 # c7zip (7zip wrapped to C)
 add_subdirectory(lib/c7zip EXCLUDE_FROM_ALL)
 target_link_libraries(c7zip plat)
-target_link_libraries(${PROJECT_NAME} c7zip)
+target_link_libraries(${CORE} c7zip)
 
 # cURL
 set(BUILD_CURL_EXE OFF)
@@ -95,23 +105,23 @@ set(USE_LIBIDN2 OFF)
 set(USE_NGHTTP2 OFF)
 add_subdirectory(lib/curl EXCLUDE_FROM_ALL)
 target_compile_options(libcurl_static PRIVATE "-Wno-reserved-identifier")
-target_link_libraries(${PROJECT_NAME} libcurl_static)
+target_link_libraries(${CORE} libcurl_static)
 
 # dcimgui (ImGui via dear_bindings)
 add_subdirectory(lib/dcimgui EXCLUDE_FROM_ALL)
-target_link_libraries(${PROJECT_NAME} dcimgui)
+target_link_libraries(${CORE} dcimgui)
 
 # Fonts (generate embedded C sources)
 add_subdirectory(lib/fonts EXCLUDE_FROM_ALL)
-target_link_libraries(${PROJECT_NAME} fonts)
+target_link_libraries(${CORE} fonts)
 
 # Icons (generate embedded C sources)
 add_subdirectory(lib/icons EXCLUDE_FROM_ALL)
-target_link_libraries(${PROJECT_NAME} icons)
+target_link_libraries(${CORE} icons)
 
 # json-c
 add_subdirectory(lib/json-c EXCLUDE_FROM_ALL)
-target_link_libraries(${PROJECT_NAME} json-c)
+target_link_libraries(${CORE} json-c)
 
 # SDL3
 set(SDL_AUDIO OFF)
@@ -129,23 +139,23 @@ set(SDL_TESTS OFF)
 set(SDL_UNINSTALL OFF)
 add_subdirectory(lib/sdl3 EXCLUDE_FROM_ALL)
 target_compile_options(SDL3-static PRIVATE "-Wno-unused-but-set-global")
-target_link_libraries(${PROJECT_NAME} SDL3-static)
+target_link_libraries(${CORE} SDL3-static)
 
 # shlex (port from Python to C++ and wrapped to C)
 add_subdirectory(lib/shlex EXCLUDE_FROM_ALL)
 target_link_libraries(shlex plat)
-target_link_libraries(${PROJECT_NAME} shlex)
+target_link_libraries(${CORE} shlex)
 
 # SQLite3
 add_subdirectory(lib/sqlite3 EXCLUDE_FROM_ALL)
-target_link_libraries(${PROJECT_NAME} sqlite3)
+target_link_libraries(${CORE} sqlite3)
 
 # wolfSSL
 set(WOLFSSL_CRYPT_TESTS OFF)
 set(WOLFSSL_CURL ON)
 set(WOLFSSL_EXAMPLES OFF)
 add_subdirectory(lib/wolfssl EXCLUDE_FROM_ALL)
-target_link_libraries(${PROJECT_NAME} wolfssl)
+target_link_libraries(${CORE} wolfssl)
 
 # Run targets
 add_custom_target(run
