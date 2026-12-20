@@ -1,0 +1,87 @@
+# F95Checker
+
+Update checker and library manager for games on F95zone. This branch holds two codebases:
+
+- **Python version** (`main.py`, `modules/`, `common/`, `indexer/`, `external/`): the app users
+  currently run. It is the reference for behavior and for the database format.
+- **C rewrite** (`src/`, `tests/`, `lib/`): the replacement being built. Most work happens here.
+
+Code style lives in [CODE_STYLE.md](CODE_STYLE.md), follow it and the style of surrounding code.
+
+## Build and test
+
+```sh
+cmake --preset Debug                                  # configure (Release preset also exists)
+cmake --build -j $(nproc) --preset Debug -t F95Checker
+cmake --build --preset Debug -t check                 # build and run all tests through ctest
+./build/Debug/F95Checker-tests [suite[.test] ...]     # -l lists, -v shows trace logs
+cmake --build --preset Debug -t format                # clang-format, -t lint to only check
+./build/Debug/F95Checker --log-level=debug            # also: -t run
+```
+
+Running the app or anything that touches the data dir must be sandboxed, a real instance with real
+user data may be running on the same machine:
+
+```sh
+HOME=$(mktemp -d /tmp/f95test.XXXX) SDL_VIDEO_DRIVER=offscreen timeout 5 ./build/Debug/F95Checker
+```
+
+Set `HOME` inline per command, don't export it in a shell you also use for git.
+
+## Architecture
+
+```
+main.c -> gui/ -> app/ -> db/ -> game/, settings/, types/, browser/
+```
+
+- `app/` owns all state (`app_t`) and is the only way to change it. The gui calls `app_*` actions
+  (`app_game_changed()`, `app_tab_delete()`, ...), which keep references consistent and persist
+  through `db_*`. Nothing outside `app/` and `db/` calls `db_*`.
+- `db/` only persists and loads. Saves are serialized on the caller's thread into owned values and
+  written on the db thread, batched in transactions, so a slow disk never blocks the UI.
+- `game/`, `settings/`, `types/` are pure data and logic, testable without a db or a window.
+- Only the main thread mutates app state. Future background work (refresh, images) should produce
+  plain results and hand them to the main thread to apply.
+- `app_t.games_generation` is bumped when views built from games need rebuilding.
+- Everything but `main.c` builds into the `F95Checker-core` library that the app and tests link.
+
+## Porting from the Python version
+
+- Before implementing something, read the Python counterpart and match its behavior, including
+  edge cases and legacy data handling. Note deliberate differences in a comment.
+- The C version must be able to open a database written by any Python version without losing data.
+  When Python gains a field, add it to the C struct, schema, load and save even if the feature
+  using it isn't ported yet. Unknown columns are dropped by migrations.
+- Values from the db are validated: unknown enum ids fall back like Python does, never index
+  tables with unchecked values.
+- `tests/db.c` has a fixture of the Python schema; keep it in sync when Python's schema changes.
+
+## Working on changes
+
+- Keep changes focused on what was asked, mention other problems you notice instead of silently
+  fixing them.
+- Every bug fix comes with a test that fails without it. New logic in pure modules and the db gets
+  tests too.
+- Before considering work done: it builds without warnings, `-t check` passes, `-t lint` passes,
+  and the app still starts in a sandbox. Run sanitizers (`-fsanitize=address,undefined` in a
+  separate build dir under `/tmp`) for anything touching memory ownership or threads.
+- Report results faithfully, including what wasn't tested.
+
+## Commits
+
+- Subject is a short scope prefix and a description: `Db: Skip column rename when new name exists`,
+  `Game: Sort index with a single comparator`. Use the module or area as scope (`App`, `Db`,
+  `Game`, `Gui`, `Settings`, `Browser`, `Build`, ...). Nest when useful: `plat: Log: Add level
+  filtering`.
+- Add a body only when it carries meaningful information the subject and diff don't, like why a
+  non obvious approach was taken or a list of distinct changes in a sync commit.
+- One logical change per commit, each one should build and pass tests on its own.
+- Stage files explicitly, never `git add -A` or `.`.
+- `lib/plat` is our own library and a submodule: commit inside it with the same convention, then
+  bump it in this repo with a commit containing only the gitlink, titled `plat: <plat commit
+  subject>`. Other submodules are upstream libraries, don't modify them.
+
+## Pushing and shipping
+
+Never push, open pull requests, tag, publish releases or otherwise ship code. The user reviews the
+work and ships it themselves, and by doing so takes responsibility for the code and its quality.
