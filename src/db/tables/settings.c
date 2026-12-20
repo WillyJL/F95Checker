@@ -159,7 +159,6 @@ static void db_parse_settings(
     settings->quick_filters = sqlite3_column_int(stmt, col++);
     settings->refresh_archived_games = sqlite3_column_int(stmt, col++);
     settings->refresh_completed_games = sqlite3_column_int(stmt, col++);
-    settings->render_when_unfocused = sqlite3_column_int(stmt, col++);
     settings->request_timeout = sqlite3_column_int(stmt, col++);
     settings->rpc_enabled = sqlite3_column_int(stmt, col++);
     m_string_set(settings->rpdl_password, sqlite3_column_text(stmt, col++));
@@ -484,9 +483,6 @@ void db_save_setting(db_t* db, settings_t* settings, db_settings_column_t column
         break;
     case DB_SETTINGS_COLUMN_refresh_completed_games:
         value = db_value_int(settings->refresh_completed_games);
-        break;
-    case DB_SETTINGS_COLUMN_render_when_unfocused:
-        value = db_value_int(settings->render_when_unfocused);
         break;
     case DB_SETTINGS_COLUMN_request_timeout:
         value = db_value_int(settings->request_timeout);

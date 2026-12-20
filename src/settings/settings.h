@@ -78,7 +78,6 @@ typedef struct {
     bool quick_filters;
     bool refresh_archived_games;
     bool refresh_completed_games;
-    bool render_when_unfocused;
     int32_t request_timeout;
     bool rpc_enabled;
     m_string_t rpdl_password;

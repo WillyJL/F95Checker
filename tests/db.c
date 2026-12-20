@@ -599,7 +599,6 @@ TEST(migrate_python_db) {
     CHECK(db_has_column(conn, "settings", "wine_prefixes_dir"));
     CHECK(db_has_column(conn, "settings", "vsync"));
     CHECK(!db_has_column(conn, "settings", "vsync_ratio"));
-    CHECK(db_has_column(conn, "settings", "render_when_unfocused"));
     // Orphaned timeline events are cleaned up
     sqlite3_stmt* stmt;
     CHECK(

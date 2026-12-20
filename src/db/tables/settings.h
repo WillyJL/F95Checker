@@ -62,7 +62,6 @@
     COLUMN(__, quick_filters, .type = "INTEGER", .def = "1")                                    \
     COLUMN(__, refresh_archived_games, .type = "INTEGER", .def = "1")                           \
     COLUMN(__, refresh_completed_games, .type = "INTEGER", .def = "1")                          \
-    COLUMN(__, render_when_unfocused, .type = "INTEGER", .def = "1")                            \
     COLUMN(__, request_timeout, .type = "INTEGER", .def = "30")                                 \
     COLUMN(__, rpc_enabled, .type = "INTEGER", .def = "1")                                      \
     COLUMN(__, rpdl_password, .type = "TEXT", .def = "''")                                      \
