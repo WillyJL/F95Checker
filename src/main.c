@@ -1,9 +1,67 @@
 #include "app/f95checker.h"
 #include "gui/gui.h"
 
+#include <argtable3.h>
+
+#define MAIN_DEF_LOG_LEVEL (PLAT_LOG_LEVEL_INFO)
+
+static const char* const main_log_level_names[_PLAT_LOG_LEVEL_MAX] = {
+    [PLAT_LOG_LEVEL_NONE] = "none",
+    [PLAT_LOG_LEVEL_ERROR] = "error",
+    [PLAT_LOG_LEVEL_WARN] = "warn",
+    [PLAT_LOG_LEVEL_INFO] = "info",
+    [PLAT_LOG_LEVEL_DEBUG] = "debug",
+    [PLAT_LOG_LEVEL_TRACE] = "trace",
+};
+
+static bool main_parse_args(int argc, char** argv) {
+    struct arg_str* log_level = arg_str0(
+        NULL,
+        "log-level",
+        "<level>",
+        "none, error, warn, info, debug or trace (default: info)");
+    struct arg_end* end = arg_end(10);
+    void* argtable[] = {log_level, end};
+
+    bool ok = arg_nullcheck(argtable) == 0;
+    plat_assert(ok);
+
+    if(arg_parse(argc, argv, argtable) > 0) {
+        arg_print_errors(stderr, end, argv[0]);
+        ok = false;
+    }
+
+    plat_log_level_t level = MAIN_DEF_LOG_LEVEL;
+    if(ok && log_level->count > 0) {
+        level = _PLAT_LOG_LEVEL_MAX;
+        for(plat_log_level_t i = 0; i < _PLAT_LOG_LEVEL_MAX; i++) {
+            if(strcasecmp(log_level->sval[0], main_log_level_names[i]) == 0) {
+                level = i;
+                break;
+            }
+        }
+        if(level == _PLAT_LOG_LEVEL_MAX) {
+            fprintf(stderr, "%s: invalid log level '%s'\n", argv[0], log_level->sval[0]);
+            ok = false;
+        }
+    }
+
+    if(ok) {
+        plat_log_set_level(level);
+    } else {
+        fprintf(stderr, "Usage: %s", argv[0]);
+        arg_print_syntax(stderr, argtable, "\n");
+        arg_print_glossary(stderr, argtable, "  %-25s %s\n");
+    }
+
+    arg_freetable(argtable, ARRAY_LEN(argtable));
+    return ok;
+}
+
 int main(int argc, char** argv) {
-    UNUSED(argc);
-    UNUSED(argv);
+    if(!main_parse_args(argc, argv)) {
+        return 2;
+    }
 
     plat_init();
 

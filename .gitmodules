@@ -25,3 +25,6 @@
 [submodule "lib/wolfssl"]
 	path = lib/wolfssl
 	url = https://github.com/wolfSSL/wolfssl.git
+[submodule "lib/argtable3"]
+	path = lib/argtable3
+	url = https://github.com/argtable/argtable3.git

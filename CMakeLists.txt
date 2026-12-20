@@ -61,6 +61,17 @@ add_subdirectory(lib/plat EXCLUDE_FROM_ALL)
 target_compile_definitions(plat PRIVATE PLAT_APP_VERSION="${PROJECT_NAME} ${CMAKE_PROJECT_VERSION}")
 target_link_libraries(${PROJECT_NAME} plat)
 
+# argtable3
+# Its cmake_minimum_required is too old for option() to respect normal variables by default
+set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
+set(ARGTABLE3_ENABLE_EXAMPLES OFF)
+set(ARGTABLE3_ENABLE_TESTS OFF)
+add_subdirectory(lib/argtable3 EXCLUDE_FROM_ALL)
+unset(CMAKE_POLICY_DEFAULT_CMP0077)
+# C23 strchr() returns const for const input, which its getopt code doesn't expect
+set_target_properties(argtable3 PROPERTIES C_STANDARD 11)
+target_link_libraries(${PROJECT_NAME} argtable3)
+
 # c7zip (7zip wrapped to C)
 add_subdirectory(lib/c7zip EXCLUDE_FROM_ALL)
 target_link_libraries(c7zip plat)
