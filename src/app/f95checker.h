@@ -24,8 +24,8 @@ typedef struct f95checker_t {
     uint32_t games_generation;
 } f95checker_t;
 
-// Returns false if the app can't start, app must not be freed then
-bool app_init(f95checker_t* app);
+// NULL if the app can't start
+f95checker_t* app_init();
 void app_free(f95checker_t* app);
 
 void app_setting_changed(f95checker_t* app, db_settings_column_t column);

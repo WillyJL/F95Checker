@@ -4,31 +4,32 @@
 int main(int argc, char** argv) {
     UNUSED(argc);
     UNUSED(argv);
-    f95checker_t f95checker = {};
 
     plat_init();
 
-    if(!app_init(&f95checker)) {
+    f95checker_t* app = app_init();
+    if(app == NULL) {
         return 1;
     }
 
-    f95checker.gui = gui_init(&f95checker);
-    if(f95checker.gui == NULL) {
-        app_free(&f95checker);
+    app->gui = gui_init(app);
+    if(app->gui == NULL) {
+        app_free(app);
         return 1;
     }
 
     // Draw first frame while hidden to avoid flashbang
-    gui_tick(f95checker.gui);
-    if(!f95checker.gui->background_mode) {
-        SDL_ShowWindow(f95checker.gui->window);
+    gui_tick(app->gui);
+    if(!app->gui->background_mode) {
+        SDL_ShowWindow(app->gui->window);
     }
 
-    while(!gui_should_close(f95checker.gui)) {
-        gui_tick(f95checker.gui);
+    while(!gui_should_close(app->gui)) {
+        gui_tick(app->gui);
     }
 
-    gui_free(f95checker.gui);
-    app_free(&f95checker);
+    gui_free(app->gui);
+    app->gui = NULL;
+    app_free(app);
     return 0;
 }
