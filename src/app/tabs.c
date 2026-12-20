@@ -1,8 +1,8 @@
-#include "f95checker.h"
+#include "app.h"
 
 #define PFX "App"
 
-tab_ptr app_tab_create(f95checker_t* app) {
+tab_ptr app_tab_create(app_t* app) {
     tab_t tab;
     tab_init(tab);
     db_create_tab(app->db, tab);
@@ -15,18 +15,18 @@ tab_ptr app_tab_create(f95checker_t* app) {
     return new_tab;
 }
 
-void app_tab_changed(f95checker_t* app, tab_ptr tab, db_tabs_column_t column) {
+void app_tab_changed(app_t* app, tab_ptr tab, db_tabs_column_t column) {
     db_save_tab(app->db, tab, column);
 }
 
-static void app_tab_find(f95checker_t* app, tab_ptr tab, tab_list_it_t it) {
+static void app_tab_find(app_t* app, tab_ptr tab, tab_list_it_t it) {
     for(tab_list_it(it, app->tabs); !tab_list_end_p(it); tab_list_next(it)) {
         if(*tab_list_cref(it) == tab) return;
     }
     plat_crash("Tab %d not in list", tab->id);
 }
 
-void app_tab_move_after(f95checker_t* app, tab_ptr tab, tab_ptr after) {
+void app_tab_move_after(app_t* app, tab_ptr tab, tab_ptr after) {
     tab_list_it_t it;
     app_tab_find(app, tab, it);
     tab_list_it_t after_it;
@@ -37,7 +37,7 @@ void app_tab_move_after(f95checker_t* app, tab_ptr tab, tab_ptr after) {
     app_tabs_update_positions(app);
 }
 
-void app_tab_delete(f95checker_t* app, tab_ptr tab) {
+void app_tab_delete(app_t* app, tab_ptr tab) {
     PLAT_LOG_D(PFX, "Deleting tab %d '%s'", tab->id, m_string_get_cstr(tab->name));
     size_t games_count = 0;
     for each(const game_ptr_dict_itref_t*, pair, game_ptr_dict_t, app->games) {
@@ -63,7 +63,7 @@ void app_tab_delete(f95checker_t* app, tab_ptr tab) {
     app->games_generation++;
 }
 
-void app_tabs_update_positions(f95checker_t* app) {
+void app_tabs_update_positions(app_t* app) {
     int32_t i = -1;
     for each(tab_t*, tab, tab_list_t, app->tabs) {
         if((*tab)->position != ++i) {

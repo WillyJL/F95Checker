@@ -1,11 +1,10 @@
-#include "f95checker.h"
+#include "app.h"
 
 #define PFX "App"
 
-f95checker_t* app_init() {
+app_t* app_init() {
     PLAT_LOG_D(PFX, "Initializing...");
-    f95checker_t* app = malloc(sizeof(f95checker_t));
-    app->gui = NULL;
+    app_t* app = malloc(sizeof(app_t));
 
     browser_list_init(app->browsers);
     browser_discover_installed(app->browsers);
@@ -39,7 +38,7 @@ f95checker_t* app_init() {
     return app;
 }
 
-void app_free(f95checker_t* app) {
+void app_free(app_t* app) {
     PLAT_LOG_D(PFX, "Freeing...");
     db_free(app->db);
 

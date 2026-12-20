@@ -8,7 +8,7 @@
 
 #define PFX "Gui"
 
-gui_t* gui_init(f95checker_t* app) {
+gui_t* gui_init(app_t* app) {
     PLAT_LOG_D(PFX, "Initializing...");
     gui_t* gui = malloc(sizeof(gui_t));
     gui->app = app;

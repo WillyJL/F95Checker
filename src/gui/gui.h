@@ -5,10 +5,10 @@
 #include <plat/plat.h>
 #include <SDL3/SDL.h>
 
-#include "app/f95checker.h"
+#include "app/app.h"
 
 typedef struct gui_t {
-    f95checker_t* app;
+    app_t* app;
 
     SDL_Tray* tray;
     SDL_TrayMenu* tray_menu;
@@ -65,7 +65,7 @@ typedef struct gui_t {
     bool background_mode;
 } gui_t;
 
-gui_t* gui_init(f95checker_t* app);
+gui_t* gui_init(app_t* app);
 
 bool gui_should_close(gui_t* gui);
 void gui_tick(gui_t* gui);

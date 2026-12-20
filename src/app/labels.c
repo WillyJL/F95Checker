@@ -1,8 +1,8 @@
-#include "f95checker.h"
+#include "app.h"
 
 #define PFX "App"
 
-label_ptr app_label_create(f95checker_t* app) {
+label_ptr app_label_create(app_t* app) {
     label_t label;
     label_init(label);
     db_create_label(app->db, label);
@@ -14,11 +14,11 @@ label_ptr app_label_create(f95checker_t* app) {
     return new_label;
 }
 
-void app_label_changed(f95checker_t* app, label_ptr label, db_labels_column_t column) {
+void app_label_changed(app_t* app, label_ptr label, db_labels_column_t column) {
     db_save_label(app->db, label, column);
 }
 
-void app_label_delete(f95checker_t* app, label_ptr label) {
+void app_label_delete(app_t* app, label_ptr label) {
     PLAT_LOG_D(PFX, "Deleting label %d '%s'", label->id, m_string_get_cstr(label->name));
     size_t games_count = 0;
     for each(const game_ptr_dict_itref_t*, pair, game_ptr_dict_t, app->games) {
@@ -47,7 +47,7 @@ void app_label_delete(f95checker_t* app, label_ptr label) {
     app_labels_update_positions(app);
 }
 
-void app_labels_update_positions(f95checker_t* app) {
+void app_labels_update_positions(app_t* app) {
     int32_t i = -1;
     for each(label_t*, label, label_list_t, app->labels) {
         if((*label)->position != ++i) {

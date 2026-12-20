@@ -1,7 +1,9 @@
-#include "app/f95checker.h"
+#include "app/app.h"
 #include "gui/gui.h"
 
 #include <argtable3.h>
+
+#define PFX "F95Checker"
 
 #define MAIN_DEF_LOG_LEVEL (PLAT_LOG_LEVEL_INFO)
 
@@ -80,30 +82,33 @@ int main(int argc, char** argv) {
     }
 
     plat_init();
+    PLAT_LOG_I(PFX, "Initializing v" F95CHECKER_VERSION "...");
+    const plat_time_ms_t init_start = plat_time_get_mono_ms();
 
-    f95checker_t* app = app_init();
+    app_t* app = app_init();
     if(app == NULL) {
         return 1;
     }
 
-    app->gui = gui_init(app);
-    if(app->gui == NULL) {
+    gui_t* gui = gui_init(app);
+    if(gui == NULL) {
         app_free(app);
         return 1;
     }
 
     // Draw first frame while hidden to avoid flashbang
-    gui_tick(app->gui);
-    if(!app->gui->background_mode) {
-        SDL_ShowWindow(app->gui->window);
+    gui_tick(gui);
+    if(!gui->background_mode) {
+        SDL_ShowWindow(gui->window);
     }
 
-    while(!gui_should_close(app->gui)) {
-        gui_tick(app->gui);
+    PLAT_LOG_I(PFX, "Init complete in %lld ms", (long long)(plat_time_get_mono_ms() - init_start));
+
+    while(!gui_should_close(gui)) {
+        gui_tick(gui);
     }
 
-    gui_free(app->gui);
-    app->gui = NULL;
+    gui_free(gui);
     app_free(app);
     return 0;
 }

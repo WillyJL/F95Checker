@@ -1,8 +1,8 @@
-#include "f95checker.h"
+#include "app.h"
 
 #define PFX "App"
 
-game_t* app_game_create(f95checker_t* app, game_id_t id) {
+game_t* app_game_create(app_t* app, game_id_t id) {
     if(id < 0) {
         id = -1;
         for each(const game_ptr_dict_itref_t*, pair, game_ptr_dict_t, app->games) {
@@ -20,12 +20,12 @@ game_t* app_game_create(f95checker_t* app, game_id_t id) {
     return game;
 }
 
-void app_game_changed(f95checker_t* app, game_t* game, db_games_column_t column) {
+void app_game_changed(app_t* app, game_t* game, db_games_column_t column) {
     db_save_game(app->db, game, column);
     app->games_generation++;
 }
 
-void app_game_delete(f95checker_t* app, game_t* game) {
+void app_game_delete(app_t* app, game_t* game) {
     game_ptr_array_ptr manual_sort_list = app->settings->manual_sort_list;
     for(size_t i = 0; i < game_ptr_array_size(manual_sort_list); i++) {
         if(*game_ptr_array_get(manual_sort_list, i) == game) {

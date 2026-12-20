@@ -1,0 +1,44 @@
+#pragma once
+
+#include "browser/browser.h"
+#include "db/db.h"
+#include "game/game.h"
+#include "settings/settings.h"
+#include "types/cookie.h"
+#include "types/label.h"
+#include "types/tab.h"
+
+typedef struct app_t {
+    browser_list_t browsers;
+    db_t* db;
+    game_ptr_dict_t games;
+    settings_t* settings;
+    cookie_dict_t cookies;
+    label_list_t labels;
+    tab_list_t tabs;
+
+    // Bumped whenever games change in a way that views built from them need to know about
+    uint32_t games_generation;
+} app_t;
+
+// NULL if the app can't start
+app_t* app_init();
+void app_free(app_t* app);
+
+void app_setting_changed(app_t* app, db_settings_column_t column);
+
+// Negative id creates a custom game with the next free custom id
+game_t* app_game_create(app_t* app, game_id_t id);
+void app_game_changed(app_t* app, game_t* game, db_games_column_t column);
+void app_game_delete(app_t* app, game_t* game);
+
+tab_ptr app_tab_create(app_t* app);
+void app_tab_changed(app_t* app, tab_ptr tab, db_tabs_column_t column);
+void app_tab_move_after(app_t* app, tab_ptr tab, tab_ptr after);
+void app_tab_delete(app_t* app, tab_ptr tab);
+void app_tabs_update_positions(app_t* app);
+
+label_ptr app_label_create(app_t* app);
+void app_label_changed(app_t* app, label_ptr label, db_labels_column_t column);
+void app_label_delete(app_t* app, label_ptr label);
+void app_labels_update_positions(app_t* app);
