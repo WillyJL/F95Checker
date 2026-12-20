@@ -14,19 +14,35 @@ static const char* const main_log_level_names[_PLAT_LOG_LEVEL_MAX] = {
     [PLAT_LOG_LEVEL_TRACE] = "trace",
 };
 
-static bool main_parse_args(int argc, char** argv) {
+static void main_print_usage(FILE* stream, void** argtable, const char* argv0) {
+    fprintf(stream, "Usage: %s", argv0);
+    arg_print_syntax(stream, argtable, "\n");
+    arg_print_glossary(stream, argtable, "  %-25s %s\n");
+}
+
+// Returns false if the app should exit with exit_code instead of starting
+static bool main_parse_args(int argc, char** argv, int* exit_code) {
+    struct arg_lit* help = arg_lit0("h", "help", "show this help and exit");
     struct arg_str* log_level = arg_str0(
         NULL,
         "log-level",
         "<level>",
         "none, error, warn, info, debug or trace (default: info)");
     struct arg_end* end = arg_end(10);
-    void* argtable[] = {log_level, end};
+    void* argtable[] = {help, log_level, end};
 
     bool ok = arg_nullcheck(argtable) == 0;
     plat_assert(ok);
 
-    if(arg_parse(argc, argv, argtable) > 0) {
+    const int32_t errors = arg_parse(argc, argv, argtable);
+    if(help->count > 0) {
+        main_print_usage(stdout, argtable, argv[0]);
+        arg_freetable(argtable, ARRAY_LEN(argtable));
+        *exit_code = 0;
+        return false;
+    }
+
+    if(errors > 0) {
         arg_print_errors(stderr, end, argv[0]);
         ok = false;
     }
@@ -49,9 +65,8 @@ static bool main_parse_args(int argc, char** argv) {
     if(ok) {
         plat_log_set_level(level);
     } else {
-        fprintf(stderr, "Usage: %s", argv[0]);
-        arg_print_syntax(stderr, argtable, "\n");
-        arg_print_glossary(stderr, argtable, "  %-25s %s\n");
+        main_print_usage(stderr, argtable, argv[0]);
+        *exit_code = 2;
     }
 
     arg_freetable(argtable, ARRAY_LEN(argtable));
@@ -59,8 +74,9 @@ static bool main_parse_args(int argc, char** argv) {
 }
 
 int main(int argc, char** argv) {
-    if(!main_parse_args(argc, argv)) {
-        return 2;
+    int exit_code;
+    if(!main_parse_args(argc, argv, &exit_code)) {
+        return exit_code;
     }
 
     plat_init();
