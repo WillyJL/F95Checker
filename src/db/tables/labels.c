@@ -41,8 +41,6 @@ void db_do_load_labels(db_t* db, label_list_ptr labels) {
     db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
 
     m_string_clear(sql);
-
-    label_list_update_positions(labels, db);
 }
 
 void db_save_label(db_t* db, label_ptr label, db_labels_column_t column) {
@@ -64,7 +62,7 @@ void db_save_label(db_t* db, label_ptr label, db_labels_column_t column) {
     db_save_column(db, &db_labels_table, column, label->id, value);
 }
 
-label_ptr db_do_create_label(db_t* db, label_list_ptr labels) {
+void db_do_create_label(db_t* db, label_ptr label) {
     int32_t res;
     m_string_t sql;
     m_string_init(sql);
@@ -79,34 +77,15 @@ label_ptr db_do_create_label(db_t* db, label_list_ptr labels) {
     res = sqlite3_step(stmt);
     db_assert(db, res, SQLITE_ROW, "sqlite3_step()");
 
-    label_t label;
-    label_init(label);
     db_parse_label(db, stmt, label);
-    label_list_push_back_move(labels, &label);
-    label_ptr new_label = *label_list_back(labels);
 
     res = sqlite3_finalize(stmt);
     db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
 
     m_string_clear(sql);
-
-    label_list_update_positions(labels, db);
-    return new_label;
 }
 
-void db_do_delete_label(db_t* db, label_ptr label, label_list_ptr labels) {
-    label_id_t id = label->id;
-    bool removed = false;
-    label_list_it_t it;
-    for(label_list_it(it, labels); !label_list_end_p(it); label_list_next(it)) {
-        if(*label_list_cref(it) == label) {
-            label_list_remove(labels, it);
-            removed = true;
-            break;
-        }
-    }
-    plat_assert(removed);
-
+void db_do_delete_label(db_t* db, label_id_t id) {
     int32_t res;
     m_string_t sql;
     m_string_init(sql);
@@ -126,6 +105,4 @@ void db_do_delete_label(db_t* db, label_ptr label, label_list_ptr labels) {
     db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
 
     m_string_clear(sql);
-
-    label_list_update_positions(labels, db);
 }

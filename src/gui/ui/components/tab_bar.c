@@ -56,8 +56,9 @@ void gui_ui_tab_bar(gui_t* gui) {
         }
 
         // Custom tabs
-        tab_list_it_t swap_tabs[2] = {};
-        tab_list_it_t prev_tab_it;
+        tab_ptr move_tab = NULL;
+        tab_ptr move_after = NULL;
+        tab_ptr prev_tab = NULL;
         for each(tab_t*, tab, tab_list_t, gui->app->tabs) {
             games_count = game_ptr_array_size(
                 *game_index_get(gui->ui_state.game_index, (*tab)->id));
@@ -104,8 +105,8 @@ void gui_ui_tab_bar(gui_t* gui) {
                    mouse_x < tab_left_x) {
                     if(ImGui_GetMouseDragDelta(ImGuiMouseButton_Left, -1).x < 0) {
                         gui->ui_state.dragging_tab = *tab;
-                        *swap_tabs[0] = *prev_tab_it;
-                        *swap_tabs[1] = *tab_it;
+                        move_tab = prev_tab;
+                        move_after = *tab;
                     }
                     ImGui_ResetMouseDragDelta();
                 } else if(
@@ -115,8 +116,8 @@ void gui_ui_tab_bar(gui_t* gui) {
                         gui->ui_state.dragging_tab = *tab;
                         tab_list_it_t next_tab_it = {*tab_it};
                         tab_list_next(next_tab_it);
-                        *swap_tabs[0] = *tab_it;
-                        *swap_tabs[1] = *next_tab_it;
+                        move_tab = *tab;
+                        move_after = *tab_list_ref(next_tab_it);
                     }
                     ImGui_ResetMouseDragDelta();
                 }
@@ -134,13 +135,12 @@ void gui_ui_tab_bar(gui_t* gui) {
                 ImGui_EndPopup();
             }
 
-            *prev_tab_it = *tab_it;
+            prev_tab = *tab;
         }
 
-        // Swap tabs if they were reordered by dragging
-        if((*swap_tabs[0]).current != NULL && (*swap_tabs[1]).current != NULL) {
-            tab_list_splice_at(gui->app->tabs, swap_tabs[1], gui->app->tabs, swap_tabs[0]);
-            tab_list_update_positions(gui->app->tabs, gui->app->db);
+        // Move tabs if they were reordered by dragging
+        if(move_tab != NULL && move_after != NULL) {
+            app_tab_move_after(gui->app, move_tab, move_after);
         }
 
         ImGui_EndTabBar();

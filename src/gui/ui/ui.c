@@ -281,8 +281,7 @@ void gui_ui_draw(gui_t* gui) {
     ImGui_AlignTextToFramePadding();
     ImGui_Text("Tabs:");
     if(ImGui_Button("Test add new tab")) {
-        tab_ptr tab = db_create_tab(gui->app->db, gui->app->tabs);
-        UNUSED(tab);
+        app_tab_create(gui->app);
     }
     for each(tab_t*, tab, tab_list_t, gui->app->tabs) {
         ImGui_PushIDInt((*tab)->id);
@@ -293,7 +292,13 @@ void gui_ui_draw(gui_t* gui) {
         if(do_delete) {
             tab_ptr delete_tab = *tab;
             tab_list_next(tab_it);
-            db_delete_tab(gui->app->db, delete_tab, gui->app->tabs);
+            if(gui->ui_state.current_tab == delete_tab) {
+                gui->ui_state.current_tab = NULL;
+            }
+            if(gui->ui_state.dragging_tab == delete_tab) {
+                gui->ui_state.dragging_tab = NULL;
+            }
+            app_tab_delete(gui->app, delete_tab);
         }
     }
     ImGui_EndGroup();
@@ -304,8 +309,7 @@ void gui_ui_draw(gui_t* gui) {
     ImGui_AlignTextToFramePadding();
     ImGui_Text("Labels:");
     if(ImGui_Button("Test add new label")) {
-        label_ptr label = db_create_label(gui->app->db, gui->app->labels);
-        UNUSED(label);
+        app_label_create(gui->app);
     }
     for each(label_t*, label, label_list_t, gui->app->labels) {
         ImGui_PushIDInt((*label)->id);
@@ -316,7 +320,7 @@ void gui_ui_draw(gui_t* gui) {
         if(do_delete) {
             label_ptr delete_label = *label;
             label_list_next(label_it);
-            db_delete_label(gui->app->db, delete_label, gui->app->labels);
+            app_label_delete(gui->app, delete_label);
         }
     }
     ImGui_EndGroup();

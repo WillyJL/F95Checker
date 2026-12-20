@@ -517,13 +517,12 @@ void db_load_games(db_t* db, game_ptr_dict_ptr games, label_list_ptr labels, tab
     db_send_message_blocking(db, message);
 }
 
-game_t* db_create_game(db_t* db, game_ptr_dict_ptr games, game_id_t id) {
+game_t* db_create_game(db_t* db, game_id_t id) {
     game_t* game;
     const db_message_t message = {
         .type = DB_MESSAGE_TYPE_CREATE_GAME,
         .create.game =
             {
-                .games = games,
                 .id = id,
                 .out = &game,
             },
@@ -532,16 +531,12 @@ game_t* db_create_game(db_t* db, game_ptr_dict_ptr games, game_id_t id) {
     return game;
 }
 
-void db_delete_game(db_t* db, game_t* game, game_ptr_dict_ptr games) {
+void db_delete_game(db_t* db, game_id_t id) {
     const db_message_t message = {
         .type = DB_MESSAGE_TYPE_DELETE_GAME,
-        .delete.game =
-            {
-                .ptr = game,
-                .games = games,
-            },
+        .delete.game = id,
     };
-    db_send_message_blocking(db, message);
+    db_send_message_async(db, message);
 }
 
 game_timeline_event_ptr db_create_game_timeline_event(
@@ -572,30 +567,20 @@ void db_load_tabs(db_t* db, tab_list_ptr tabs) {
     db_send_message_blocking(db, message);
 }
 
-tab_ptr db_create_tab(db_t* db, tab_list_ptr tabs) {
-    tab_ptr tab;
+void db_create_tab(db_t* db, tab_ptr tab) {
     const db_message_t message = {
         .type = DB_MESSAGE_TYPE_CREATE_TAB,
-        .create.tab =
-            {
-                .tabs = tabs,
-                .out = &tab,
-            },
+        .create.tab = tab,
     };
     db_send_message_blocking(db, message);
-    return tab;
 }
 
-void db_delete_tab(db_t* db, tab_ptr tab, tab_list_ptr tabs) {
+void db_delete_tab(db_t* db, tab_id_t id) {
     const db_message_t message = {
         .type = DB_MESSAGE_TYPE_DELETE_TAB,
-        .delete.tab =
-            {
-                .ptr = tab,
-                .tabs = tabs,
-            },
+        .delete.tab = id,
     };
-    db_send_message_blocking(db, message);
+    db_send_message_async(db, message);
 }
 
 void db_load_labels(db_t* db, label_list_ptr labels) {
@@ -606,30 +591,20 @@ void db_load_labels(db_t* db, label_list_ptr labels) {
     db_send_message_blocking(db, message);
 }
 
-label_ptr db_create_label(db_t* db, label_list_ptr labels) {
-    label_ptr label;
+void db_create_label(db_t* db, label_ptr label) {
     const db_message_t message = {
         .type = DB_MESSAGE_TYPE_CREATE_LABEL,
-        .create.label =
-            {
-                .labels = labels,
-                .out = &label,
-            },
+        .create.label = label,
     };
     db_send_message_blocking(db, message);
-    return label;
 }
 
-void db_delete_label(db_t* db, label_ptr label, label_list_ptr labels) {
+void db_delete_label(db_t* db, label_id_t id) {
     const db_message_t message = {
         .type = DB_MESSAGE_TYPE_DELETE_LABEL,
-        .delete.label =
-            {
-                .ptr = label,
-                .labels = labels,
-            },
+        .delete.label = id,
     };
-    db_send_message_blocking(db, message);
+    db_send_message_async(db, message);
 }
 
 void db_load_cookies(db_t* db, cookie_dict_ptr cookies) {
@@ -685,13 +660,10 @@ static bool db_handle_message(db_t* db, db_message_t* message) {
             message->load.games.tabs);
         break;
     case DB_MESSAGE_TYPE_CREATE_GAME:
-        *message->create.game.out = db_do_create_game(
-            db,
-            message->create.game.games,
-            message->create.game.id);
+        *message->create.game.out = db_do_create_game(db, message->create.game.id);
         break;
     case DB_MESSAGE_TYPE_DELETE_GAME:
-        db_do_delete_game(db, message->delete.game.ptr, message->delete.game.games);
+        db_do_delete_game(db, message->delete.game);
         break;
 
     case DB_MESSAGE_TYPE_CREATE_GAME_TIMELINE_EVENT:
@@ -706,20 +678,20 @@ static bool db_handle_message(db_t* db, db_message_t* message) {
         db_do_load_tabs(db, message->load.tabs);
         break;
     case DB_MESSAGE_TYPE_CREATE_TAB:
-        *message->create.tab.out = db_do_create_tab(db, message->create.tab.tabs);
+        db_do_create_tab(db, message->create.tab);
         break;
     case DB_MESSAGE_TYPE_DELETE_TAB:
-        db_do_delete_tab(db, message->delete.tab.ptr, message->delete.tab.tabs);
+        db_do_delete_tab(db, message->delete.tab);
         break;
 
     case DB_MESSAGE_TYPE_LOAD_LABELS:
         db_do_load_labels(db, message->load.labels);
         break;
     case DB_MESSAGE_TYPE_CREATE_LABEL:
-        *message->create.label.out = db_do_create_label(db, message->create.label.labels);
+        db_do_create_label(db, message->create.label);
         break;
     case DB_MESSAGE_TYPE_DELETE_LABEL:
-        db_do_delete_label(db, message->delete.label.ptr, message->delete.label.labels);
+        db_do_delete_label(db, message->delete.label);
         break;
 
     case DB_MESSAGE_TYPE_LOAD_COOKIES:

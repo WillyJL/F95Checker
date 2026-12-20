@@ -49,8 +49,6 @@ void db_do_load_tabs(db_t* db, tab_list_ptr tabs) {
     db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
 
     m_string_clear(sql);
-
-    tab_list_update_positions(tabs, db);
 }
 
 void db_save_tab(db_t* db, tab_ptr tab, db_tabs_column_t column) {
@@ -79,7 +77,7 @@ void db_save_tab(db_t* db, tab_ptr tab, db_tabs_column_t column) {
     db_save_column(db, &db_tabs_table, column, tab->id, value);
 }
 
-tab_ptr db_do_create_tab(db_t* db, tab_list_ptr tabs) {
+void db_do_create_tab(db_t* db, tab_ptr tab) {
     int32_t res;
     m_string_t sql;
     m_string_init(sql);
@@ -94,34 +92,15 @@ tab_ptr db_do_create_tab(db_t* db, tab_list_ptr tabs) {
     res = sqlite3_step(stmt);
     db_assert(db, res, SQLITE_ROW, "sqlite3_step()");
 
-    tab_t tab;
-    tab_init(tab);
     db_parse_tab(db, stmt, tab);
-    tab_list_push_back_move(tabs, &tab);
-    tab_ptr new_tab = *tab_list_back(tabs);
 
     res = sqlite3_finalize(stmt);
     db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
 
     m_string_clear(sql);
-
-    tab_list_update_positions(tabs, db);
-    return new_tab;
 }
 
-void db_do_delete_tab(db_t* db, tab_ptr tab, tab_list_ptr tabs) {
-    tab_id_t id = tab->id;
-    bool removed = false;
-    tab_list_it_t it;
-    for(tab_list_it(it, tabs); !tab_list_end_p(it); tab_list_next(it)) {
-        if(*tab_list_cref(it) == tab) {
-            tab_list_remove(tabs, it);
-            removed = true;
-            break;
-        }
-    }
-    plat_assert(removed);
-
+void db_do_delete_tab(db_t* db, tab_id_t id) {
     int32_t res;
     m_string_t sql;
     m_string_init(sql);
@@ -141,6 +120,4 @@ void db_do_delete_tab(db_t* db, tab_ptr tab, tab_list_ptr tabs) {
     db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
 
     m_string_clear(sql);
-
-    tab_list_update_positions(tabs, db);
 }

@@ -90,7 +90,6 @@ typedef struct {
         } save;
         union {
             struct {
-                game_ptr_dict_ptr games;
                 game_id_t id;
                 game_t** out;
             } game;
@@ -100,28 +99,13 @@ typedef struct {
                 m_string_list_ptr arguments;
                 game_timeline_event_ptr* out;
             } game_timeline_event;
-            struct {
-                tab_list_ptr tabs;
-                tab_ptr* out;
-            } tab;
-            struct {
-                label_list_ptr labels;
-                label_ptr* out;
-            } label;
+            tab_ptr tab;
+            label_ptr label;
         } create;
         union {
-            struct {
-                game_t* ptr;
-                game_ptr_dict_ptr games;
-            } game;
-            struct {
-                tab_ptr ptr;
-                tab_list_ptr tabs;
-            } tab;
-            struct {
-                label_ptr ptr;
-                label_list_ptr labels;
-            } label;
+            game_id_t game;
+            tab_id_t tab;
+            label_id_t label;
         } delete;
     };
 } db_message_t;
@@ -188,12 +172,12 @@ game_timeline_event_ptr db_do_create_game_timeline_event(
 void db_do_delete_game_timeline_events(db_t* db, game_id_t game_id);
 
 void db_do_load_games(db_t* db, game_ptr_dict_ptr games, label_list_ptr labels, tab_list_ptr tabs);
-game_t* db_do_create_game(db_t* db, game_ptr_dict_ptr games, game_id_t id);
-void db_do_delete_game(db_t* db, game_t* game, game_ptr_dict_ptr games);
+game_t* db_do_create_game(db_t* db, game_id_t id);
+void db_do_delete_game(db_t* db, game_id_t id);
 
 void db_do_load_labels(db_t* db, label_list_ptr labels);
-label_ptr db_do_create_label(db_t* db, label_list_ptr labels);
-void db_do_delete_label(db_t* db, label_ptr label, label_list_ptr labels);
+void db_do_create_label(db_t* db, label_ptr label);
+void db_do_delete_label(db_t* db, label_id_t id);
 
 void db_do_load_settings(
     db_t* db,
@@ -202,5 +186,5 @@ void db_do_load_settings(
     tab_list_ptr tabs);
 
 void db_do_load_tabs(db_t* db, tab_list_ptr tabs);
-tab_ptr db_do_create_tab(db_t* db, tab_list_ptr tabs);
-void db_do_delete_tab(db_t* db, tab_ptr tab, tab_list_ptr tabs);
+void db_do_create_tab(db_t* db, tab_ptr tab);
+void db_do_delete_tab(db_t* db, tab_id_t id);

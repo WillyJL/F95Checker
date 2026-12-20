@@ -421,17 +421,8 @@ void db_save_game(db_t* db, game_t* game, db_games_column_t column) {
     db_save_column(db, &db_games_table, column, game->id, value);
 }
 
-game_t* db_do_create_game(db_t* db, game_ptr_dict_ptr games, game_id_t id) {
-    bool custom = id < 0;
-    if(custom) {
-        id = -1;
-        for each(const game_ptr_dict_itref_t*, pair, game_ptr_dict_t, games) {
-            if(pair->key <= id) {
-                id = pair->key - 1;
-            }
-        }
-        plat_assert(id < 0);
-    }
+game_t* db_do_create_game(db_t* db, game_id_t id) {
+    const bool custom = id < 0;
 
     int32_t res;
     m_string_t sql;
@@ -473,7 +464,6 @@ game_t* db_do_create_game(db_t* db, game_ptr_dict_ptr games, game_id_t id) {
     game_t* game = game_init();
     // New rows have no labels and no tab, so there is nothing to resolve
     db_parse_game(db, stmt, game, NULL, NULL);
-    game_ptr_dict_set_at(games, game->id, game);
 
     res = sqlite3_finalize(stmt);
     db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
@@ -482,12 +472,8 @@ game_t* db_do_create_game(db_t* db, game_ptr_dict_ptr games, game_id_t id) {
     return game;
 }
 
-void db_do_delete_game(db_t* db, game_t* game, game_ptr_dict_ptr games) {
-    game_id_t id = game->id;
-    bool removed = game_ptr_dict_erase(games, id);
+void db_do_delete_game(db_t* db, game_id_t id) {
     db_do_delete_game_timeline_events(db, id);
-    game_free(game);
-    plat_assert(removed);
 
     int32_t res;
     m_string_t sql;
