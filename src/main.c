@@ -82,7 +82,7 @@ int main(int argc, char** argv) {
     }
 
     plat_init();
-    PLAT_LOG_I(PFX, "Initializing v" PLAT_APP_VERSION "...");
+    PLAT_LOG_I(PFX, "v" PLAT_APP_VERSION " starting...");
     const plat_time_ms_t init_start = plat_time_get_mono_ms();
 
     app_t* app = app_init();
@@ -102,7 +102,10 @@ int main(int argc, char** argv) {
         SDL_ShowWindow(gui->window);
     }
 
-    PLAT_LOG_I(PFX, "Init complete in %lld ms", (long long)(plat_time_get_mono_ms() - init_start));
+    PLAT_LOG_I(
+        PFX,
+        "v" PLAT_APP_VERSION " started in %lld ms",
+        (long long)(plat_time_get_mono_ms() - init_start));
 
     while(!gui_should_close(gui)) {
         gui_tick(gui);
