@@ -239,6 +239,32 @@ TEST(game_delete) {
     fixture_free(&f);
 }
 
+TEST(game_timeline_event) {
+    fixture_t f;
+    fixture_init(&f);
+    game_t* game = app_game_create(f.app, 1);
+    app_game_add_timeline_event(f.app, game, GAME_TIMELINE_EVENT_RECHECK_USER_REQ, NULL);
+    m_string_list_t arguments;
+    m_string_list_init(arguments);
+    m_string_set(*m_string_list_push_back_new(arguments), "1.0");
+    app_game_add_timeline_event(f.app, game, GAME_TIMELINE_EVENT_FINISHED, arguments);
+    m_string_list_clear(arguments);
+    CHECK_INT(game_timeline_event_list_size(game->timeline_events), 2);
+
+    fixture_reopen(&f);
+    game = fixture_game(&f, 1);
+    CHECK_INT(game_timeline_event_list_size(game->timeline_events), 2);
+    bool found = false;
+    for each(game_timeline_event_t*, event, game_timeline_event_list_t, game->timeline_events) {
+        if((*event)->type != GAME_TIMELINE_EVENT_FINISHED) continue;
+        found = m_string_list_size((*event)->arguments) == 1 &&
+                m_string_equal_cstr_p(*m_string_list_front((*event)->arguments), "1.0");
+    }
+    CHECK(found);
+
+    fixture_free(&f);
+}
+
 // Saves are async and batched, so lots of them in a burst must all land in order
 TEST(save_burst) {
     fixture_t f;

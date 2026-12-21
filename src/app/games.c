@@ -42,3 +42,16 @@ void app_game_delete(app_t* app, game_t* game) {
     game_free(game);
     app->games_generation++;
 }
+
+void app_game_add_timeline_event(
+    app_t* app,
+    game_t* game,
+    game_timeline_event_type_t type,
+    m_string_list_ptr arguments) {
+    plat_assert(game_timeline_event_type_is_valid(type));
+    m_string_list_t empty;
+    m_string_list_init(empty);
+    db_create_game_timeline_event(app->db, game, type, arguments != NULL ? arguments : empty);
+    m_string_list_clear(empty);
+    PLAT_LOG_T(PFX, "Game %d timeline event %s", game->id, game_timeline_event_type[type].name);
+}

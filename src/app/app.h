@@ -46,6 +46,12 @@ void app_setting_changed(app_t* app, db_settings_column_t column);
 game_t* app_game_create(app_t* app, game_id_t id);
 void app_game_changed(app_t* app, game_t* game, db_games_column_t column);
 void app_game_delete(app_t* app, game_t* game);
+// Arguments can be NULL for none
+void app_game_add_timeline_event(
+    app_t* app,
+    game_t* game,
+    game_timeline_event_type_t type,
+    m_string_list_ptr arguments);
 
 tab_ptr app_tab_create(app_t* app);
 void app_tab_changed(app_t* app, tab_ptr tab, db_tabs_column_t column);
