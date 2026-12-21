@@ -48,6 +48,40 @@ float64_t game_score_weighted(const game_t* game) {
            (game->votes + prior_votes);
 }
 
+bool game_toggle_finished(game_t* game) {
+    const m_string_t* current = m_string_empty_p(game->installed) ? &game->version :
+                                                                    &game->installed;
+    if(m_string_equal_p(game->finished, *current)) {
+        m_string_reset(game->finished);
+        return false;
+    }
+    // Also replaces an older finished version
+    m_string_set(game->finished, *current);
+    return true;
+}
+
+bool game_toggle_installed(game_t* game) {
+    if(m_string_equal_p(game->installed, game->version)) {
+        m_string_reset(game->installed);
+        return false;
+    }
+    m_string_set(game->installed, game->version);
+    game->updated = false;
+    return true;
+}
+
+void game_playtime_format(float64_t playtime, char* buf, size_t size) {
+    if(playtime >= 3600) {
+        snprintf(buf, size, "%.1fh", playtime / 3600);
+    } else if(playtime >= 60) {
+        snprintf(buf, size, "%dm", (int32_t)(playtime / 60));
+    } else if(playtime > 0) {
+        snprintf(buf, size, "<1m");
+    } else {
+        snprintf(buf, size, "%s", "");
+    }
+}
+
 void game_free(game_t* game) {
     m_string_clear(game->name);
     m_string_clear(game->version);

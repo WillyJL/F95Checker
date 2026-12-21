@@ -71,6 +71,16 @@ void game_free(game_t* game);
 // Score pulled towards 0 when there are few votes
 float64_t game_score_weighted(const game_t* game);
 
+// Like the finished checkbox: finishes the installed version, or the latest if none is installed,
+// and only unfinishes when that one is already finished. True if the game became finished.
+bool game_toggle_finished(game_t* game);
+// Like the installed checkbox: installs the latest version, which also clears the updated flag,
+// and only uninstalls when that one is already installed. True if the game became installed.
+bool game_toggle_installed(game_t* game);
+
+// Playtime in seconds as shown in the ui, empty if never played
+void game_playtime_format(float64_t playtime, char* buf, size_t size);
+
 M_DICT_OA_DEF2(game_ptr_dict, game_id_t, game_ptr)
 #define M_OPL_game_ptr_dict_t() M_DICT_OPLIST(game_ptr_dict, M_OPL_game_id_t(), M_OPL_game_ptr())
 

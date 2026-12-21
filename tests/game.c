@@ -1,0 +1,91 @@
+#define TEST_SUITE "game"
+#include "test.h"
+
+#include "game/game.h"
+
+TEST(toggle_finished) {
+    game_t* game = game_init();
+    m_string_set(game->version, "1.0");
+
+    // Not installed finishes the latest
+    const bool finished = game_toggle_finished(game);
+    const bool unfinished = !game_toggle_finished(game);
+    const bool empty = m_string_empty_p(game->finished);
+
+    // Installed older version finishes that one, and an older finished one gets replaced
+    m_string_set(game->installed, "0.9");
+    m_string_set(game->finished, "0.8");
+    const bool replaced = game_toggle_finished(game);
+    m_string_t replaced_version;
+    m_string_init_set(replaced_version, game->finished);
+    // Finished but outdated compared to installed, so not unfinished
+    m_string_set(game->installed, "1.0");
+    const bool updated = game_toggle_finished(game);
+    m_string_t updated_version;
+    m_string_init_set(updated_version, game->finished);
+    game_free(game);
+
+    CHECK(finished);
+    CHECK(unfinished);
+    CHECK(empty);
+    CHECK(replaced);
+    CHECK_MSTR(replaced_version, "0.9");
+    CHECK(updated);
+    CHECK_MSTR(updated_version, "1.0");
+    m_string_clear(replaced_version);
+    m_string_clear(updated_version);
+}
+
+TEST(toggle_installed) {
+    game_t* game = game_init();
+    m_string_set(game->version, "1.0");
+    game->updated = true;
+
+    const bool installed = game_toggle_installed(game);
+    m_string_t installed_version;
+    m_string_init_set(installed_version, game->installed);
+    const bool updated_cleared = !game->updated;
+    const bool uninstalled = !game_toggle_installed(game);
+    const bool empty = m_string_empty_p(game->installed);
+
+    // Outdated installs get upgraded instead of uninstalled
+    m_string_set(game->installed, "0.9");
+    game->updated = true;
+    const bool upgraded = game_toggle_installed(game);
+    m_string_t upgraded_version;
+    m_string_init_set(upgraded_version, game->installed);
+    const bool upgraded_cleared = !game->updated;
+    game_free(game);
+
+    CHECK(installed);
+    CHECK_MSTR(installed_version, "1.0");
+    CHECK(updated_cleared);
+    CHECK(uninstalled);
+    CHECK(empty);
+    CHECK(upgraded);
+    CHECK_MSTR(upgraded_version, "1.0");
+    CHECK(upgraded_cleared);
+    m_string_clear(installed_version);
+    m_string_clear(upgraded_version);
+}
+
+TEST(playtime_format) {
+    const struct {
+        float64_t playtime;
+        const char* text;
+    } cases[] = {
+        {0.0, ""},
+        {0.5, "<1m"},
+        {59.9, "<1m"},
+        {60.0, "1m"},
+        {3599.0, "59m"},
+        {3600.0, "1.0h"},
+        {5400.0, "1.5h"},
+        {360000.0, "100.0h"},
+    };
+    for(size_t i = 0; i < ARRAY_LEN(cases); i++) {
+        char buf[32];
+        game_playtime_format(cases[i].playtime, buf, sizeof(buf));
+        CHECK_STR(buf, cases[i].text);
+    }
+}
