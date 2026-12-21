@@ -84,3 +84,60 @@ TEST(checkbox_colors) {
     CHECK(plain_frame);
     CHECK(plain_mark);
 }
+
+typedef struct {
+    widgets_env_t env;
+    float32_t value;
+    bool done;
+    ImVec2 pos;
+    float32_t star_width;
+} rating_env_t;
+
+static void rating_frame(rating_env_t* r) {
+    ImGui_NewFrame();
+    ImGui_SetNextWindowPos((ImVec2){0.0f, 0.0f}, ImGuiCond_Always);
+    ImGui_SetNextWindowSize(r->env.gui.io->DisplaySize, ImGuiCond_Always);
+    ImGui_Begin("main", NULL, ImGuiWindowFlags_NoTitleBar);
+    r->pos = ImGui_GetCursorScreenPos();
+    r->star_width = ImGui_CalcTextSize(mdi_star).x;
+    r->done = gui_ui_rating(&r->env.gui, "###rating", &r->value) || r->done;
+    ImGui_End();
+    ImGui_EndFrame();
+}
+
+// Somewhere in a star, 0.25 is its left half and 0.75 its right half
+static void rating_click(rating_env_t* r, float32_t stars) {
+    rating_frame(r);
+    ImGuiIO_AddMousePosEvent(r->env.gui.io, r->pos.x + stars * r->star_width, r->pos.y + 2.0f);
+    rating_frame(r);
+    ImGuiIO_AddMouseButtonEvent(r->env.gui.io, 0, true);
+    rating_frame(r);
+    ImGuiIO_AddMouseButtonEvent(r->env.gui.io, 0, false);
+    rating_frame(r);
+}
+
+TEST(rating_click) {
+    rating_env_t r = {};
+    widgets_env_init(&r.env);
+
+    rating_click(&r, 2.75f);
+    const float32_t full = r.value;
+    const bool full_done = r.done;
+    rating_click(&r, 1.25f);
+    const float32_t half = r.value;
+    // Clicking the current rating resets it
+    rating_click(&r, 1.25f);
+    const float32_t reset = r.value;
+
+    // Negative sets from nothing
+    r.value = -1.0f;
+    rating_click(&r, 4.75f);
+    const float32_t from_negative = r.value;
+
+    widgets_env_free(&r.env);
+    CHECK_FLOAT(full, 3.0f);
+    CHECK(full_done);
+    CHECK_FLOAT(half, 1.5f);
+    CHECK_FLOAT(reset, 0.0f);
+    CHECK_FLOAT(from_negative, 5.0f);
+}

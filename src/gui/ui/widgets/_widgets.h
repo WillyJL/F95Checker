@@ -25,4 +25,7 @@ void gui_ui_game_remove_button(gui_t* gui, game_t* game);
 void gui_ui_game_status(gui_t* gui, game_t* game);
 void gui_ui_game_score(gui_t* gui, game_t* game);
 void gui_ui_game_type(gui_t* gui, game_t* game);
+// Updates value while clicking or dragging, true once let go so it can be saved. Negative shows
+// no stars, for setting many at once.
+bool gui_ui_rating(gui_t* gui, const char* id, float32_t* value);
 bool gui_ui_input_text(gui_t* gui, const char* label, m_string_ptr str, ImGuiInputTextFlags flags);
