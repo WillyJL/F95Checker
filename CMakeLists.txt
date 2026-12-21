@@ -106,6 +106,13 @@ add_subdirectory(lib/c7zip EXCLUDE_FROM_ALL)
 target_link_libraries(c7zip plat)
 target_link_libraries(${CORE} c7zip)
 
+# wolfSSL (before cURL, which links to it)
+set(WOLFSSL_CRYPT_TESTS OFF)
+set(WOLFSSL_CURL ON)
+set(WOLFSSL_EXAMPLES OFF)
+add_subdirectory(lib/wolfssl EXCLUDE_FROM_ALL)
+target_link_libraries(${CORE} wolfssl)
+
 # cURL
 set(BUILD_CURL_EXE OFF)
 set(BUILD_LIBCURL_DOCS OFF)
@@ -124,6 +131,15 @@ set(HTTP_ONLY ON)
 set(PERL_EXECUTABLE OFF)
 set(USE_LIBIDN2 OFF)
 set(USE_NGHTTP2 OFF)
+# Use the bundled wolfSSL target, otherwise it looks for one installed on the system
+set(WOLFSSL_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/wolfssl")
+set(WOLFSSL_LIBRARY wolfssl)
+# Its checks for these try to link wolfSSL, which isn't built yet at configure time
+set(HAVE_WC_DES_ECBENCRYPT ON)
+set(HAVE_WOLFSSL_BIO_NEW ON)
+set(HAVE_WOLFSSL_BIO_SET_SHUTDOWN OFF) # Needs WOLFSSL_OPENSSLALL
+set(HAVE_WOLFSSL_GET_PEER_CERTIFICATE ON)
+set(HAVE_WOLFSSL_USEALPN ON)
 add_subdirectory(lib/curl EXCLUDE_FROM_ALL)
 target_compile_options(libcurl_static PRIVATE "-Wno-reserved-identifier")
 target_link_libraries(${CORE} libcurl_static)
@@ -170,13 +186,6 @@ target_link_libraries(${CORE} shlex)
 # SQLite3
 add_subdirectory(lib/sqlite3 EXCLUDE_FROM_ALL)
 target_link_libraries(${CORE} sqlite3)
-
-# wolfSSL
-set(WOLFSSL_CRYPT_TESTS OFF)
-set(WOLFSSL_CURL ON)
-set(WOLFSSL_EXAMPLES OFF)
-add_subdirectory(lib/wolfssl EXCLUDE_FROM_ALL)
-target_link_libraries(${CORE} wolfssl)
 
 # Run targets
 add_custom_target(run
