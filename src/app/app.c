@@ -2,6 +2,8 @@
 
 #define PFX "App"
 
+#define APP_JOBS_THREADS (4)
+
 plat_path_t* app_default_data_dir() {
 #if PLAT_OS == PLAT_OS_WINDOWS
     plat_path_t* path = plat_path_init(getenv("USERPROFILE"));
@@ -49,11 +51,16 @@ app_t* app_init(plat_path_t* data_dir) {
     db_load_cookies(app->db, app->cookies);
 
     app->games_generation = 0;
+
+    app->jobs = jobs_init(APP_JOBS_THREADS);
     return app;
 }
 
 void app_free(app_t* app) {
     PLAT_LOG_D(PFX, "Freeing...");
+    // Finishing jobs can still use the rest of the app
+    jobs_free(app->jobs);
+
     db_free(app->db);
 
     cookie_dict_clear(app->cookies);
