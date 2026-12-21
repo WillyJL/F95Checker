@@ -6,6 +6,9 @@
 // 32-bit characters for drawing
 #define IMGUI_USE_WCHAR32 (1)
 
+// FreeType instead of stb_truetype, for color emoji and better hinting
+#define IMGUI_ENABLE_FREETYPE
+
 // Max amount of items for ListClipper before 32bit int coordinates cause issues
 #define IMGUI_LISTCLIPPER_MAX (1'000'000)
 

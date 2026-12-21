@@ -153,8 +153,36 @@ add_subdirectory(lib/curl EXCLUDE_FROM_ALL)
 target_compile_options(libcurl_static PRIVATE "-Wno-reserved-identifier")
 target_link_libraries(${CORE} libcurl_static)
 
+# Vendored libraries resolve find_package() of other vendored libraries through lib/cmake
+list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/lib/cmake")
+
+# zlib (for libpng)
+set(ZLIB_BUILD_SHARED OFF)
+set(ZLIB_BUILD_TESTING OFF)
+set(ZLIB_INSTALL OFF)
+add_subdirectory(lib/zlib EXCLUDE_FROM_ALL)
+
+# libpng (for FreeType, color emoji fonts store glyphs as PNG)
+set(PNG_FRAMEWORK OFF)
+set(PNG_SHARED OFF)
+set(PNG_STATIC ON)
+set(PNG_TESTS OFF)
+set(PNG_TOOLS OFF)
+set(SKIP_INSTALL_ALL ON)
+add_subdirectory(lib/libpng EXCLUDE_FROM_ALL)
+
+# FreeType (for dcimgui)
+set(FT_DISABLE_BROTLI ON)
+set(FT_DISABLE_BZIP2 ON)
+set(FT_DISABLE_HARFBUZZ ON)
+set(FT_REQUIRE_PNG ON)
+set(FT_REQUIRE_ZLIB ON)
+add_subdirectory(lib/freetype EXCLUDE_FROM_ALL)
+unset(SKIP_INSTALL_ALL)
+
 # dcimgui (ImGui via dear_bindings)
 add_subdirectory(lib/dcimgui EXCLUDE_FROM_ALL)
+target_link_libraries(dcimgui freetype)
 target_link_libraries(${CORE} dcimgui)
 
 # Fonts (generate embedded C sources)

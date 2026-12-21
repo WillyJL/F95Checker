@@ -37,9 +37,23 @@ add_custom_command(
             "${IMGUI_DIR}/imgui_internal.h" "${IMGUI_DIR}/imgui.h"
     COMMENT "Generating dcimgui bindings for imgui_internal.h"
 )
+# FreeType loader, dear_bindings has no template for it so ours is added to a copy of its own
+set(DEARBINDINGS_TEMPLATES "${CMAKE_CURRENT_BINARY_DIR}/templates")
+file(GLOB dearbindings_templates CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/dear_bindings/src/templates/*" "${CMAKE_CURRENT_SOURCE_DIR}/templates/*")
+file(COPY ${dearbindings_templates} DESTINATION "${DEARBINDINGS_TEMPLATES}")
+set(dcimgui_freetype_sources "${DCIMGUI_DIR}/dcimgui_freetype.cpp" "${DCIMGUI_DIR}/dcimgui_freetype.h")
+add_custom_command(
+    OUTPUT ${dcimgui_freetype_sources}
+    COMMAND ${DEARBINDINGS_CMD} --backend -t "${DEARBINDINGS_TEMPLATES}" -o "${DCIMGUI_DIR}/dcimgui_freetype" "${IMGUI_DIR}/misc/freetype/imgui_freetype.h" > ${DEVNULL}
+    DEPENDS python-requirements
+            "${IMGUI_DIR}/misc/freetype/imgui_freetype.h" "${IMGUI_DIR}/imgui.h"
+            "${CMAKE_CURRENT_SOURCE_DIR}/templates/imgui_freetype-header-template.cpp"
+    COMMENT "Generating dcimgui bindings for imgui_freetype.h"
+)
+set(imgui_freetype_sources "${IMGUI_DIR}/misc/freetype/imgui_freetype.cpp" "${IMGUI_DIR}/misc/freetype/imgui_freetype.h")
 # Add sources
 file(GLOB imgui_sources CONFIGURE_DEPENDS "${IMGUI_DIR}/*.cpp" "${IMGUI_DIR}/*.h")
-set(sources "${dcimgui_sources}" "${dcimgui_internal_sources}" "${imgui_sources}")
+set(sources "${dcimgui_sources}" "${dcimgui_internal_sources}" "${dcimgui_freetype_sources}" "${imgui_sources}" "${imgui_freetype_sources}")
 
 # Backends
 foreach(backend IN ITEMS ${DCIMGUI_BACKENDS})
@@ -65,7 +79,7 @@ SET_TARGET_PROPERTIES(dcimgui PROPERTIES LINKER_LANGUAGE C)
 
 # Include paths to use and propagate
 target_include_directories(dcimgui PUBLIC "${DCIMGUI_DIR}" "${DCIMGUI_DIR}/backends")
-target_include_directories(dcimgui PUBLIC "${IMGUI_DIR}" "${IMGUI_DIR}/backends")
+target_include_directories(dcimgui PUBLIC "${IMGUI_DIR}" "${IMGUI_DIR}/backends" "${IMGUI_DIR}/misc/freetype")
 
 # Custom imconfig.h
 target_compile_definitions(dcimgui PUBLIC IMGUI_USER_CONFIG="dcimgui/dcimconfig.h")

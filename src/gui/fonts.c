@@ -1,5 +1,6 @@
 #include "fonts.h"
 
+#include <dcimgui/dcimgui_freetype.h>
 #include <fonts/fonts.h>
 
 #define PFX "Gui"
@@ -34,6 +35,10 @@ static void gui_fonts_merge(gui_t* gui, float32_t size, float32_t icons_size) {
 }
 
 void gui_fonts_init(gui_t* gui) {
+    // Snaps glyphs to the pixel grid vertically only, closest to how the stb_truetype rasterizer
+    // of the Python version looked while staying sharp
+    gui->io->Fonts->FontLoaderFlags = ImGuiFreeTypeLoaderFlags_LightHinting;
+
     gui->fonts.base = gui_fonts_add(gui, karla_regular, 18.0f, GUI_FONTS_TEXT);
     gui_fonts_merge(gui, 18.0f, 18.0f);
     gui_fonts_add(gui, custom_mixin, 18.0f, .MergeMode = true);

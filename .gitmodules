@@ -31,3 +31,12 @@
 [submodule "lib/lexbor"]
 	path = lib/lexbor
 	url = https://github.com/lexbor/lexbor.git
+[submodule "lib/freetype"]
+	path = lib/freetype
+	url = https://github.com/freetype/freetype.git
+[submodule "lib/zlib"]
+	path = lib/zlib
+	url = https://github.com/madler/zlib.git
+[submodule "lib/libpng"]
+	path = lib/libpng
+	url = https://github.com/pnggroup/libpng.git
