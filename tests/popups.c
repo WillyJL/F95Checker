@@ -4,6 +4,8 @@
 #include "gui/ui/_ui.h"
 #include "gui/ui/ui.h"
 
+#include <dcimgui/dcimgui_internal.h>
+
 // ImGui without a window or renderer, enough to run the popups with fake input
 typedef struct {
     plat_path_t* dir;
@@ -267,4 +269,33 @@ TEST(msgbox) {
     CHECK_INT(state.freed, 0);
     popups_env_free(&env);
     CHECK_INT(state.freed, 1);
+}
+
+TEST(msgbox_keeps_size) {
+    popups_env_t env;
+    popups_env_init(&env);
+    msgbox_t* msgbox = msgbox_init(MSGBOX_LEVEL_ERROR, "Error", "Something went wrong");
+    m_string_set(msgbox->more, "Some details that are quite a bit longer than the message");
+    gui_ui_msgbox_push(&env.gui, msgbox, NULL, 0, NULL, NULL);
+    popups_env_frames(&env);
+    const ImGuiWindow* window = ImGui_GetCurrentContext()->OpenPopupStack.Data[0].Window;
+    const ImVec2 closed = window->Size;
+    popups_env_frames(&env);
+    CHECK_FLOAT(window->Size.x, closed.x);
+    CHECK_FLOAT(window->Size.y, closed.y);
+
+    // The whole row toggles more info, not only its text
+    const float32_t row_x = window->Pos.x + closed.x - 2.0f * env.gui.style->WindowPadding.x;
+    const float32_t row_y = window->Pos.y + closed.y / 2.0f;
+    ImVec2 open = closed;
+    for(float32_t y = row_y - 30.0f; y < row_y + 30.0f && open.y <= closed.y; y += 5.0f) {
+        popups_env_click(&env, row_x, y);
+        open = window->Size;
+    }
+    CHECK(open.x > closed.x);
+    CHECK(open.y > closed.y);
+    popups_env_frames(&env);
+    CHECK_FLOAT(window->Size.x, open.x);
+    CHECK_FLOAT(window->Size.y, open.y);
+    popups_env_free(&env);
 }

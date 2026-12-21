@@ -22,6 +22,10 @@ static void gui_ui_msgbox_more(
     float32_t message_height) {
     ImGui_NewLine();
     if(!ImGui_TreeNodeEx("More info", ImGuiTreeNodeFlags_SpanAvailWidth)) {
+        // ImGui_EndGroup() includes the whole last item, and this one spans the available width, so
+        // the popup would get wider every frame
+        ImGui_SameLineEx(0.0f, 0.0f);
+        ImGui_Dummy((ImVec2){0.0f, 0.0f});
         return;
     }
 
