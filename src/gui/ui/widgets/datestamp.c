@@ -3,7 +3,7 @@
 void gui_ui_datestamp(gui_t* gui, datestamp_t datestamp, const char* alt) {
     ImGui_PushFont(gui->fonts.mono);
 
-    // FIXME: check if this is converting correctly from UTC
+    // Local time, like the Python version
     if(datestamp == 0 && alt != NULL) {
         ImGui_TextUnformatted(alt);
     } else {

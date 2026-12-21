@@ -70,6 +70,18 @@ bool game_toggle_installed(game_t* game) {
     return true;
 }
 
+void game_url_format(const game_t* game, bool bbcode, m_string_ptr out) {
+    if(bbcode) {
+        m_string_printf(
+            out,
+            "[URL='%s']%s[/URL]",
+            m_string_get_cstr(game->url),
+            m_string_get_cstr(game->name));
+    } else {
+        m_string_set(out, game->url);
+    }
+}
+
 void game_playtime_format(float64_t playtime, char* buf, size_t size) {
     if(playtime >= 3600) {
         snprintf(buf, size, "%.1fh", playtime / 3600);

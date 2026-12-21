@@ -78,6 +78,8 @@ bool game_toggle_finished(game_t* game);
 // and only uninstalls when that one is already installed. True if the game became installed.
 bool game_toggle_installed(game_t* game);
 
+// For the clipboard, BBCode links show the name
+void game_url_format(const game_t* game, bool bbcode, m_string_ptr out);
 // Playtime in seconds as shown in the ui, empty if never played
 void game_playtime_format(float64_t playtime, char* buf, size_t size);
 

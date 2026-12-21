@@ -2,6 +2,73 @@
 
 #include "_games_list.h"
 
+void gui_ui_game_versions_format(
+    game_t* game,
+    bool version,
+    bool finished,
+    bool installed,
+    m_string_ptr out) {
+    m_string_reset(out);
+#define ADD_VERSION(col, str)                 \
+    m_string_cat_printf(                      \
+        out,                                  \
+        "%s%s %s",                            \
+        m_string_empty_p(out) ? "" : "  |  ", \
+        games_list_column[col].icon,          \
+        m_string_get_cstr(str))
+
+    const bool has_finished = !m_string_empty_p(game->finished);
+    const bool has_installed = !m_string_empty_p(game->installed);
+    if(version) {
+        // Only the ones that differ from the latest version
+        const m_string_t* current = has_installed ? &game->installed : &game->version;
+        if(finished && has_finished && !m_string_equal_p(game->finished, *current)) {
+            ADD_VERSION(GAMES_LIST_COLUMN_FINISHED_VERSION, game->finished);
+        }
+        if(installed && has_installed && !m_string_equal_p(game->installed, game->version)) {
+            ADD_VERSION(GAMES_LIST_COLUMN_INSTALLED_VERSION, game->installed);
+        }
+        ADD_VERSION(GAMES_LIST_COLUMN_VERSION, game->version);
+    } else if(has_finished && m_string_equal_p(game->finished, game->installed)) {
+        // Same version, so only once
+        if(finished) {
+            ADD_VERSION(GAMES_LIST_COLUMN_FINISHED_VERSION, game->finished);
+        } else if(installed) {
+            ADD_VERSION(GAMES_LIST_COLUMN_INSTALLED_VERSION, game->installed);
+        }
+    } else {
+        if(finished && has_finished) {
+            ADD_VERSION(GAMES_LIST_COLUMN_FINISHED_VERSION, game->finished);
+        }
+        if(installed && has_installed) {
+            ADD_VERSION(GAMES_LIST_COLUMN_INSTALLED_VERSION, game->installed);
+        }
+    }
+#undef ADD_VERSION
+}
+
+static void gui_ui_game_name_extras(gui_t* gui, game_t* game) {
+    const bool* enabled = gui->ui_state.columns_enabled;
+
+    // TODO: labels
+    if(enabled[GAMES_LIST_COLUMN_STATUS_AFTER_NAME] && game->status != GAME_STATUS_NORMAL) {
+        ImGui_SameLine();
+        gui_ui_game_status(gui, game);
+    }
+
+    const bool version = enabled[GAMES_LIST_COLUMN_VERSION];
+    const bool finished = enabled[GAMES_LIST_COLUMN_FINISHED_VERSION];
+    const bool installed = enabled[GAMES_LIST_COLUMN_INSTALLED_VERSION];
+    if(version || finished || installed) {
+        m_string_t versions;
+        m_string_init(versions);
+        gui_ui_game_versions_format(game, version, finished, installed, versions);
+        ImGui_SameLine();
+        ImGui_TextDisabled("%s", m_string_get_cstr(versions));
+        m_string_clear(versions);
+    }
+}
+
 void gui_ui_game_row(gui_t* gui, game_t* game) {
     ImGui_PushIDInt(game->id);
 
@@ -36,6 +103,7 @@ void gui_ui_game_row(gui_t* gui, game_t* game) {
             }
             gui_ui_game_icons(gui, game);
             gui_ui_game_name(gui, game);
+            gui_ui_game_name_extras(gui, game);
             break;
         case GAMES_LIST_COLUMN_DEVELOPER:
             gui_ui_game_developer(gui, game);

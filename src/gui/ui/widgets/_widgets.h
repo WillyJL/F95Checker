@@ -3,6 +3,9 @@
 #include "../../gui.h"
 
 bool gui_ui_checkbox(gui_t* gui, const char* label, bool* value);
+// Colored like a tag, with optional hover and click
+void gui_ui_framed_text_begin(gui_t* gui, ImColor4 color, bool interaction);
+void gui_ui_framed_text_end(gui_t* gui, bool interaction);
 void gui_ui_datestamp(gui_t* gui, datestamp_t datestamp, const char* alt);
 void gui_ui_game_added_on(gui_t* gui, game_t* game);
 void gui_ui_game_copy_url_button(gui_t* gui, game_t* game);

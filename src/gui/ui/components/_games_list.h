@@ -43,4 +43,12 @@ plat_static_assert(
     ARRAY_LEN(((gui_t*)0)->ui_state.columns_enabled) == _GAMES_LIST_COLUMN_MAX,
     "Update the column count too, would you kindly?");
 
+// Versions text after the name, depending on which version columns are enabled
+void gui_ui_game_versions_format(
+    game_t* game,
+    bool version,
+    bool finished,
+    bool installed,
+    m_string_ptr out);
+
 void gui_ui_games_list_tick_columns(gui_t* gui, bool draw_header);

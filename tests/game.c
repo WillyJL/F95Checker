@@ -89,3 +89,21 @@ TEST(playtime_format) {
         CHECK_STR(buf, cases[i].text);
     }
 }
+
+TEST(url_format) {
+    game_t* game = game_init();
+    m_string_set(game->name, "Some Game");
+    m_string_set(game->url, "https://f95zone.to/threads/1/");
+    m_string_t plain;
+    m_string_init(plain);
+    game_url_format(game, false, plain);
+    m_string_t bbcode;
+    m_string_init(bbcode);
+    game_url_format(game, true, bbcode);
+    game_free(game);
+
+    CHECK_MSTR(plain, "https://f95zone.to/threads/1/");
+    CHECK_MSTR(bbcode, "[URL='https://f95zone.to/threads/1/']Some Game[/URL]");
+    m_string_clear(plain);
+    m_string_clear(bbcode);
+}

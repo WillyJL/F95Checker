@@ -53,6 +53,8 @@ typedef struct gui_t {
         float32_t ghost_columns_enabled_count;
         bool columns_enabled[23];
         bool prev_manual_sort;
+        float32_t type_label_width;
+        float32_t type_label_font_size;
         gui_popup_ptr_list_t popups;
         uint64_t popups_next_id;
         // Before any changes or scaling
