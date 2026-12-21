@@ -1,0 +1,199 @@
+#define TEST_SUITE "f95zone"
+#include "test.h"
+
+#include "f95zone/f95zone.h"
+
+static f95zone_result_t classify(const char* data) {
+    m_bstring_t body;
+    m_bstring_init(body);
+    m_bstring_push_back_bytes(body, strlen(data), data);
+    f95zone_result_t result = f95zone_classify(body);
+    m_bstring_clear(body);
+    return result;
+}
+
+static f95zone_result_t classify_json(const char* data) {
+    json_object* json = json_tokener_parse(data);
+    f95zone_result_t result = f95zone_classify_json(json);
+    json_object_put(json);
+    return result;
+}
+
+static msgbox_t* page_msgbox(const char* data) {
+    m_bstring_t body;
+    m_bstring_init(body);
+    m_bstring_push_back_bytes(body, strlen(data), data);
+    msgbox_t* msgbox = f95zone_result_msgbox(f95zone_classify(body), body);
+    m_bstring_clear(body);
+    return msgbox;
+}
+
+static msgbox_t* json_msgbox(const char* data) {
+    json_object* json = json_tokener_parse(data);
+    msgbox_t* msgbox = f95zone_result_json_msgbox(f95zone_classify_json(json), json);
+    json_object_put(json);
+    return msgbox;
+}
+
+// Same lists as in Python's modules/api.py, keep in sync when they change
+static const struct {
+    const char* marker;
+    f95zone_result_t result;
+} markers[] = {
+    {"<body data-template=\"error\">", F95ZONE_RESULT_FORUM_ERROR},
+    {"<body data-template=\"f95rl_paused\">", F95ZONE_RESULT_RATE_LIMIT},
+    {"<title>429 Too Many Requests</title>", F95ZONE_RESULT_RATE_LIMIT},
+    {"<h1>429 Too Many Requests</h1>", F95ZONE_RESULT_RATE_LIMIT},
+    {"<title>Error 429</title>", F95ZONE_RESULT_RATE_LIMIT},
+    {"<title>DDoS-Guard</title>", F95ZONE_RESULT_RATE_LIMIT},
+    {"<title>DDOS-GUARD</title>", F95ZONE_RESULT_RATE_LIMIT},
+    {"(function(){window._cf_chl_opt = {", F95ZONE_RESULT_CAPTCHA},
+    {"<title>Just a moment...</title>", F95ZONE_RESULT_CAPTCHA},
+    {"<div id=\"cf-error-details\" class=\"p-0\">", F95ZONE_RESULT_DOWNTIME},
+    {"<b>504 - Gateway Timeout .</b>", F95ZONE_RESULT_DOWNTIME},
+    {"<title>502 Bad Gateway</title>", F95ZONE_RESULT_DOWNTIME},
+    {"<title>Error 502</title>", F95ZONE_RESULT_DOWNTIME},
+    {"An unexpected error occurred. Please try again later.", F95ZONE_RESULT_DOWNTIME},
+    {"An unexpected database error occurred. Please try again later.\n<!--",
+     F95ZONE_RESULT_DOWNTIME},
+    {"<!-- Connection refused -->", F95ZONE_RESULT_DOWNTIME},
+    {"<!-- Too many connections -->", F95ZONE_RESULT_DOWNTIME},
+    {"<p>Automated backups are currently executing. During this time, the site will be "
+     "unavailable</p>",
+     F95ZONE_RESULT_DOWNTIME},
+    {"<title>F95Zone :: Maintenance</title>", F95ZONE_RESULT_DOWNTIME},
+    {"<title>F95Zone :: Scheduled Maintenance</title>", F95ZONE_RESULT_DOWNTIME},
+    {"<script src=\"https://static.f95zone.to/assets/SamF95/ErrorPage", F95ZONE_RESULT_DOWNTIME},
+    {"<div class=\"blockMessage\"><p>Please check back in 10 mins</p></div>",
+     F95ZONE_RESULT_DOWNTIME},
+    {"<a href=\"/login/\" data-xf-click=\"overlay\">Log in or register now.</a>",
+     F95ZONE_RESULT_LOGIN_EXPIRED},
+    {"<title>Log in | F95zone", F95ZONE_RESULT_LOGIN_EXPIRED},
+    {"<form action=\"/login/login\" method=\"post\" class=\"block\"",
+     F95ZONE_RESULT_LOGIN_EXPIRED},
+};
+
+TEST(markers) {
+    m_string_t page;
+    m_string_init(page);
+    for(size_t i = 0; i < ARRAY_LEN(markers); i++) {
+        CHECK_INT(classify(markers[i].marker), markers[i].result);
+        m_string_printf(page, "<html>\n%s\n</html>", markers[i].marker);
+        CHECK_INT(classify(m_string_get_cstr(page)), markers[i].result);
+        // Cut short
+        m_string_left(page, m_string_size(page) - strlen("\n</html>") - 1);
+        CHECK_INT(classify(m_string_get_cstr(page)), F95ZONE_RESULT_OK);
+    }
+    m_string_clear(page);
+}
+
+TEST(normal_responses) {
+    CHECK_INT(
+        classify("<html><body data-template=\"thread_view\"></body></html>"),
+        F95ZONE_RESULT_OK);
+    CHECK_INT(classify("{\"status\":\"ok\"}"), F95ZONE_RESULT_OK);
+    CHECK_INT(classify(""), F95ZONE_RESULT_DOWNTIME);
+}
+
+TEST(priority) {
+    // Earlier kinds win, no matter where in the page they are
+    m_string_t page;
+    m_string_init(page);
+    for(size_t i = 1; i < ARRAY_LEN(markers); i++) {
+        m_string_printf(page, "%s%s", markers[i].marker, markers[i - 1].marker);
+        CHECK_INT(classify(m_string_get_cstr(page)), markers[i - 1].result);
+    }
+    m_string_clear(page);
+}
+
+TEST(after_null_byte) {
+    const char data[] = "a\0<title>Error 429</title>";
+    m_bstring_t body;
+    m_bstring_init(body);
+    m_bstring_push_back_bytes(body, sizeof(data) - 1, data);
+    CHECK_INT(f95zone_classify(body), F95ZONE_RESULT_RATE_LIMIT);
+    m_bstring_clear(body);
+}
+
+TEST(json) {
+    CHECK_INT(classify_json("{\"status\":\"ok\",\"msg\":\"hi\"}"), F95ZONE_RESULT_OK);
+    CHECK_INT(classify_json("{\"status\":1}"), F95ZONE_RESULT_OK);
+    CHECK_INT(classify_json("{}"), F95ZONE_RESULT_OK);
+    CHECK_INT(classify_json("[\"error\"]"), F95ZONE_RESULT_OK);
+    CHECK_INT(classify_json("null"), F95ZONE_RESULT_OK);
+    CHECK_INT(classify_json("{\"status\":\"error\"}"), F95ZONE_RESULT_API_ERROR);
+    CHECK_INT(classify_json("{\"status\":\"error\",\"errors\":[\"a\"]}"), F95ZONE_RESULT_API_ERROR);
+#define COOKIES_ERROR \
+    "\"Cookies are required to use this site. You must accept them to continue using the site.\""
+    CHECK_INT(
+        classify_json("{\"status\":\"error\",\"errors\":[\"a\"," COOKIES_ERROR "]}"),
+        F95ZONE_RESULT_LOGIN_EXPIRED);
+    // Message is checked before errors
+    CHECK_INT(
+        classify_json("{\"status\":\"error\",\"msg\":\"a\",\"errors\":[" COOKIES_ERROR "]}"),
+        F95ZONE_RESULT_API_ERROR);
+    CHECK_INT(
+        classify_json("{\"status\":\"error\",\"msg\":\"\",\"errors\":[" COOKIES_ERROR "]}"),
+        F95ZONE_RESULT_LOGIN_EXPIRED);
+}
+
+TEST(forum_error_msgbox) {
+    msgbox_t* msgbox = page_msgbox(
+        "<html><body data-template=\"error\"><div class=\"blockMessage\">Not this</div>"
+        "<div class=\"p-body-pageContent\">\n<div class=\"blockMessage\">\n\t"
+        "The requested thread could not be found &amp; <a href=\"/\">more</a>.\n</div></div>");
+    CHECK_INT(msgbox->level, MSGBOX_LEVEL_ERROR);
+    CHECK_MSTR(msgbox->title, "F95zone forum error");
+    CHECK_MSTR(
+        msgbox->message,
+        "The F95zone Forum returned a temporary error with the following message:\n"
+        "The requested thread could not be found & more.");
+    CHECK_MSTR(msgbox->more, "");
+    msgbox_free(msgbox);
+
+    const char* no_message = "<body data-template=\"error\">Oops";
+    msgbox = page_msgbox(no_message);
+    CHECK_MSTR(msgbox->title, "Forum error");
+    CHECK_MSTR(msgbox->more, no_message);
+    msgbox_free(msgbox);
+}
+
+TEST(result_msgbox) {
+    static const struct {
+        const char* page;
+        const char* title;
+    } cases[] = {
+        {"<title>Error 429</title>", "Rate limit"},
+        {"<title>Just a moment...</title>", "Cloudflare captcha"},
+        {"", "Server downtime"},
+        {"<title>Log in | F95zone", "Login expired"},
+    };
+    for(size_t i = 0; i < ARRAY_LEN(cases); i++) {
+        msgbox_t* msgbox = page_msgbox(cases[i].page);
+        CHECK_INT(msgbox->level, MSGBOX_LEVEL_WARN);
+        CHECK_MSTR(msgbox->title, cases[i].title);
+        msgbox_free(msgbox);
+    }
+}
+
+TEST(json_msgbox) {
+    msgbox_t* msgbox = json_msgbox("{\"status\":\"error\",\"msg\":\"Not allowed\"}");
+    CHECK_INT(msgbox->level, MSGBOX_LEVEL_ERROR);
+    CHECK_MSTR(msgbox->title, "F95zone API error");
+    CHECK_MSTR(
+        msgbox->message,
+        "The F95zone API returned an 'error' status with the following message:\nNot allowed");
+    CHECK(m_string_search(msgbox->more, "\"Not allowed\"") != M_STRING_FAILURE);
+    msgbox_free(msgbox);
+
+    msgbox = json_msgbox("{\"status\":\"error\",\"errors\":[\"One\",null,\"Two\"]}");
+    CHECK_MSTR(
+        msgbox->message,
+        "The F95zone API returned an 'error' status with the following messages:\n"
+        " - One\n - null\n - Two");
+    msgbox_free(msgbox);
+
+    msgbox = json_msgbox("{\"status\":\"error\"}");
+    CHECK_MSTR(msgbox->message, "The F95zone API returned an 'error' status.");
+    msgbox_free(msgbox);
+}

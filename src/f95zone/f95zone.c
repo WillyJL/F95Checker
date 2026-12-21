@@ -1,0 +1,216 @@
+#include "f95zone.h"
+
+#include "html/html.h"
+
+static const char* const f95zone_forum_error_marker = "<body data-template=\"error\">";
+
+static const char* const f95zone_rate_limit_markers[] = {
+    "<body data-template=\"f95rl_paused\">",
+    "<title>429 Too Many Requests</title>",
+    "<h1>429 Too Many Requests</h1>",
+    "<title>Error 429</title>",
+    "<title>DDoS-Guard</title>",
+    "<title>DDOS-GUARD</title>",
+};
+
+static const char* const f95zone_captcha_markers[] = {
+    "(function(){window._cf_chl_opt = {",
+    "<title>Just a moment...</title>",
+};
+
+static const char* const f95zone_downtime_markers[] = {
+    "<div id=\"cf-error-details\" class=\"p-0\">",
+    "<b>504 - Gateway Timeout .</b>",
+    "<title>502 Bad Gateway</title>",
+    "<title>Error 502</title>",
+    "An unexpected error occurred. Please try again later.",
+    "An unexpected database error occurred. Please try again later.\n<!--",
+    "<!-- Connection refused -->",
+    "<!-- Too many connections -->",
+    "<p>Automated backups are currently executing. During this time, the site will be unavailable</p>",
+    "<title>F95Zone :: Maintenance</title>",
+    "<title>F95Zone :: Scheduled Maintenance</title>",
+    "<script src=\"https://static.f95zone.to/assets/SamF95/ErrorPage",
+    "<div class=\"blockMessage\"><p>Please check back in 10 mins</p></div>",
+};
+
+static const char* const f95zone_login_markers[] = {
+    "<a href=\"/login/\" data-xf-click=\"overlay\">Log in or register now.</a>",
+    "<title>Log in | F95zone",
+    "<form action=\"/login/login\" method=\"post\" class=\"block\"",
+};
+
+static const char* const f95zone_json_login_error =
+    "Cookies are required to use this site. You must accept them to continue using the site.";
+
+static bool f95zone_has_marker(const m_bstring_t body, const char* marker) {
+    return m_bstring_search_cstr(body, marker, strlen(marker), 0) != M_BSTRING_FAILURE;
+}
+
+static bool f95zone_has_any_marker(
+    const m_bstring_t body,
+    const char* const* markers,
+    size_t count) {
+    for(size_t i = 0; i < count; i++) {
+        if(f95zone_has_marker(body, markers[i])) return true;
+    }
+    return false;
+}
+
+// Order matters, pages can have markers of more than one kind
+f95zone_result_t f95zone_classify(const m_bstring_t body) {
+    if(f95zone_has_marker(body, f95zone_forum_error_marker)) {
+        return F95ZONE_RESULT_FORUM_ERROR;
+    }
+    if(f95zone_has_any_marker(
+           body,
+           f95zone_rate_limit_markers,
+           ARRAY_LEN(f95zone_rate_limit_markers))) {
+        return F95ZONE_RESULT_RATE_LIMIT;
+    }
+    if(f95zone_has_any_marker(body, f95zone_captcha_markers, ARRAY_LEN(f95zone_captcha_markers))) {
+        return F95ZONE_RESULT_CAPTCHA;
+    }
+    if(m_bstring_empty_p(body) || f95zone_has_any_marker(
+                                      body,
+                                      f95zone_downtime_markers,
+                                      ARRAY_LEN(f95zone_downtime_markers))) {
+        return F95ZONE_RESULT_DOWNTIME;
+    }
+    if(f95zone_has_any_marker(body, f95zone_login_markers, ARRAY_LEN(f95zone_login_markers))) {
+        return F95ZONE_RESULT_LOGIN_EXPIRED;
+    }
+    return F95ZONE_RESULT_OK;
+}
+
+// NULL if missing or empty
+static const char* f95zone_json_message(json_object* json) {
+    json_object* msg = json_object_object_get(json, "msg");
+    if(!json_object_is_type(msg, json_type_string)) return NULL;
+    return json_object_get_string_len(msg) > 0 ? json_object_get_string(msg) : NULL;
+}
+
+// NULL if missing or empty
+static json_object* f95zone_json_errors(json_object* json) {
+    json_object* errors = json_object_object_get(json, "errors");
+    if(!json_object_is_type(errors, json_type_array)) return NULL;
+    return json_object_array_length(errors) > 0 ? errors : NULL;
+}
+
+f95zone_result_t f95zone_classify_json(json_object* json) {
+    if(!json_object_is_type(json, json_type_object)) return F95ZONE_RESULT_OK;
+    json_object* status = json_object_object_get(json, "status");
+    if(!json_object_is_type(status, json_type_string) ||
+       strcmp(json_object_get_string(status), "error") != 0) {
+        return F95ZONE_RESULT_OK;
+    }
+
+    json_object* errors = f95zone_json_errors(json);
+    if(f95zone_json_message(json) == NULL && errors != NULL) {
+        for(size_t i = 0; i < json_object_array_length(errors); i++) {
+            json_object* error = json_object_array_get_idx(errors, i);
+            if(json_object_is_type(error, json_type_string) &&
+               strcmp(json_object_get_string(error), f95zone_json_login_error) == 0) {
+                return F95ZONE_RESULT_LOGIN_EXPIRED;
+            }
+        }
+    }
+    return F95ZONE_RESULT_API_ERROR;
+}
+
+static msgbox_t* f95zone_forum_error_msgbox(const m_bstring_t body) {
+    m_string_t message;
+    m_string_init(message);
+    html_t* html = html_init(m_bstring_get_cstr(body), m_bstring_size(body));
+    if(html != NULL) {
+        const html_node_t* node = html_select_one(html, ".p-body-pageContent .blockMessage");
+        if(node != NULL) {
+            html_node_text(node, message);
+            m_string_strim(message);
+        }
+        html_free(html);
+    }
+
+    msgbox_t* msgbox;
+    if(!m_string_empty_p(message)) {
+        msgbox = msgbox_init(MSGBOX_LEVEL_ERROR, "F95zone forum error", "");
+        m_string_printf(
+            msgbox->message,
+            "The F95zone Forum returned a temporary error with the following message:\n%s",
+            m_string_get_cstr(message));
+    } else {
+        msgbox = msgbox_init(
+            MSGBOX_LEVEL_ERROR,
+            "Forum error",
+            "The F95zone Forum returned a temporary error that could not be parsed.");
+        m_string_set_cstrn(msgbox->more, m_bstring_get_cstr(body), m_bstring_size(body));
+    }
+    m_string_clear(message);
+    return msgbox;
+}
+
+// For results that don't have details in the response
+static msgbox_t* f95zone_result_generic_msgbox(f95zone_result_t result) {
+    switch(result) {
+    case F95ZONE_RESULT_RATE_LIMIT:
+        return msgbox_init(
+            MSGBOX_LEVEL_WARN,
+            "Rate limit",
+            "F95zone servers are ratelimiting you,\n"
+            "please try again later.");
+    case F95ZONE_RESULT_CAPTCHA:
+        return msgbox_init(
+            MSGBOX_LEVEL_WARN,
+            "Cloudflare captcha",
+            PLAT_APP_NAME " hit a Cloudflare captcha while connecting to F95zone.\n"
+                          "\n"
+                          "Please try again.");
+    case F95ZONE_RESULT_DOWNTIME:
+        return msgbox_init(
+            MSGBOX_LEVEL_WARN,
+            "Server downtime",
+            "F95zone servers are currently unreachable,\n"
+            "please retry in a few minutes.");
+    case F95ZONE_RESULT_LOGIN_EXPIRED:
+        return msgbox_init(
+            MSGBOX_LEVEL_WARN,
+            "Login expired",
+            "Your F95zone login session has expired,\n"
+            "press try again to login.");
+    default:
+        plat_crash("No message for F95zone result %u", result);
+    }
+}
+
+msgbox_t* f95zone_result_msgbox(f95zone_result_t result, const m_bstring_t body) {
+    if(result == F95ZONE_RESULT_FORUM_ERROR) return f95zone_forum_error_msgbox(body);
+    return f95zone_result_generic_msgbox(result);
+}
+
+msgbox_t* f95zone_result_json_msgbox(f95zone_result_t result, json_object* json) {
+    if(result != F95ZONE_RESULT_API_ERROR) return f95zone_result_generic_msgbox(result);
+
+    msgbox_t* msgbox = msgbox_init(
+        MSGBOX_LEVEL_ERROR,
+        "F95zone API error",
+        "The F95zone API returned an 'error' status");
+    const char* message = f95zone_json_message(json);
+    json_object* errors = f95zone_json_errors(json);
+    if(message != NULL) {
+        m_string_cat_printf(msgbox->message, " with the following message:\n%s", message);
+    } else if(errors != NULL) {
+        m_string_cat(msgbox->message, " with the following messages:");
+        for(size_t i = 0; i < json_object_array_length(errors); i++) {
+            const char* error = json_object_get_string(json_object_array_get_idx(errors, i));
+            m_string_cat_printf(msgbox->message, "\n - %s", error != NULL ? error : "null");
+        }
+    } else {
+        m_string_cat(msgbox->message, ".");
+    }
+    m_string_set(
+        msgbox->more,
+        json_object_to_json_string_ext(
+            json,
+            JSON_C_TO_STRING_PRETTY | JSON_C_TO_STRING_SPACED | JSON_C_TO_STRING_NOSLASHESCAPE));
+    return msgbox;
+}
