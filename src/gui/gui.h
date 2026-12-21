@@ -10,6 +10,8 @@
 typedef struct gui_t {
     app_t* app;
 
+    uint32_t wakeup_event;
+
     SDL_Tray* tray;
     SDL_TrayMenu* tray_menu;
     struct {

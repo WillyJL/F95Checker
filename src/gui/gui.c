@@ -54,6 +54,8 @@ void gui_tick(gui_t* gui) {
     if(gui->should_close) {
         return;
     }
+    // Apply results from other threads before drawing, also while in background
+    plat_run_tick();
     if(!gui_window_should_draw(gui)) {
         gui_backend_wait_idle_time(gui);
         return;

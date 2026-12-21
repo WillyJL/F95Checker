@@ -5,9 +5,15 @@
 
 #define PFX "Gui"
 
-bool gui_backend_init(gui_t* gui) {
-    UNUSED(gui);
+// Runs on any thread
+static void gui_backend_wakeup(void* ctx) {
+    gui_t* gui = ctx;
 
+    SDL_Event event = {.type = gui->wakeup_event};
+    SDL_PushEvent(&event);
+}
+
+bool gui_backend_init(gui_t* gui) {
     // From 2.0.18: Enable native IME.
 #ifdef SDL_HINT_IME_SHOW_UI
     SDL_SetHint(SDL_HINT_IME_SHOW_UI, "1");
@@ -36,12 +42,25 @@ bool gui_backend_init(gui_t* gui) {
         "SDL %d initialized, video driver '%s'",
         SDL_GetVersion(),
         SDL_GetCurrentVideoDriver());
+
+    gui->wakeup_event = SDL_RegisterEvents(1);
+    if(gui->wakeup_event == 0) {
+        gui_perror("SDL_RegisterEvents()");
+        SDL_Quit();
+        return false;
+    }
+    plat_run_set_wakeup(gui_backend_wakeup, gui);
     return true;
 }
 
 void gui_backend_process_events(gui_t* gui) {
     SDL_Event event;
     while(SDL_PollEvent(&event)) {
+        if(event.type == gui->wakeup_event) {
+            // Only needed to stop waiting for events
+            continue;
+        }
+
         if(event.type == SDL_EVENT_QUIT) {
             // QUIT sent when terminating the process and when exiting from tray menu, exit immediately
             PLAT_LOG_D(PFX, "Quit requested");
@@ -83,5 +102,7 @@ void gui_backend_wait_idle_time(gui_t* gui) {
 void gui_backend_free(gui_t* gui) {
     UNUSED(gui);
 
+    // Other threads can still be running and queue more
+    plat_run_set_wakeup(NULL, NULL);
     SDL_Quit();
 }
