@@ -124,3 +124,24 @@ bool game_index_rebuild(
     game_ptr_dict_ptr games,
     tab_list_ptr tabs,
     game_ptr_array_ptr manual_sort_list);
+
+M_DICT_SET_DEF(game_id_set, game_id_t, M_OPL_game_id_t())
+#define M_OPL_game_id_set_t() M_DICT_SET_OPLIST(game_id_set, M_OPL_game_id_t())
+
+// Ids, so removed games don't leave dangling pointers behind
+typedef struct {
+    game_id_set_t ids;
+    // Where shift click ranges start, only used while it's still selected
+    game_id_t last;
+} game_selection_t;
+
+void game_selection_init(game_selection_t* selection);
+void game_selection_clear(game_selection_t* selection);
+bool game_selection_contains(const game_selection_t* selection, game_id_t id);
+size_t game_selection_count(const game_selection_t* selection);
+void game_selection_set(game_selection_t* selection, game_id_t id, bool selected);
+void game_selection_reset(game_selection_t* selection);
+// Selects the shown games from the last selected one to this one, or only this one without it
+void game_selection_range(game_selection_t* selection, game_ptr_array_ptr shown, game_id_t id);
+// Deselects games that aren't shown anymore
+void game_selection_prune(game_selection_t* selection, game_ptr_array_ptr shown);
