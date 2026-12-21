@@ -56,6 +56,9 @@ typedef struct gui_t {
 
     struct {
         ImFont* base;
+        // Titles
+        ImFont* bold;
+        ImFont* big;
         ImFont* mono;
     } fonts;
 

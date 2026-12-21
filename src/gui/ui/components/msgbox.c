@@ -30,7 +30,7 @@ static void gui_ui_msgbox_more(
     }
 
     const char* text = m_string_get_cstr(more);
-    ImGui_PushFontFloat(gui->fonts.mono, gui_ui_size(gui, 15.0f));
+    ImGui_PushFontFloat(gui->fonts.mono, 15.0f);
     const ImVec2 text_size = ImGui_CalcTextSize(text);
     const float32_t padding = gui_ui_size(gui, 26.0f) + gui->style->ScrollbarSize;
     const ImVec2 size = {
@@ -62,7 +62,7 @@ static bool gui_ui_msgbox_content(gui_t* gui, void* ctx) {
     const float32_t spacing = 2.0f * gui->style->ItemSpacing.x;
 
     const char* icon = gui_ui_msgbox_level[msgbox->level].icon;
-    ImGui_PushFontFloat(gui->fonts.base, gui_ui_size(gui, 69.0f));
+    ImGui_PushFontFloat(gui->fonts.base, 69.0f);
     const ImVec2 icon_size = ImGui_CalcTextSize(icon);
     ImGui_TextColored(gui_ui_msgbox_level[msgbox->level].color, "%s", icon);
     ImGui_PopFont();

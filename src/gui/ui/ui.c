@@ -76,6 +76,9 @@ void gui_ui_apply_styles(gui_t* gui) {
     gui->io->ConfigDragClickToInputText = true;
     gui->io->ConfigScrollbarScrollByPage = false;
 
+    // Pixel density is handled by Dear ImGui. Display scale isn't applied on platforms where windows
+    // are measured in pixels (e.g. X11), same as Python, interface scaling is there for that.
+    gui->style->FontScaleMain = gui->app->settings->interface_scaling;
     gui->style->ItemSpacing.x = gui->style->ItemSpacing.y;
     gui->style->ScrollbarSize = gui_ui_size(gui, 10.0f);
     gui->style->FrameBorderSize = gui_ui_size(gui, 1.0f);
