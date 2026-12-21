@@ -9,6 +9,9 @@
   - Interface stays sharp with fractional desktop scaling on Wayland, as it's drawn at the screen's real resolution
   - Text is rendered with FreeType using light hinting
 
+### Fixed:
+- Invisible characters, like the variation selectors in emoji, are no longer drawn as `?` (by @WillyJL)
+
 ### Removed:
 - Migration of configs from versions older than 9.0 (`f95checker.json` and `config.ini`), update to 11.x first to migrate them (by @WillyJL)
 

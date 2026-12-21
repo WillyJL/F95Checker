@@ -80,3 +80,27 @@ TEST(glyphs_and_sizes) {
     gui_ui_free(&env.gui);
     fonts_env_free(&env);
 }
+
+TEST(ignorables_invisible) {
+    fonts_env_t env;
+    fonts_env_init(&env);
+    ImGui_NewFrame();
+    ImFont* fonts[] =
+        {env.gui.fonts.base, env.gui.fonts.bold, env.gui.fonts.big, env.gui.fonts.mono};
+    // Variation selector, zero width joiner, tag, soft hyphen that JetBrains Mono would draw
+    const ImWchar ignorables[] = {0xfe0f, 0x200d, 0xe0067, 0x00ad};
+    bool invisible = true;
+    for(size_t i = 0; i < ARRAY_LEN(fonts); i++) {
+        ImFontBaked* baked = ImFont_GetFontBaked(fonts[i], 18.0f);
+        for(size_t j = 0; j < ARRAY_LEN(ignorables); j++) {
+            const ImFontGlyph* glyph = ImFontBaked_FindGlyph(baked, ignorables[j]);
+            if(glyph->Codepoint != ignorables[j] || glyph->Visible || glyph->AdvanceX != 0.0f) {
+                PLAT_LOG_E(TEST_SUITE, "Font %zu draws U+%04X", i, ignorables[j]);
+                invisible = false;
+            }
+        }
+    }
+    ImGui_EndFrame();
+    fonts_env_free(&env);
+    CHECK(invisible);
+}
