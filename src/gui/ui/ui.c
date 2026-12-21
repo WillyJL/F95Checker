@@ -11,6 +11,8 @@ void gui_ui_init(gui_t* gui) {
     gui->ui_state.is_filtering = false;
     gui->ui_state.ghost_columns_enabled_count = 0;
     gui->ui_state.prev_manual_sort = false;
+    game_selection_init(&gui->ui_state.selection);
+    gui->ui_state.game_hitbox_click = false;
     gui->ui_state.default_style = *gui->style;
     gui_ui_popups_init(gui);
 }
@@ -254,4 +256,5 @@ void gui_ui_draw(gui_t* gui) {
 void gui_ui_free(gui_t* gui) {
     gui_ui_popups_free(gui);
     game_index_clear(gui->ui_state.game_index);
+    game_selection_clear(&gui->ui_state.selection);
 }

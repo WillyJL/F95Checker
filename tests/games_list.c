@@ -3,6 +3,7 @@
 
 #include "gui/ui/_ui.h"
 #include "gui/ui/components/_games_list.h"
+#include "gui/ui/ui.h"
 
 TEST(versions_format) {
     game_t* game = game_init();
@@ -39,4 +40,91 @@ TEST(versions_format) {
 
     m_string_clear(out);
     game_free(game);
+}
+
+typedef struct {
+    plat_path_t* dir;
+    app_t* app;
+    gui_t gui;
+} list_env_t;
+
+static void list_env_init(list_env_t* env) {
+    env->dir = test_temp_dir_init();
+    env->app = app_init(env->dir);
+    env->gui = (gui_t){.app = env->app};
+    ImGui_CreateContext(NULL);
+    env->gui.io = ImGui_GetIO();
+    env->gui.style = ImGui_GetStyle();
+    env->gui.io->IniFilename = NULL;
+    env->gui.io->DisplaySize = (ImVec2){1280.0f, 720.0f};
+    env->gui.io->DeltaTime = 1.0f / 60.0f;
+    env->gui.io->BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+    env->gui.fonts.base = env->gui.fonts.mono = ImFontAtlas_AddFontDefaultBitmap(
+        env->gui.io->Fonts,
+        NULL);
+    gui_ui_init(&env->gui);
+    gui_ui_apply_styles(&env->gui);
+}
+
+static void list_env_free(list_env_t* env) {
+    ImVector_ImTextureDataPtr* textures = &ImGui_GetPlatformIO()->Textures;
+    for(int32_t i = 0; i < textures->Size; i++) {
+        ImTextureData_SetStatus(textures->Data[i], ImTextureStatus_Destroyed);
+    }
+    gui_ui_free(&env->gui);
+    ImGui_DestroyContext(NULL);
+    app_free(env->app);
+    test_temp_dir_free(env->dir);
+}
+
+static void list_env_frame(list_env_t* env) {
+    ImGui_NewFrame();
+    ImGui_SetNextWindowPos((ImVec2){0.0f, 0.0f}, ImGuiCond_Always);
+    ImGui_SetNextWindowSize(env->gui.io->DisplaySize, ImGuiCond_Always);
+    ImGui_Begin("main", NULL, ImGuiWindowFlags_NoTitleBar);
+    gui_ui_games_list(&env->gui);
+    ImGui_End();
+    ImGui_EndFrame();
+}
+
+TEST(row_click_selects) {
+    list_env_t env;
+    list_env_init(&env);
+    for(game_id_t id = 1; id <= 3; id++) {
+        game_t* game = app_game_create(env.app, id);
+        m_string_printf(game->name, "Game %d", id);
+        m_string_set(game->version, "1.0");
+    }
+    for(int32_t i = 0; i < 3; i++) {
+        list_env_frame(&env);
+    }
+
+    // Header row, then the first game, clicked in the middle of the name
+    const ImGuiStyle* style = env.gui.style;
+    const float32_t header_height = ImGui_GetTextLineHeight() + style->CellPadding.y * 2;
+    const float32_t row_height = ImGui_GetFrameHeight() + style->CellPadding.y * 2;
+    const float32_t y = style->WindowPadding.y + header_height + row_height * 1.5f;
+    ImGuiIO_AddMousePosEvent(env.gui.io, 640.0f, y);
+    list_env_frame(&env);
+    ImGuiIO_AddKeyEvent(env.gui.io, ImGuiKey_LeftCtrl, true);
+    ImGuiIO_AddMouseButtonEvent(env.gui.io, 0, true);
+    list_env_frame(&env);
+    ImGuiIO_AddMouseButtonEvent(env.gui.io, 0, false);
+    list_env_frame(&env);
+    ImGuiIO_AddKeyEvent(env.gui.io, ImGuiKey_LeftCtrl, false);
+    list_env_frame(&env);
+
+    // Sorted by name, so the second row is game 2
+    const size_t count = game_selection_count(&env.gui.ui_state.selection);
+    const bool second = game_selection_contains(&env.gui.ui_state.selection, 2);
+
+    // Removed games are deselected
+    app_game_delete(env.app, *game_ptr_dict_get(env.app->games, 2));
+    list_env_frame(&env);
+    const size_t count_after_delete = game_selection_count(&env.gui.ui_state.selection);
+
+    list_env_free(&env);
+    CHECK_INT(count, 1);
+    CHECK(second);
+    CHECK_INT(count_after_delete, 0);
 }

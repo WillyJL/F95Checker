@@ -150,7 +150,7 @@ void gui_ui_tab_bar(gui_t* gui) {
 
     // Save the currently selected tab
     if(save_selected_tab && selected_tab != gui->ui_state.current_tab) {
-        // FIXME: deselect games
+        game_selection_reset(&gui->ui_state.selection);
         PLAT_LOG_T(PFX, "Selected tab %d", selected_tab == NULL ? TAB_ID_NULL : selected_tab->id);
         gui->ui_state.current_tab = selected_tab;
         gui->ui_state.need_game_index_rebuild = true;

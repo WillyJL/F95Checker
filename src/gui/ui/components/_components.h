@@ -4,7 +4,10 @@
 
 void gui_ui_bottom_bar(gui_t* gui);
 void gui_ui_game_icons(gui_t* gui, game_t* game);
-void gui_ui_game_row(gui_t* gui, game_t* game);
+// Shown are the games in the order they are drawn
+void gui_ui_game_row(gui_t* gui, game_t* game, game_ptr_array_ptr shown);
+// For the item drawn last, drag_drop allows dropping other games on it for manual sorting
+void gui_ui_game_hitbox_events(gui_t* gui, game_t* game, game_ptr_array_ptr shown, bool drag_drop);
 void gui_ui_games_grid(gui_t* gui);
 void gui_ui_games_kanban(gui_t* gui);
 void gui_ui_games_list(gui_t* gui);

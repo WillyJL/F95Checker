@@ -69,7 +69,7 @@ static void gui_ui_game_name_extras(gui_t* gui, game_t* game) {
     }
 }
 
-void gui_ui_game_row(gui_t* gui, game_t* game) {
+void gui_ui_game_row(gui_t* gui, game_t* game, game_ptr_array_ptr shown) {
     ImGui_PushIDInt(game->id);
 
     // Base row height with a buttom to align the following text calls to center vertically
@@ -150,7 +150,24 @@ void gui_ui_game_row(gui_t* gui, game_t* game) {
         }
     }
 
-    // FIXME: implement row hitbox and click events
+    // Drawn last, so the widgets in the row get their clicks first
+    ImGui_SameLine();
+    ImGui_SetCursorPosY(ImGui_GetCursorPosY() - gui->style->FramePadding.y);
+    if(game_selection_contains(&gui->ui_state.selection, game->id)) {
+        const ImColor4 accent = gui->style->Colors[ImGuiCol_ButtonHovered];
+        ImGui_TableSetBgColor(
+            ImGuiTableBgTarget_RowBg1,
+            ImGui_GetColorU32ImVec4(gui_ui_color_alpha(gui, accent, accent.w * 0.5f)),
+            -1);
+    }
+    ImGui_PushStyleVar(ImGuiStyleVar_Alpha, gui->style->Alpha * 0.25f);
+    ImGui_SelectableEx(
+        "###game_hitbox",
+        false,
+        ImGuiSelectableFlags_SpanAllColumns,
+        (ImVec2){0.0f, ImGui_GetFrameHeight()});
+    ImGui_PopStyleVar();
+    gui_ui_game_hitbox_events(gui, game, shown, true);
 
     ImGui_PopID();
 }

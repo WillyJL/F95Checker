@@ -244,6 +244,13 @@ static void gui_ui_games_list_tick_index(gui_t* gui, ImGuiTableSortSpecs* sort_s
         if(manual_sort_list_changed) {
             app_setting_changed(gui->app, DB_SETTINGS_COLUMN_manual_sort_list);
         }
+
+        game_ptr_array_t* shown = game_index_get(
+            gui->ui_state.game_index,
+            gui->ui_state.current_tab == NULL ? TAB_ID_NULL : gui->ui_state.current_tab->id);
+        if(shown != NULL) {
+            game_selection_prune(&gui->ui_state.selection, *shown);
+        }
     }
 }
 
@@ -336,7 +343,7 @@ void gui_ui_games_list(gui_t* gui) {
                 clip_i < clipper.DisplayEnd && clip_i < (int32_t)game_ptr_array_size(game_array);
                 clip_i++) {
                 ImGui_TableNextRow();
-                gui_ui_game_row(gui, *game_ptr_array_get(game_array, clip_i));
+                gui_ui_game_row(gui, *game_ptr_array_get(game_array, clip_i), game_array);
             }
         }
 

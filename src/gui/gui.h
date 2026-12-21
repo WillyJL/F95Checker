@@ -53,6 +53,9 @@ typedef struct gui_t {
         float32_t ghost_columns_enabled_count;
         bool columns_enabled[23];
         bool prev_manual_sort;
+        game_selection_t selection;
+        // Clicked a game, acted on once released
+        bool game_hitbox_click;
         float32_t type_label_width;
         float32_t type_label_font_size;
         gui_popup_ptr_list_t popups;
