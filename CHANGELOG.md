@@ -1,3 +1,16 @@
+## 12.0.0
+
+### Updated:
+- Full rewrite in C, replacing the Python version (by @WillyJL):
+  - Opens databases from any previous version without losing data
+  - Behaves and looks the same, but with many improvements
+  - Fonts are rendered on demand at the size they are drawn with, so text stays sharp and interface scaling is now unbounded and applies instantly
+  - Interface scaling scales the whole interface so it doesn't look cramped and behaves the same as scaling the desktop
+  - Interface stays sharp with fractional desktop scaling on Wayland, as it's drawn at the screen's real resolution
+
+### Removed:
+- Migration of configs from versions older than 9.0 (`f95checker.json` and `config.ini`), update to 11.x first to migrate them (by @WillyJL)
+
 ## 11.2.2
 
 ### Added:

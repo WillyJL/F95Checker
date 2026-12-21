@@ -31,9 +31,6 @@ db_t* db_init(plat_path_t* data_dir) {
         return NULL;
     }
 
-    // TODO: make note somewhere that legacy json and ini config (pre v9.0) are no longer migrated,
-    // need v11.x to migrate to sqlite3 from those legacy configs, then this will work fine
-
     PLAT_LOG_D(PFX, "Opened '%s'", plat_path_cstr(db->path));
     db->name = strdup(sqlite3_db_name(db->conn, 0));
 
