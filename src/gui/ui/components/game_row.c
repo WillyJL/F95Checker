@@ -76,6 +76,9 @@ void gui_ui_game_row(gui_t* gui, game_t* game) {
         case GAMES_LIST_COLUMN_SCORE:
             gui_ui_game_score(gui, game);
             break;
+        case GAMES_LIST_COLUMN_PLAYTIME:
+            gui_ui_game_playtime(gui, game);
+            break;
         }
     }
 

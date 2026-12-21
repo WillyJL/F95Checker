@@ -27,7 +27,8 @@ typedef enum : uint8_t {
     GAMES_LIST_COLUMN_OPEN_FOLDER_BUTTON = 19,
     GAMES_LIST_COLUMN_STATUS_OWN_COLUMN = 20,
     GAMES_LIST_COLUMN_SCORE = 21,
-    _GAMES_LIST_COLUMN_MAX = 22,
+    GAMES_LIST_COLUMN_PLAYTIME = 22,
+    _GAMES_LIST_COLUMN_MAX = 23,
 } games_list_column_t;
 typedef struct {
     const char* icon;

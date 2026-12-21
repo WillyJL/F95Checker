@@ -16,6 +16,7 @@ void gui_ui_game_name(gui_t* gui, game_t* game);
 void gui_ui_game_notes(gui_t* gui, game_t* game);
 void gui_ui_game_open_folder_button(gui_t* gui, game_t* game);
 void gui_ui_game_open_url_button(gui_t* gui, game_t* game);
+void gui_ui_game_playtime(gui_t* gui, game_t* game);
 void gui_ui_game_rating(gui_t* gui, game_t* game);
 void gui_ui_game_remove_button(gui_t* gui, game_t* game);
 void gui_ui_game_status(gui_t* gui, game_t* game);

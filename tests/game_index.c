@@ -327,3 +327,17 @@ TEST(sort_score_weighted) {
 
     fixture_free(&f);
 }
+
+TEST(sort_playtime) {
+    fixture_t f;
+    fixture_init(&f);
+    fixture_add_game(&f, 1, "a")->playtime = 120;
+    fixture_add_game(&f, 2, "b")->playtime = 0;
+    fixture_add_game(&f, 3, "c")->playtime = 7200;
+
+    const game_sort_spec_t specs[] = {{GAME_SORT_KEY_PLAYTIME, false}};
+    fixture_rebuild(&f, specs, ARRAY_LEN(specs));
+    CHECK_STR(fixture_ids(&f, TAB_ID_NULL), "3,1,2");
+
+    fixture_free(&f);
+}

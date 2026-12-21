@@ -105,6 +105,7 @@ typedef enum : uint8_t {
     GAME_SORT_KEY_STATUS,
     GAME_SORT_KEY_SCORE,
     GAME_SORT_KEY_SCORE_WEIGHTED,
+    GAME_SORT_KEY_PLAYTIME,
 } game_sort_key_t;
 
 typedef struct {

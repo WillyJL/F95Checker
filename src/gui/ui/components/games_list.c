@@ -187,6 +187,15 @@ const games_list_column_info_t games_list_column[] = {
                      ImGuiTableColumnFlags_PreferSortDescending | ImGuiTableColumnFlags_NoResize,
             .sort_key = GAME_SORT_KEY_SCORE,
         },
+    [GAMES_LIST_COLUMN_PLAYTIME] =
+        {
+            .icon = mdi_timer_play_outline,
+            .label = mdi_timer_play_outline " Playtime",
+            .header = mdi_timer_play_outline,
+            .flags = ImGuiTableColumnFlags_DefaultHide |
+                     ImGuiTableColumnFlags_PreferSortDescending | ImGuiTableColumnFlags_NoResize,
+            .sort_key = GAME_SORT_KEY_PLAYTIME,
+        },
 };
 
 static void gui_ui_games_list_tick_index(gui_t* gui, ImGuiTableSortSpecs* sort_specs) {

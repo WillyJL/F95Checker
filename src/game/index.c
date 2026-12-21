@@ -52,6 +52,8 @@ static int32_t game_index_compare_key(game_sort_key_t key, const game_t* a, cons
         return GAME_INDEX_CMP(a->score, b->score);
     case GAME_SORT_KEY_SCORE_WEIGHTED:
         return GAME_INDEX_CMP(game_score_weighted(a), game_score_weighted(b));
+    case GAME_SORT_KEY_PLAYTIME:
+        return GAME_INDEX_CMP(a->playtime, b->playtime);
     }
     return 0;
 }

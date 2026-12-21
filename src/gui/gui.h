@@ -51,7 +51,7 @@ typedef struct gui_t {
         uint32_t game_index_generation;
         bool is_filtering;
         float32_t ghost_columns_enabled_count;
-        bool columns_enabled[22];
+        bool columns_enabled[23];
         bool prev_manual_sort;
         gui_popup_ptr_list_t popups;
         uint64_t popups_next_id;
