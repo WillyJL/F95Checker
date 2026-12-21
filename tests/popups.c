@@ -31,7 +31,7 @@ static void popups_env_init(popups_env_t* env) {
     env->gui.io->IniFilename = NULL;
     env->gui.io->DisplaySize = (ImVec2){1280.0f, 720.0f};
     env->gui.io->BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-    env->gui.fonts.base = env->gui.fonts.mono = ImFontAtlas_AddFontDefault(
+    env->gui.fonts.base = env->gui.fonts.mono = ImFontAtlas_AddFontDefaultBitmap(
         env->gui.io->Fonts,
         NULL);
     gui_ui_init(&env->gui);
@@ -55,6 +55,7 @@ static void popups_env_frame(popups_env_t* env) {
     for(int32_t i = 0; textures != NULL && i < textures->Size; i++) {
         ImTextureData* texture = textures->Data[i];
         if(texture->Status == ImTextureStatus_WantDestroy) {
+            ImTextureData_SetTexID(texture, 0);
             ImTextureData_SetStatus(texture, ImTextureStatus_Destroyed);
         } else if(texture->Status != ImTextureStatus_Destroyed) {
             ImTextureData_SetTexID(texture, 1);
@@ -171,6 +172,19 @@ TEST(stacking) {
     CHECK_INT(top.freed, 0);
     CHECK_INT(top.drawn, 8);
     CHECK(gui_ui_popup_is_open(&env.gui, "top"));
+    popups_env_free(&env);
+}
+
+// Dear ImGui 1.93.0 failed an assert when dimming the background
+TEST(fractional_display_scale) {
+    popups_env_t env;
+    popups_env_init(&env);
+    env.gui.io->DisplayFramebufferScale = (ImVec2){1.25f, 1.25f};
+    popup_state_t state = {};
+    const gui_popup_params_t params = popup_params(NULL, &state);
+    gui_ui_popup_push(&env.gui, &params);
+    popups_env_frames(&env);
+    CHECK(state.drawn > 0);
     popups_env_free(&env);
 }
 

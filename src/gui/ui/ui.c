@@ -97,9 +97,9 @@ void gui_ui_apply_styles(gui_t* gui) {
         gui->style->Colors[ImGuiCol_SeparatorActive] =
         gui->style->Colors[ImGuiCol_SeparatorHovered] =
         gui->style->Colors[ImGuiCol_SliderGrab] =
-        gui->style->Colors[ImGuiCol_TabActive] =
+        gui->style->Colors[ImGuiCol_TabSelected] =
         gui->style->Colors[ImGuiCol_TabHovered] =
-        gui->style->Colors[ImGuiCol_TabUnfocusedActive] =
+        gui->style->Colors[ImGuiCol_TabDimmedSelected] =
         gui->style->Colors[ImGuiCol_TextSelectedBg] =
         gui->style->Colors[ImGuiCol_TitleBgActive] =
     gui->app->settings->style_accent;
@@ -109,7 +109,7 @@ void gui_ui_apply_styles(gui_t* gui) {
         gui->style->Colors[ImGuiCol_FrameBgHovered] =
         gui->style->Colors[ImGuiCol_ResizeGrip] =
         gui->style->Colors[ImGuiCol_Tab] =
-        gui->style->Colors[ImGuiCol_TabUnfocused] =
+        gui->style->Colors[ImGuiCol_TabDimmed] =
     gui_ui_color_alpha(gui, gui->app->settings->style_accent, 0.25f);
     // clang-format on
 

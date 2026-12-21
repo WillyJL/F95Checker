@@ -69,7 +69,7 @@ void gui_ui_tab_bar(gui_t* gui) {
             // Draw the tab
             if((*tab)->color.w != 0) {
                 ImGui_PushStyleColor4(ImGuiCol_Tab, gui_ui_color_alpha(gui, (*tab)->color, 0.5f));
-                ImGui_PushStyleColor4(ImGuiCol_TabActive, (*tab)->color);
+                ImGui_PushStyleColor4(ImGuiCol_TabSelected, (*tab)->color);
                 ImGui_PushStyleColor4(ImGuiCol_TabHovered, (*tab)->color);
                 ImGui_PushStyleColor4(ImGuiCol_Text, gui_ui_color_text(gui, (*tab)->color));
             }
