@@ -9,6 +9,15 @@
 #include "sysfont/sysfont.h"
 #include "ui/popup.h"
 
+// Full width highlight over a row of a games view
+typedef struct {
+    float32_t min_y;
+    float32_t max_y;
+    ImU32 color;
+} gui_row_highlight_t;
+M_ARRAY_DEF(gui_row_highlight_array, gui_row_highlight_t, M_POD_OPLIST)
+#define M_OPL_gui_row_highlight_array_t() M_ARRAY_OPLIST(gui_row_highlight_array, M_POD_OPLIST)
+
 typedef struct gui_t {
     app_t* app;
 
@@ -54,6 +63,8 @@ typedef struct gui_t {
         bool columns_enabled[23];
         bool prev_manual_sort;
         game_selection_t selection;
+        // Drawn after the list, over the widgets in the rows
+        gui_row_highlight_array_t row_highlights;
         // Clicked a game, acted on once released
         bool game_hitbox_click;
         float32_t type_label_width;

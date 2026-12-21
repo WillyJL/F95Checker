@@ -2,6 +2,8 @@
 
 #include "_games_list.h"
 
+#include <dcimgui/dcimgui_internal.h>
+
 static const ImGuiTableColumnFlags
     games_list_ghost_column_flags = ImGuiTableColumnFlags_NoHeaderWidth |
                                     ImGuiTableColumnFlags_NoReorder |
@@ -332,6 +334,7 @@ void gui_ui_games_list(gui_t* gui) {
                                                               gui->ui_state.current_tab->id;
         game_ptr_array_ptr game_array = *game_index_get(gui->ui_state.game_index, tab_id);
 
+        gui_row_highlight_array_reset(gui->ui_state.row_highlights);
         ImGuiListClipper clipper = {0};
         ImGuiListClipper_Begin(
             &clipper,
@@ -347,7 +350,24 @@ void gui_ui_games_list(gui_t* gui) {
             }
         }
 
+        // Tables draw columns in separate channels and merge them when ending, only after that
+        // can something go over all of them. Clipped below the header like the rows.
+        const ImRect clip = ImGui_GetCurrentTable()->Bg2ClipRectForDrawCmd;
+        ImDrawList* draw_list = ImGui_GetWindowDrawList();
         ImGui_EndTable();
+        ImDrawList_PushClipRect(draw_list, clip.Min, clip.Max, false);
+        for each(
+            gui_row_highlight_t*,
+            highlight,
+            gui_row_highlight_array_t,
+            gui->ui_state.row_highlights) {
+            ImDrawList_AddRectFilled(
+                draw_list,
+                (ImVec2){clip.Min.x, highlight->min_y},
+                (ImVec2){clip.Max.x, highlight->max_y},
+                highlight->color);
+        }
+        ImDrawList_PopClipRect(draw_list);
     }
 }
 

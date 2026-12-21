@@ -84,7 +84,18 @@ static void list_env_frame(list_env_t* env) {
     ImGui_Begin("main", NULL, ImGuiWindowFlags_NoTitleBar);
     gui_ui_games_list(&env->gui);
     ImGui_End();
-    ImGui_EndFrame();
+    ImGui_Render();
+    ImVector_ImTextureDataPtr* textures = ImGui_GetDrawData()->Textures;
+    for(int32_t i = 0; textures != NULL && i < textures->Size; i++) {
+        ImTextureData* texture = textures->Data[i];
+        if(texture->Status == ImTextureStatus_WantDestroy) {
+            ImTextureData_SetTexID(texture, 0);
+            ImTextureData_SetStatus(texture, ImTextureStatus_Destroyed);
+        } else if(texture->Status != ImTextureStatus_Destroyed) {
+            ImTextureData_SetTexID(texture, 1);
+            ImTextureData_SetStatus(texture, ImTextureStatus_OK);
+        }
+    }
 }
 
 TEST(row_click_selects) {
@@ -173,4 +184,36 @@ TEST(row_context_menu) {
     CHECK(single);
     CHECK(closed);
     CHECK(multi);
+}
+
+// Whether some draw list ends with this color, so it's drawn over everything before it
+static bool list_env_drawn_last(ImU32 color) {
+    const ImDrawData* draw_data = ImGui_GetDrawData();
+    for(int32_t i = 0; i < draw_data->CmdLists.Size; i++) {
+        const ImVector_ImDrawVert* vtx = &draw_data->CmdLists.Data[i]->VtxBuffer;
+        if(vtx->Size > 0 && vtx->Data[vtx->Size - 1].col == color) return true;
+    }
+    return false;
+}
+
+TEST(selection_over_widgets) {
+    list_env_t env;
+    list_env_init(&env);
+    for(game_id_t id = 1; id <= 3; id++) {
+        game_t* game = app_game_create(env.app, id);
+        m_string_printf(game->name, "Game %d", id);
+        m_string_set(game->version, "1.0");
+    }
+    game_selection_set(&env.gui.ui_state.selection, 2, true);
+    for(int32_t i = 0; i < 3; i++) {
+        list_env_frame(&env);
+    }
+
+    const ImColor4 accent = env.gui.style->Colors[ImGuiCol_ButtonHovered];
+    const ImU32 color = ImGui_GetColorU32ImVec4(
+        gui_ui_color_alpha(&env.gui, accent, accent.w * 0.5f));
+    const bool drawn_last = list_env_drawn_last(color);
+
+    list_env_free(&env);
+    CHECK(drawn_last);
 }

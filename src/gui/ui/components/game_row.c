@@ -153,20 +153,37 @@ void gui_ui_game_row(gui_t* gui, game_t* game, game_ptr_array_ptr shown) {
     // Drawn last, so the widgets in the row get their clicks first
     ImGui_SameLine();
     ImGui_SetCursorPosY(ImGui_GetCursorPosY() - gui->style->FramePadding.y);
-    if(game_selection_contains(&gui->ui_state.selection, game->id)) {
-        const ImColor4 accent = gui->style->Colors[ImGuiCol_ButtonHovered];
-        ImGui_TableSetBgColor(
-            ImGuiTableBgTarget_RowBg1,
-            ImGui_GetColorU32ImVec4(gui_ui_color_alpha(gui, accent, accent.w * 0.5f)),
-            -1);
-    }
+    // The selectable would draw its hover color under the widgets, the list draws it over them
     ImGui_PushStyleVar(ImGuiStyleVar_Alpha, gui->style->Alpha * 0.25f);
+    ImGui_PushStyleColor4(ImGuiCol_HeaderHovered, (ImColor4){});
+    ImGui_PushStyleColor4(ImGuiCol_HeaderActive, (ImColor4){});
     ImGui_SelectableEx(
         "###game_hitbox",
         false,
         ImGuiSelectableFlags_SpanAllColumns,
         (ImVec2){0.0f, ImGui_GetFrameHeight()});
+    ImGui_PopStyleColorEx(2);
     ImGui_PopStyleVar();
+    const float32_t min_y = ImGui_GetItemRectMin().y;
+    const float32_t max_y = ImGui_GetItemRectMax().y;
+    if(game_selection_contains(&gui->ui_state.selection, game->id)) {
+        const ImColor4 accent = gui->style->Colors[ImGuiCol_ButtonHovered];
+        *gui_row_highlight_array_push_new(gui->ui_state.row_highlights) = (gui_row_highlight_t){
+            .min_y = min_y,
+            .max_y = max_y,
+            .color = ImGui_GetColorU32ImVec4(gui_ui_color_alpha(gui, accent, accent.w * 0.5f)),
+        };
+    }
+    if(ImGui_IsItemHovered(ImGuiHoveredFlags_None)) {
+        const ImColor4
+            hover = gui->style->Colors
+                        [ImGui_IsItemActive() ? ImGuiCol_HeaderActive : ImGuiCol_HeaderHovered];
+        *gui_row_highlight_array_push_new(gui->ui_state.row_highlights) = (gui_row_highlight_t){
+            .min_y = min_y,
+            .max_y = max_y,
+            .color = ImGui_GetColorU32ImVec4(gui_ui_color_alpha(gui, hover, hover.w * 0.25f)),
+        };
+    }
     gui_ui_game_hitbox_events(gui, game, shown, true);
 
     ImGui_PopID();
