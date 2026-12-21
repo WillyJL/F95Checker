@@ -71,12 +71,12 @@ void game_free(game_t* game);
 // Score pulled towards 0 when there are few votes
 float64_t game_score_weighted(const game_t* game);
 
-// Like the finished checkbox: finishes the installed version, or the latest if none is installed,
-// and only unfinishes when that one is already finished. True if the game became finished.
-bool game_toggle_finished(game_t* game);
-// Like the installed checkbox: installs the latest version, which also clears the updated flag,
-// and only uninstalls when that one is already installed. True if the game became installed.
-bool game_toggle_installed(game_t* game);
+// Finished the installed version, or the latest if none is installed
+bool game_installed_finished(const game_t* game);
+// Finishing marks the installed version, or the latest if none is installed. True if it changed.
+bool game_set_finished(game_t* game, bool finished);
+// Installing marks the latest version and clears the updated flag. True if it changed.
+bool game_set_installed(game_t* game, bool installed);
 
 // For the clipboard, BBCode links show the name
 void game_url_format(const game_t* game, bool bbcode, m_string_ptr out);

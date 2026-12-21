@@ -128,3 +128,49 @@ TEST(row_click_selects) {
     CHECK(second);
     CHECK_INT(count_after_delete, 0);
 }
+
+static void list_env_right_click(list_env_t* env, size_t row) {
+    const ImGuiStyle* style = env->gui.style;
+    const float32_t header_height = ImGui_GetTextLineHeight() + style->CellPadding.y * 2;
+    const float32_t row_height = ImGui_GetFrameHeight() + style->CellPadding.y * 2;
+    const float32_t y = style->WindowPadding.y + header_height + row_height * (row + 0.5f);
+    ImGuiIO_AddMousePosEvent(env->gui.io, 640.0f, y);
+    list_env_frame(env);
+    ImGuiIO_AddMouseButtonEvent(env->gui.io, 1, true);
+    list_env_frame(env);
+    ImGuiIO_AddMouseButtonEvent(env->gui.io, 1, false);
+    for(int32_t i = 0; i < 3; i++) {
+        list_env_frame(env);
+    }
+}
+
+TEST(row_context_menu) {
+    list_env_t env;
+    list_env_init(&env);
+    for(game_id_t id = 1; id <= 3; id++) {
+        game_t* game = app_game_create(env.app, id);
+        m_string_printf(game->name, "Game %d", id);
+        m_string_set(game->version, "1.0");
+    }
+    for(int32_t i = 0; i < 3; i++) {
+        list_env_frame(&env);
+    }
+
+    list_env_right_click(&env, 0);
+    const bool single = ImGui_IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+    ImGuiIO_AddKeyEvent(env.gui.io, ImGuiKey_Escape, true);
+    list_env_frame(&env);
+    ImGuiIO_AddKeyEvent(env.gui.io, ImGuiKey_Escape, false);
+    list_env_frame(&env);
+    const bool closed = !ImGui_IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+
+    game_selection_set(&env.gui.ui_state.selection, 1, true);
+    game_selection_set(&env.gui.ui_state.selection, 3, true);
+    list_env_right_click(&env, 2);
+    const bool multi = ImGui_IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+
+    list_env_free(&env);
+    CHECK(single);
+    CHECK(closed);
+    CHECK(multi);
+}

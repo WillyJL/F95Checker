@@ -3,6 +3,8 @@
 #include "../../gui.h"
 
 void gui_ui_bottom_bar(gui_t* gui);
+// NULL for the selected games
+void gui_ui_game_context_menu(gui_t* gui, game_t* game);
 void gui_ui_game_icons(gui_t* gui, game_t* game);
 // Shown are the games in the order they are drawn
 void gui_ui_game_row(gui_t* gui, game_t* game, game_ptr_array_ptr shown);

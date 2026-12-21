@@ -141,3 +141,27 @@ TEST(rating_click) {
     CHECK_FLOAT(reset, 0.0f);
     CHECK_FLOAT(from_negative, 5.0f);
 }
+
+TEST(set_finished_installed_events) {
+    widgets_env_t env;
+    widgets_env_init(&env);
+    game_t* game = app_game_create(env.app, 1);
+    m_string_set(game->version, "1.0");
+    game->updated = true;
+
+    // Only actual changes add events, setting many at once can hit games that already were
+    gui_ui_game_set_finished(&env.gui, game, true);
+    gui_ui_game_set_finished(&env.gui, game, true);
+    gui_ui_game_set_installed(&env.gui, game, true);
+    gui_ui_game_set_installed(&env.gui, game, true);
+    gui_ui_game_set_finished(&env.gui, game, false);
+    gui_ui_game_set_installed(&env.gui, game, false);
+    const size_t events = game_timeline_event_list_size(game->timeline_events);
+    const bool updated = game->updated;
+    const bool empty = m_string_empty_p(game->finished) && m_string_empty_p(game->installed);
+
+    widgets_env_free(&env);
+    CHECK_INT(events, 2);
+    CHECK(!updated);
+    CHECK(empty);
+}

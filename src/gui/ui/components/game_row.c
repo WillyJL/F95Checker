@@ -118,10 +118,10 @@ void gui_ui_game_row(gui_t* gui, game_t* game, game_ptr_array_ptr shown) {
             gui_ui_game_added_on(gui, game);
             break;
         case GAMES_LIST_COLUMN_FINISHED_CHECKBOX:
-            gui_ui_game_finished_checkbox(gui, game);
+            gui_ui_game_finished_checkbox(gui, game, "");
             break;
         case GAMES_LIST_COLUMN_INSTALLED_CHECKBOX:
-            gui_ui_game_installed_checkbox(gui, game);
+            gui_ui_game_installed_checkbox(gui, game, "");
             break;
         case GAMES_LIST_COLUMN_RATING:
             gui_ui_game_rating(gui, game);

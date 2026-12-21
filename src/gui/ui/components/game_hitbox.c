@@ -66,5 +66,11 @@ void gui_ui_game_hitbox_events(gui_t* gui, game_t* game, game_ptr_array_ptr show
         ImGui_EndDragDropTarget();
     }
 
-    // TODO: right click context menu
+    // The menu stays usable while other popups open on top of it
+    if((gui_ui_is_topmost(gui) || ImGui_IsPopupOpen("###game_context", ImGuiPopupFlags_None)) &&
+       ImGui_BeginPopupContextItemEx("###game_context", ImGuiPopupFlags_MouseButtonRight)) {
+        const bool selected = game_selection_contains(&gui->ui_state.selection, game->id);
+        gui_ui_game_context_menu(gui, selected ? NULL : game);
+        ImGui_EndPopup();
+    }
 }

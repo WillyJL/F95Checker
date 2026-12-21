@@ -3,55 +3,54 @@
 
 #include "game/game.h"
 
-TEST(toggle_finished) {
+TEST(set_finished) {
     game_t* game = game_init();
     m_string_set(game->version, "1.0");
 
-    // Not installed finishes the latest
-    const bool finished = game_toggle_finished(game);
-    const bool unfinished = !game_toggle_finished(game);
-    const bool empty = m_string_empty_p(game->finished);
+    // Not installed finishes the latest, only once
+    const bool finished = game_set_finished(game, true);
+    const bool finished_again = game_set_finished(game, true);
+    const bool latest = game_installed_finished(game);
+    const bool unfinished = game_set_finished(game, false);
+    const bool unfinished_again = game_set_finished(game, false);
 
-    // Installed older version finishes that one, and an older finished one gets replaced
+    // Installed older version finishes that one, replacing an even older finished one
     m_string_set(game->installed, "0.9");
     m_string_set(game->finished, "0.8");
-    const bool replaced = game_toggle_finished(game);
+    const bool outdated = !game_installed_finished(game);
+    const bool replaced = game_set_finished(game, true);
     m_string_t replaced_version;
     m_string_init_set(replaced_version, game->finished);
-    // Finished but outdated compared to installed, so not unfinished
-    m_string_set(game->installed, "1.0");
-    const bool updated = game_toggle_finished(game);
-    m_string_t updated_version;
-    m_string_init_set(updated_version, game->finished);
     game_free(game);
 
     CHECK(finished);
+    CHECK(!finished_again);
+    CHECK(latest);
     CHECK(unfinished);
-    CHECK(empty);
+    CHECK(!unfinished_again);
+    CHECK(outdated);
     CHECK(replaced);
     CHECK_MSTR(replaced_version, "0.9");
-    CHECK(updated);
-    CHECK_MSTR(updated_version, "1.0");
     m_string_clear(replaced_version);
-    m_string_clear(updated_version);
 }
 
-TEST(toggle_installed) {
+TEST(set_installed) {
     game_t* game = game_init();
     m_string_set(game->version, "1.0");
     game->updated = true;
 
-    const bool installed = game_toggle_installed(game);
+    const bool installed = game_set_installed(game, true);
     m_string_t installed_version;
     m_string_init_set(installed_version, game->installed);
     const bool updated_cleared = !game->updated;
-    const bool uninstalled = !game_toggle_installed(game);
-    const bool empty = m_string_empty_p(game->installed);
+    const bool installed_again = game_set_installed(game, true);
+    const bool uninstalled = game_set_installed(game, false);
+    const bool uninstalled_again = game_set_installed(game, false);
 
-    // Outdated installs get upgraded instead of uninstalled
+    // Outdated installs get upgraded
     m_string_set(game->installed, "0.9");
     game->updated = true;
-    const bool upgraded = game_toggle_installed(game);
+    const bool upgraded = game_set_installed(game, true);
     m_string_t upgraded_version;
     m_string_init_set(upgraded_version, game->installed);
     const bool upgraded_cleared = !game->updated;
@@ -60,8 +59,9 @@ TEST(toggle_installed) {
     CHECK(installed);
     CHECK_MSTR(installed_version, "1.0");
     CHECK(updated_cleared);
+    CHECK(!installed_again);
     CHECK(uninstalled);
-    CHECK(empty);
+    CHECK(!uninstalled_again);
     CHECK(upgraded);
     CHECK_MSTR(upgraded_version, "1.0");
     CHECK(upgraded_cleared);

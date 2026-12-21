@@ -48,25 +48,35 @@ float64_t game_score_weighted(const game_t* game) {
            (game->votes + prior_votes);
 }
 
-bool game_toggle_finished(game_t* game) {
+bool game_installed_finished(const game_t* game) {
     const m_string_t* current = m_string_empty_p(game->installed) ? &game->version :
                                                                     &game->installed;
-    if(m_string_equal_p(game->finished, *current)) {
-        m_string_reset(game->finished);
-        return false;
+    return m_string_equal_p(game->finished, *current);
+}
+
+bool game_set_finished(game_t* game, bool finished) {
+    if(finished) {
+        if(game_installed_finished(game)) return false;
+        // Also replaces an older finished version
+        m_string_set(
+            game->finished,
+            m_string_empty_p(game->installed) ? game->version : game->installed);
+        return true;
     }
-    // Also replaces an older finished version
-    m_string_set(game->finished, *current);
+    if(m_string_empty_p(game->finished)) return false;
+    m_string_reset(game->finished);
     return true;
 }
 
-bool game_toggle_installed(game_t* game) {
-    if(m_string_equal_p(game->installed, game->version)) {
-        m_string_reset(game->installed);
-        return false;
+bool game_set_installed(game_t* game, bool installed) {
+    if(installed) {
+        if(m_string_equal_p(game->installed, game->version)) return false;
+        m_string_set(game->installed, game->version);
+        game->updated = false;
+        return true;
     }
-    m_string_set(game->installed, game->version);
-    game->updated = false;
+    if(m_string_empty_p(game->installed)) return false;
+    m_string_reset(game->installed);
     return true;
 }
 
