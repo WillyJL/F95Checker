@@ -6,6 +6,7 @@
 #include <SDL3/SDL.h>
 
 #include "app/app.h"
+#include "ui/popup.h"
 
 typedef struct gui_t {
     app_t* app;
@@ -49,6 +50,8 @@ typedef struct gui_t {
         float32_t ghost_columns_enabled_count;
         bool columns_enabled[22];
         bool prev_manual_sort;
+        gui_popup_ptr_list_t popups;
+        uint64_t popups_next_id;
     } ui_state;
 
     struct {

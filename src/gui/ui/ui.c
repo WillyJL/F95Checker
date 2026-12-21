@@ -11,6 +11,7 @@ void gui_ui_init(gui_t* gui) {
     gui->ui_state.is_filtering = false;
     gui->ui_state.ghost_columns_enabled_count = 0;
     gui->ui_state.prev_manual_sort = false;
+    gui_ui_popups_init(gui);
 }
 
 float32_t gui_ui_size(gui_t* gui, float32_t size) {
@@ -56,6 +57,10 @@ bool gui_ui_should_close_weak_modal(gui_t* gui) {
     if(ImGui_IsMouseClicked(ImGuiMouseButton_Left)) {
         ImVec2 window_pos = ImGui_GetWindowPos();
         ImVec2 window_size = ImGui_GetWindowSize();
+        // The size isn't known yet when just opened, possibly by this same click
+        if(window_size.x <= 50.0f || window_size.y <= 50.0f) {
+            return false;
+        }
         if(!ImGui_IsMouseHoveringRectEx(
                window_pos,
                (ImVec2){window_pos.x + window_size.x, window_pos.y + window_size.y},
@@ -201,6 +206,8 @@ void gui_ui_draw(gui_t* gui) {
 
     // FIXME: status/watermark text
 
+    gui_ui_popups(gui);
+
     return;
 
     ImGui_Text("Hello, World!");
@@ -336,5 +343,6 @@ void gui_ui_draw(gui_t* gui) {
 }
 
 void gui_ui_free(gui_t* gui) {
+    gui_ui_popups_free(gui);
     game_index_clear(gui->ui_state.game_index);
 }
