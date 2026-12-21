@@ -52,15 +52,15 @@ const games_list_column_info_t games_list_column[] = {
         {
             .icon = "",
             .label = "-----------------------------------",
-            .header = "##-----------------------------------",
+            .header = "##---------------------------------",
             .flags = games_list_ghost_column_flags | ImGuiTableColumnFlags_NoHide,
             .ghost = true,
         },
-    [GAMES_LIST_COLUMN_LAUNCH_BUTTON] =
+    [GAMES_LIST_COLUMN_PLAY_BUTTON] =
         {
             .icon = mdi_play,
-            .label = mdi_play " Launch Button",
-            .header = "##Launch Button",
+            .label = mdi_play " Play Button",
+            .header = "##Play Button",
             .flags = ImGuiTableColumnFlags_NoSort | ImGuiTableColumnFlags_NoResize,
         },
     [GAMES_LIST_COLUMN_TYPE] =
@@ -117,7 +117,7 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_FINISHED_CHECKBOX] =
         {
             .icon = mdi_flag_checkered,
-            .label = mdi_flag_checkered " Finished Checkbox",
+            .label = mdi_flag_checkered " Finished",
             .header = mdi_flag_checkered,
             .flags = ImGuiTableColumnFlags_NoResize,
             .sort_key = GAME_SORT_KEY_FINISHED,
@@ -125,7 +125,7 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_INSTALLED_CHECKBOX] =
         {
             .icon = mdi_download,
-            .label = mdi_download " Installed Checkbox",
+            .label = mdi_download " Installed",
             .header = mdi_download,
             .flags = ImGuiTableColumnFlags_NoResize,
             .sort_key = GAME_SORT_KEY_INSTALLED,
@@ -147,26 +147,26 @@ const games_list_column_info_t games_list_column[] = {
             .flags = ImGuiTableColumnFlags_DefaultHide | ImGuiTableColumnFlags_WidthStretch,
             .sort_key = GAME_SORT_KEY_NOTES,
         },
-    [GAMES_LIST_COLUMN_OPEN_URL_BUTTON] =
+    [GAMES_LIST_COLUMN_OPEN_THREAD_BUTTON] =
         {
             .icon = mdi_open_in_new,
-            .label = mdi_open_in_new " Open URL Button",
-            .header = "##Open URL Button",
+            .label = mdi_open_in_new " Open Thread",
+            .header = "##Open Thread",
             .flags = ImGuiTableColumnFlags_NoSort | ImGuiTableColumnFlags_NoResize,
         },
-    [GAMES_LIST_COLUMN_COPY_URL_BUTTON] =
+    [GAMES_LIST_COLUMN_COPY_LINK_BUTTON] =
         {
             .icon = mdi_content_copy,
-            .label = mdi_content_copy " Copy URL Button",
-            .header = "##Copy URL Button",
+            .label = mdi_content_copy " Copy Link",
+            .header = "##Copy Link",
             .flags = ImGuiTableColumnFlags_DefaultHide | ImGuiTableColumnFlags_NoSort |
                      ImGuiTableColumnFlags_NoResize,
         },
     [GAMES_LIST_COLUMN_OPEN_FOLDER_BUTTON] =
         {
             .icon = mdi_folder_open_outline,
-            .label = mdi_folder_open_outline " Open Folder Button",
-            .header = "##Open Folder Button",
+            .label = mdi_folder_open_outline " Open Folder",
+            .header = "##Open Folder",
             .flags = ImGuiTableColumnFlags_DefaultHide | ImGuiTableColumnFlags_NoSort |
                      ImGuiTableColumnFlags_NoResize,
         },
