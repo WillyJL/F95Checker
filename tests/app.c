@@ -276,3 +276,34 @@ TEST(msgbox_queue) {
     app_free(app);
     test_temp_dir_free(dir);
 }
+
+static void proxy_setting_done(void* ctx, net_response_t* response) {
+    m_string_set(*(m_string_t*)ctx, response->error_message);
+}
+
+TEST(proxy_setting_applies) {
+    fixture_t f;
+    fixture_init(&f);
+    m_string_t message;
+    m_string_init(message);
+    f.app->settings->proxy_type = PROXY_TYPE_SOCKS5;
+    app_setting_changed(f.app, DB_SETTINGS_COLUMN_proxy_type);
+    // Also when loaded from the db
+    for(int32_t i = 0; i < 2; i++) {
+        m_string_reset(message);
+        net_submit(
+            f.app->net,
+            &(net_request_params_t){
+                .url = "http://127.0.0.1:1/",
+                .done = proxy_setting_done,
+                .ctx = &message,
+            });
+        while(net_pending(f.app->net) > 0) {
+            plat_run_tick();
+        }
+        CHECK_MSTR(message, "Proxy host is not set");
+        fixture_reopen(&f);
+    }
+    m_string_clear(message);
+    fixture_free(&f);
+}

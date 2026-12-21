@@ -1,4 +1,4 @@
-#include "app.h"
+#include "_app.h"
 
 #define PFX "App"
 
@@ -55,12 +55,15 @@ app_t* app_init(plat_path_t* data_dir) {
     app->games_generation = 0;
 
     app->jobs = jobs_init(APP_JOBS_THREADS);
+    app->net = net_init();
+    app_net_configure(app);
     return app;
 }
 
 void app_free(app_t* app) {
     PLAT_LOG_D(PFX, "Freeing...");
-    // Finishing jobs can still use the rest of the app
+    // Finishing requests and jobs can still use the rest of the app
+    net_free(app->net);
     jobs_free(app->jobs);
 
     for each(msgbox_t**, msgbox, msgbox_ptr_list_t, app->msgboxes) {

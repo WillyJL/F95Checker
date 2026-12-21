@@ -1,5 +1,49 @@
-#include "app.h"
+#include "_app.h"
+
+static net_proxy_t app_net_proxy(proxy_type_t proxy_type) {
+    switch(proxy_type) {
+    case PROXY_TYPE_SOCKS4:
+        return NET_PROXY_SOCKS4;
+    case PROXY_TYPE_SOCKS5:
+        return NET_PROXY_SOCKS5;
+    case PROXY_TYPE_HTTP:
+        return NET_PROXY_HTTP;
+    case PROXY_TYPE_DISABLED:
+        break;
+    }
+    return NET_PROXY_NONE;
+}
+
+void app_net_configure(app_t* app) {
+    const settings_t* settings = app->settings;
+    const net_config_t config = {
+        .proxy = app_net_proxy(settings->proxy_type),
+        .proxy_host = m_string_get_cstr(settings->proxy_host),
+        .proxy_port = settings->proxy_port,
+        .proxy_username = m_string_get_cstr(settings->proxy_username),
+        .proxy_password = m_string_get_cstr(settings->proxy_password),
+        .timeout = settings->request_timeout,
+        .attempts = settings->max_retries + 1,
+        .insecure_ssl = settings->insecure_ssl,
+    };
+    net_configure(app->net, &config);
+}
 
 void app_setting_changed(app_t* app, db_settings_column_t column) {
     db_save_setting(app->db, app->settings, column);
+
+    switch(column) {
+    case DB_SETTINGS_COLUMN_insecure_ssl:
+    case DB_SETTINGS_COLUMN_max_retries:
+    case DB_SETTINGS_COLUMN_proxy_type:
+    case DB_SETTINGS_COLUMN_proxy_host:
+    case DB_SETTINGS_COLUMN_proxy_port:
+    case DB_SETTINGS_COLUMN_proxy_username:
+    case DB_SETTINGS_COLUMN_proxy_password:
+    case DB_SETTINGS_COLUMN_request_timeout:
+        app_net_configure(app);
+        break;
+    default:
+        break;
+    }
 }

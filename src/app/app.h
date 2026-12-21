@@ -4,6 +4,7 @@
 #include "db/db.h"
 #include "game/game.h"
 #include "jobs/jobs.h"
+#include "net/net.h"
 #include "settings/settings.h"
 #include "types/cookie.h"
 #include "types/label.h"
@@ -14,6 +15,7 @@ typedef struct app_t {
     browser_list_t browsers;
     db_t* db;
     jobs_t* jobs;
+    net_t* net;
     game_ptr_dict_t games;
     settings_t* settings;
     cookie_dict_t cookies;
