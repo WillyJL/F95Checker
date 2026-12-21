@@ -239,3 +239,18 @@ TEST(button) {
     CHECK(!gui_ui_popup_is_open(&env.gui, "a"));
     popups_env_free(&env);
 }
+
+TEST(msgbox) {
+    popups_env_t env;
+    popups_env_init(&env);
+    popup_state_t state = {};
+    msgbox_t* msgbox = msgbox_init(MSGBOX_LEVEL_ERROR, "Error", "100% %s broken");
+    m_string_set(msgbox->more, "Details");
+    gui_ui_msgbox_push(&env.gui, msgbox, NULL, 0, &state, popup_ctx_free);
+    popups_env_frames(&env);
+    popups_env_click(&env, 5.0f, 5.0f);
+    CHECK_INT(gui_popup_ptr_list_size(env.gui.ui_state.popups), 1);
+    CHECK_INT(state.freed, 0);
+    popups_env_free(&env);
+    CHECK_INT(state.freed, 1);
+}

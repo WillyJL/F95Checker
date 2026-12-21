@@ -258,3 +258,21 @@ TEST(save_burst) {
 
     fixture_free(&f);
 }
+
+TEST(msgbox_queue) {
+    plat_path_t* dir = test_temp_dir_init();
+    app_t* app = app_init(dir);
+    app_msgbox_push(app, msgbox_init(MSGBOX_LEVEL_INFO, "First", ""));
+    app_msgbox_push(app, msgbox_init(MSGBOX_LEVEL_ERROR, "Second", ""));
+    app_msgbox_push(app, msgbox_init(MSGBOX_LEVEL_WARN, "Never shown", ""));
+
+    msgbox_t* first = app_msgbox_pop(app);
+    msgbox_t* second = app_msgbox_pop(app);
+    CHECK_MSTR(first->title, "First");
+    CHECK_MSTR(second->title, "Second");
+    CHECK_INT(second->level, MSGBOX_LEVEL_ERROR);
+    msgbox_free(first);
+    msgbox_free(second);
+    app_free(app);
+    test_temp_dir_free(dir);
+}

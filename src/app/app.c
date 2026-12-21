@@ -50,6 +50,8 @@ app_t* app_init(plat_path_t* data_dir) {
     cookie_dict_init(app->cookies);
     db_load_cookies(app->db, app->cookies);
 
+    msgbox_ptr_list_init(app->msgboxes);
+
     app->games_generation = 0;
 
     app->jobs = jobs_init(APP_JOBS_THREADS);
@@ -60,6 +62,11 @@ void app_free(app_t* app) {
     PLAT_LOG_D(PFX, "Freeing...");
     // Finishing jobs can still use the rest of the app
     jobs_free(app->jobs);
+
+    for each(msgbox_t**, msgbox, msgbox_ptr_list_t, app->msgboxes) {
+        msgbox_free(*msgbox);
+    }
+    msgbox_ptr_list_clear(app->msgboxes);
 
     db_free(app->db);
 

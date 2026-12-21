@@ -7,6 +7,7 @@
 #include "settings/settings.h"
 #include "types/cookie.h"
 #include "types/label.h"
+#include "types/msgbox.h"
 #include "types/tab.h"
 
 typedef struct app_t {
@@ -18,6 +19,8 @@ typedef struct app_t {
     cookie_dict_t cookies;
     label_list_t labels;
     tab_list_t tabs;
+    // Waiting for the gui to show them
+    msgbox_ptr_list_t msgboxes;
 
     // Bumped whenever games change in a way that views built from them need to know about
     uint32_t games_generation;
@@ -28,6 +31,11 @@ plat_path_t* app_default_data_dir();
 // NULL if the app can't start
 app_t* app_init(plat_path_t* data_dir);
 void app_free(app_t* app);
+
+// Takes ownership of msgbox
+void app_msgbox_push(app_t* app, msgbox_t* msgbox);
+// Gives ownership to the caller, NULL if there are none
+msgbox_t* app_msgbox_pop(app_t* app);
 
 void app_setting_changed(app_t* app, db_settings_column_t column);
 

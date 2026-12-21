@@ -206,6 +206,11 @@ void gui_ui_draw(gui_t* gui) {
 
     // FIXME: status/watermark text
 
+    // TODO: when hidden, skip temporary errors and notify about others like Python
+    msgbox_t* msgbox;
+    while((msgbox = app_msgbox_pop(gui->app)) != NULL) {
+        gui_ui_msgbox_push(gui, msgbox, NULL, 0, NULL, NULL);
+    }
     gui_ui_popups(gui);
 
     return;

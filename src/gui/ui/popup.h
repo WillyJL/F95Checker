@@ -2,6 +2,8 @@
 
 #include <plat/plat.h>
 
+#include "types/msgbox.h"
+
 typedef struct gui_t gui_t;
 
 typedef struct {
@@ -55,6 +57,15 @@ M_LIST_DUALF_DEF(gui_popup_ptr_list, gui_popup_t*, M_PTR_OPLIST)
 void gui_ui_popup_push(gui_t* gui, const gui_popup_params_t* params);
 void gui_ui_popup_close(gui_t* gui, const char* id);
 bool gui_ui_popup_is_open(gui_t* gui, const char* id);
+
+// Takes ownership of msgbox and ctx. With no buttons it gets an Ok button.
+void gui_ui_msgbox_push(
+    gui_t* gui,
+    msgbox_t* msgbox,
+    const gui_popup_button_t* buttons,
+    size_t buttons_count,
+    void* ctx,
+    void (*ctx_free)(void* ctx));
 
 void gui_ui_popups_init(gui_t* gui);
 void gui_ui_popups(gui_t* gui);
