@@ -69,6 +69,11 @@ main.c -> gui/ -> app/ -> db/, jobs/, net/ -> game/, settings/, types/, browser/
   and the app still starts in a sandbox. Run sanitizers (`-fsanitize=address,undefined` in a
   separate build dir under `/tmp`) for anything touching memory ownership or threads.
 - Report results faithfully, including what wasn't tested.
+- Keep the upcoming version at the top of `CHANGELOG.md` up to date in the same commit as a change
+  users would notice. Things that come from the rewrite itself (behavior or quality that improved
+  with the C version) are points under the rewrite entry. Anything else that was added, changed or
+  fixed along the way gets its own entry in the usual section. Only list what is done and true,
+  not plans.
 
 ## Commits
 
