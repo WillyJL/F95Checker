@@ -169,6 +169,12 @@ target_link_libraries(${CORE} icons)
 add_subdirectory(lib/json-c EXCLUDE_FROM_ALL)
 target_link_libraries(${CORE} json-c)
 
+# lexbor
+set(LEXBOR_BUILD_SHARED OFF)
+set(LEXBOR_INSTALL_HEADERS OFF)
+add_subdirectory(lib/lexbor EXCLUDE_FROM_ALL)
+target_link_libraries(${CORE} lexbor_static)
+
 # SDL3
 set(SDL_AUDIO OFF)
 set(SDL_CAMERA OFF)
