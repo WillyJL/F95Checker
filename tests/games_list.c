@@ -5,6 +5,8 @@
 #include "gui/ui/components/_games_list.h"
 #include "gui/ui/ui.h"
 
+#include <dcimgui/dcimgui_internal.h>
+
 TEST(versions_format) {
     game_t* game = game_init();
     m_string_set(game->version, "3");
@@ -216,4 +218,73 @@ TEST(selection_over_widgets) {
 
     list_env_free(&env);
     CHECK(drawn_last);
+}
+
+// Middle of the first enabled column in a row, using the only table there is
+static ImVec2 list_env_cell(list_env_t* env, games_list_column_t col, size_t row) {
+    const ImGuiTable* table = &ImGui_GetCurrentContext()->Tables.Buf.Data[0];
+    const ImGuiTableColumn* column = &table->Columns.Data[col];
+    const ImGuiStyle* style = env->gui.style;
+    const float32_t header_height = ImGui_GetTextLineHeight() + style->CellPadding.y * 2;
+    const float32_t row_height = ImGui_GetFrameHeight() + style->CellPadding.y * 2;
+    return (ImVec2){
+        column->WorkMinX + ImGui_GetFrameHeight() / 2,
+        style->WindowPadding.y + header_height + row_height * (row + 0.5f),
+    };
+}
+
+static void list_env_click(list_env_t* env, ImVec2 pos) {
+    ImGuiIO_AddMousePosEvent(env->gui.io, pos.x, pos.y);
+    list_env_frame(env);
+    ImGuiIO_AddMouseButtonEvent(env->gui.io, 0, true);
+    list_env_frame(env);
+    ImGuiIO_AddMouseButtonEvent(env->gui.io, 0, false);
+    list_env_frame(env);
+    list_env_frame(env);
+}
+
+TEST(selecting_takes_row_clicks) {
+    list_env_t env;
+    list_env_init(&env);
+    for(game_id_t id = 1; id <= 3; id++) {
+        game_t* game = app_game_create(env.app, id);
+        m_string_printf(game->name, "Game %d", id);
+        m_string_set(game->version, "1.0");
+    }
+    for(int32_t i = 0; i < 3; i++) {
+        list_env_frame(&env);
+    }
+    game_t* game = *game_ptr_dict_get(env.app->games, 1);
+    const ImVec2 checkbox = list_env_cell(&env, GAMES_LIST_COLUMN_FINISHED_CHECKBOX, 0);
+
+    // Nothing selected, the checkbox gets the click and the hover color stays under it
+    list_env_click(&env, checkbox);
+    const bool finished = !m_string_empty_p(game->finished);
+    const size_t highlights = gui_row_highlight_array_size(env.gui.ui_state.row_highlights);
+    ImGuiIO_AddKeyEvent(env.gui.io, ImGuiKey_LeftCtrl, true);
+    list_env_click(&env, checkbox);
+    ImGuiIO_AddKeyEvent(env.gui.io, ImGuiKey_LeftCtrl, false);
+    list_env_frame(&env);
+    const bool unfinished = m_string_empty_p(game->finished);
+    const size_t ctrl_selected = game_selection_count(&env.gui.ui_state.selection);
+
+    // Selected games, the row takes the click to deselect, with its highlights over the widgets
+    game_selection_set(&env.gui.ui_state.selection, 3, true);
+    ImGuiIO_AddMousePosEvent(env.gui.io, checkbox.x, checkbox.y);
+    list_env_frame(&env);
+    list_env_frame(&env);
+    const size_t selecting_highlights = gui_row_highlight_array_size(
+        env.gui.ui_state.row_highlights);
+    list_env_click(&env, checkbox);
+    const bool still_unfinished = m_string_empty_p(game->finished);
+    const size_t selected = game_selection_count(&env.gui.ui_state.selection);
+
+    list_env_free(&env);
+    CHECK(finished);
+    CHECK_INT(highlights, 0);
+    CHECK(unfinished);
+    CHECK_INT(ctrl_selected, 0);
+    CHECK_INT(selecting_highlights, 2);
+    CHECK(still_unfinished);
+    CHECK_INT(selected, 0);
 }
