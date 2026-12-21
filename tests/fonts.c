@@ -48,6 +48,7 @@ static void fonts_env_free(fonts_env_t* env) {
 TEST(glyphs_and_sizes) {
     fonts_env_t env;
     fonts_env_init(&env);
+    gui_ui_init(&env.gui);
     env.app->settings->interface_scaling = 1.5f;
     gui_ui_apply_styles(&env.gui);
 
@@ -76,5 +77,6 @@ TEST(glyphs_and_sizes) {
     }
     CHECK(ImFont_IsGlyphInFont(env.gui.fonts.base, 0x3000));
     ImGui_EndFrame();
+    gui_ui_free(&env.gui);
     fonts_env_free(&env);
 }

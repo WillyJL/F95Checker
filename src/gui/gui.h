@@ -54,6 +54,8 @@ typedef struct gui_t {
         bool prev_manual_sort;
         gui_popup_ptr_list_t popups;
         uint64_t popups_next_id;
+        // Before any changes or scaling
+        ImGuiStyle default_style;
     } ui_state;
 
     struct {

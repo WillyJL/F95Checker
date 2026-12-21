@@ -11,12 +11,11 @@ void gui_ui_init(gui_t* gui) {
     gui->ui_state.is_filtering = false;
     gui->ui_state.ghost_columns_enabled_count = 0;
     gui->ui_state.prev_manual_sort = false;
+    gui->ui_state.default_style = *gui->style;
     gui_ui_popups_init(gui);
 }
 
 float32_t gui_ui_size(gui_t* gui, float32_t size) {
-    UNUSED(gui);
-
     return size * gui->app->settings->interface_scaling;
 }
 
@@ -58,7 +57,8 @@ bool gui_ui_should_close_weak_modal(gui_t* gui) {
         ImVec2 window_pos = ImGui_GetWindowPos();
         ImVec2 window_size = ImGui_GetWindowSize();
         // The size isn't known yet when just opened, possibly by this same click
-        if(window_size.x <= 50.0f || window_size.y <= 50.0f) {
+        const float32_t min_size = gui_ui_size(gui, 50.0f);
+        if(window_size.x <= min_size || window_size.y <= min_size) {
             return false;
         }
         if(!ImGui_IsMouseHoveringRectEx(
@@ -71,17 +71,48 @@ bool gui_ui_should_close_weak_modal(gui_t* gui) {
     return false;
 }
 
-void gui_ui_apply_styles(gui_t* gui) {
-    gui->io->ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-    gui->io->ConfigDragClickToInputText = true;
-    gui->io->ConfigScrollbarScrollByPage = false;
+// Same as if the whole desktop was scaled. Python only scales text, rounding and its own sizes.
+static void gui_ui_scale_styles(gui_t* gui) {
+    // Dear ImGui rounds these down, they would get too thin or disappear completely
+    float32_t* const lines[] = {
+        &gui->style->ChildBorderSize,
+        &gui->style->FrameBorderSize,
+        &gui->style->InputTextCursorSize,
+        &gui->style->PopupBorderSize,
+        &gui->style->SeparatorSize,
+        &gui->style->TabBarBorderSize,
+        &gui->style->TabBarOverlineSize,
+        &gui->style->TreeLinesSize,
+        &gui->style->WindowBorderSize,
+    };
+    float32_t scaled_lines[ARRAY_LEN(lines)];
+    for(size_t i = 0; i < ARRAY_LEN(lines); i++) {
+        scaled_lines[i] = MAX(gui_ui_size(gui, *lines[i]), 1.0f);
+    }
+
+    ImGuiStyle_ScaleAllSizes(gui->style, gui->app->settings->interface_scaling);
+    for(size_t i = 0; i < ARRAY_LEN(lines); i++) {
+        *lines[i] = scaled_lines[i];
+    }
 
     // Pixel density is handled by Dear ImGui. Display scale isn't applied on platforms where windows
     // are measured in pixels (e.g. X11), same as Python, interface scaling is there for that.
     gui->style->FontScaleMain = gui->app->settings->interface_scaling;
+}
+
+void gui_ui_apply_styles(gui_t* gui) {
+    // Start over, scaling would add up otherwise. Font size is tracked by Dear ImGui while drawing.
+    const float32_t font_size = gui->style->FontSizeBase;
+    *gui->style = gui->ui_state.default_style;
+    gui->style->FontSizeBase = font_size;
+
+    gui->io->ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    gui->io->ConfigDragClickToInputText = true;
+    gui->io->ConfigScrollbarScrollByPage = false;
+
     gui->style->ItemSpacing.x = gui->style->ItemSpacing.y;
-    gui->style->ScrollbarSize = gui_ui_size(gui, 10.0f);
-    gui->style->FrameBorderSize = gui_ui_size(gui, 1.0f);
+    gui->style->ScrollbarSize = 10.0f;
+    gui->style->FrameBorderSize = 1.0f;
     gui->style->Colors[ImGuiCol_ModalWindowDimBg] = (ImColor4){0.0f, 0.0f, 0.0f, 0.5f};
     gui->style->Colors[ImGuiCol_TableBorderStrong] = (ImColor4){0.0f, 0.0f, 0.0f, 0.0f};
 
@@ -149,7 +180,7 @@ void gui_ui_apply_styles(gui_t* gui) {
         gui->style->ScrollbarRounding =
         gui->style->TabRounding =
         gui->style->WindowRounding =
-    gui_ui_size(gui, (float32_t)gui->app->settings->style_corner_radius);
+    (float32_t)gui->app->settings->style_corner_radius;
     // clang-format on
 
     // clang-format off
@@ -161,6 +192,8 @@ void gui_ui_apply_styles(gui_t* gui) {
         gui->style->Colors[ImGuiCol_TextDisabled] =
     gui->app->settings->style_text_dim;
     // clang-format on
+
+    gui_ui_scale_styles(gui);
 }
 
 void gui_ui_draw(gui_t* gui) {

@@ -231,6 +231,26 @@ TEST(weak_survives_click_that_opened_it) {
     popups_env_free(&env);
 }
 
+TEST(weak_survives_click_that_opened_it_scaled) {
+    const float32_t scales[] = {0.5f, 4.0f};
+    for(size_t i = 0; i < ARRAY_LEN(scales); i++) {
+        popups_env_t env;
+        popups_env_init(&env);
+        env.app->settings->interface_scaling = scales[i];
+        gui_ui_apply_styles(&env.gui);
+        popup_state_t state = {};
+        ImGuiIO_AddMousePosEvent(env.gui.io, 5.0f, 5.0f);
+        popups_env_frame(&env);
+        gui_popup_params_t params = popup_params("weak", &state);
+        params.weak = true;
+        gui_ui_popup_push(&env.gui, &params);
+        ImGuiIO_AddMouseButtonEvent(env.gui.io, 0, true);
+        popups_env_frame(&env);
+        CHECK(gui_ui_popup_is_open(&env.gui, "weak"));
+        popups_env_free(&env);
+    }
+}
+
 TEST(button) {
     popups_env_t env;
     popups_env_init(&env);
