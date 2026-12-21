@@ -319,3 +319,65 @@ TEST(msgbox_keeps_size) {
     CHECK_FLOAT(window->Size.y, open.y);
     popups_env_free(&env);
 }
+
+// Buttons are right aligned, so the one before the last is left of it
+static void popups_env_click_second_last_button(popups_env_t* env, const char* last_text) {
+    const ImGuiWindow* window = ImGui_GetTopMostPopupModal();
+    const ImGuiStyle* style = env->gui.style;
+    const float32_t last_width = ImGui_CalcTextSize(last_text).x + style->FramePadding.x * 2;
+    popups_env_click(
+        env,
+        window->Pos.x + window->Size.x - style->WindowPadding.x - last_width -
+            style->ItemSpacing.x - 5.0f,
+        window->Pos.y + window->Size.y - style->WindowPadding.y - 5.0f);
+}
+
+TEST(games_remove_without_confirm) {
+    popups_env_t env;
+    popups_env_init(&env);
+    env.app->settings->confirm_on_remove = false;
+    game_t* game = app_game_create(env.app, 1);
+
+    // Removed only after the frame, the caller is probably still drawing it
+    gui_ui_games_remove(&env.gui, &game, 1);
+    CHECK_INT(gui_popup_ptr_list_size(env.gui.ui_state.popups), 0);
+    CHECK(game_ptr_dict_get(env.app->games, 1) != NULL);
+    plat_run_tick();
+    CHECK(game_ptr_dict_get(env.app->games, 1) == NULL);
+
+    popups_env_free(&env);
+}
+
+TEST(games_remove_confirm) {
+    popups_env_t env;
+    popups_env_init(&env);
+    env.app->settings->confirm_on_remove = true;
+    game_t* games[] = {app_game_create(env.app, 1), app_game_create(env.app, 2)};
+
+    // No keeps them
+    gui_ui_games_remove(&env.gui, games, 1);
+    popups_env_frames(&env);
+    CHECK_INT(gui_popup_ptr_list_size(env.gui.ui_state.popups), 1);
+    const ImGuiWindow* window = ImGui_GetTopMostPopupModal();
+    popups_env_click(
+        &env,
+        window->Pos.x + window->Size.x - env.gui.style->WindowPadding.x - 5.0f,
+        window->Pos.y + window->Size.y - env.gui.style->WindowPadding.y - 5.0f);
+    plat_run_tick();
+    popups_env_frames(&env);
+    CHECK_INT(gui_popup_ptr_list_size(env.gui.ui_state.popups), 0);
+    CHECK_INT(game_ptr_dict_size(env.app->games), 2);
+
+    // Yes removes them, skipping one that is already gone
+    gui_ui_games_remove(&env.gui, games, ARRAY_LEN(games));
+    app_game_delete(env.app, games[0]);
+    popups_env_frames(&env);
+    popups_env_click_second_last_button(&env, mdi_cancel " No");
+    CHECK_INT(game_ptr_dict_size(env.app->games), 1);
+    plat_run_tick();
+    CHECK_INT(game_ptr_dict_size(env.app->games), 0);
+    popups_env_frames(&env);
+    CHECK_INT(gui_popup_ptr_list_size(env.gui.ui_state.popups), 0);
+
+    popups_env_free(&env);
+}
