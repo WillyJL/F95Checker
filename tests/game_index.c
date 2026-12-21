@@ -68,6 +68,17 @@ static const char* fixture_ids(fixture_t* f, tab_id_t tab_id) {
     return buf;
 }
 
+TEST(sort_empty) {
+    fixture_t f;
+    fixture_init(&f);
+    fixture_add_tab(&f, 5);
+    const game_sort_spec_t specs[] = {{GAME_SORT_KEY_NAME, true}};
+    fixture_rebuild(&f, specs, ARRAY_LEN(specs));
+    CHECK_STR(fixture_ids(&f, TAB_ID_NULL), "");
+    CHECK_STR(fixture_ids(&f, 5), "");
+    fixture_free(&f);
+}
+
 TEST(sort_name) {
     fixture_t f;
     fixture_init(&f);

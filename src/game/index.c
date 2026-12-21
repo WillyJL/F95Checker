@@ -92,6 +92,9 @@ static void game_index_sort_array(
     game_ptr_array_ptr game_array,
     const game_sort_spec_t* sort_specs,
     size_t sort_specs_count) {
+    // Empty arrays have no storage, and qsort() doesn't accept NULL
+    if(game_ptr_array_empty_p(game_array)) return;
+
     game_index_sort_specs = sort_specs;
     game_index_sort_specs_count = sort_specs_count;
     game_ptr_array_special_sort(game_array, game_index_compare);
