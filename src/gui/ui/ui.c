@@ -155,6 +155,7 @@ void gui_ui_apply_styles(gui_t* gui) {
 
     // clang-format off
         gui->style->Colors[ImGuiCol_Button] =
+        gui->style->Colors[ImGuiCol_CheckboxSelectedBg] =
         gui->style->Colors[ImGuiCol_ChildBg] =
         gui->style->Colors[ImGuiCol_FrameBg] =
         gui->style->Colors[ImGuiCol_Header] =

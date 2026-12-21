@@ -5,7 +5,9 @@ bool gui_ui_checkbox(gui_t* gui, const char* label, bool* value) {
 
     if(patch_colors) {
         ImGui_PushStyleColor4(ImGuiCol_CheckMark, gui->style->Colors[ImGuiCol_WindowBg]);
-        ImGui_PushStyleColor4(ImGuiCol_FrameBg, gui->style->Colors[ImGuiCol_ButtonHovered]);
+        ImGui_PushStyleColor4(
+            ImGuiCol_CheckboxSelectedBg,
+            gui->style->Colors[ImGuiCol_ButtonHovered]);
         ImGui_PushStyleColor4(ImGuiCol_FrameBgHovered, gui->style->Colors[ImGuiCol_ButtonHovered]);
     }
 
