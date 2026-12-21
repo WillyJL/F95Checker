@@ -11,7 +11,8 @@ typedef struct {
     gui_t gui;
 } fonts_env_t;
 
-static void fonts_env_context_init(fonts_env_t* env) {
+// System fallbacks are looked up unless some are given
+static void fonts_env_context_init(fonts_env_t* env, const sysfont_fallbacks_t* fallbacks) {
     ImGui_CreateContext(NULL);
     env->gui.io = ImGui_GetIO();
     env->gui.style = ImGui_GetStyle();
@@ -19,7 +20,12 @@ static void fonts_env_context_init(fonts_env_t* env) {
     env->gui.io->DisplaySize = (ImVec2){1280.0f, 720.0f};
     env->gui.io->DeltaTime = 1.0f / 60.0f;
     env->gui.io->BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-    gui_fonts_init(&env->gui);
+    if(fallbacks != NULL) {
+        env->gui.fonts.fallbacks = *fallbacks;
+        gui_fonts_load(&env->gui);
+    } else {
+        gui_fonts_init(&env->gui);
+    }
 }
 
 static void fonts_env_context_free(fonts_env_t* env) {
@@ -32,11 +38,11 @@ static void fonts_env_context_free(fonts_env_t* env) {
     ImGui_DestroyContext(NULL);
 }
 
-static void fonts_env_init(fonts_env_t* env) {
+static void fonts_env_init(fonts_env_t* env, const sysfont_fallbacks_t* fallbacks) {
     env->dir = test_temp_dir_init();
     env->app = app_init(env->dir);
     env->gui = (gui_t){.app = env->app};
-    fonts_env_context_init(env);
+    fonts_env_context_init(env, fallbacks);
 }
 
 static void fonts_env_free(fonts_env_t* env) {
@@ -47,7 +53,7 @@ static void fonts_env_free(fonts_env_t* env) {
 
 TEST(glyphs_and_sizes) {
     fonts_env_t env;
-    fonts_env_init(&env);
+    fonts_env_init(&env, NULL);
     gui_ui_init(&env.gui);
     env.app->settings->interface_scaling = 1.5f;
     gui_ui_apply_styles(&env.gui);
@@ -81,9 +87,67 @@ TEST(glyphs_and_sizes) {
     fonts_env_free(&env);
 }
 
+// A bundled font as fallback, the mono font is the only one without it
+static sysfont_fallbacks_t fonts_test_fallbacks(sysfont_weight_t weight) {
+    sysfont_fallbacks_t fallbacks = {0};
+    sysfont_t* font = &fallbacks.fonts[weight][fallbacks.count[weight]++];
+    font->path = plat_path_init(TEST_FONTS_DIR);
+    plat_path_join(font->path, "materialdesignicons-webfont.7.4.47.ttf");
+    font->data = plat_path_map(font->path, &font->size);
+    return fallbacks;
+}
+
+TEST(fallbacks_by_weight) {
+    for(sysfont_weight_t weight = 0; weight < _SYSFONT_WEIGHT_COUNT; weight++) {
+        sysfont_fallbacks_t fallbacks = fonts_test_fallbacks(weight);
+        CHECK(fallbacks.fonts[weight][0].data != NULL);
+        fonts_env_t env;
+        fonts_env_init(&env, &fallbacks);
+        ImGui_NewFrame();
+        const bool regular = weight == SYSFONT_WEIGHT_REGULAR;
+        const bool in_mono = ImFont_IsGlyphInFont(env.gui.fonts.mono, mdi_char_min);
+        ImFontBaked* baked = ImFont_GetFontBaked(env.gui.fonts.mono, 17.0f);
+        const ImFontGlyph* glyph = ImFontBaked_FindGlyph(baked, mdi_char_min);
+        const bool drawn = glyph->Codepoint == mdi_char_min && glyph->Visible;
+        ImGui_EndFrame();
+        fonts_env_free(&env);
+        CHECK(in_mono == regular);
+        CHECK(drawn == regular);
+    }
+}
+
+TEST(system_emoji) {
+    fonts_env_t env;
+    fonts_env_init(&env, NULL);
+    const sysfont_fallbacks_t* fallbacks = &env.gui.fonts.fallbacks;
+    bool color = false;
+    for(size_t i = 0; i < fallbacks->count[SYSFONT_WEIGHT_REGULAR]; i++) {
+        color = color || fallbacks->fonts[SYSFONT_WEIGHT_REGULAR][i].color;
+    }
+    if(!color) {
+        PLAT_LOG_W(TEST_SUITE, "No color emoji font on this system, skipping");
+        fonts_env_free(&env);
+        return;
+    }
+
+    ImGui_NewFrame();
+    const float32_t size = 18.0f;
+    ImFontBaked* baked = ImFont_GetFontBakedEx(env.gui.fonts.base, size, 2.0f);
+    const ImFontGlyph emoji = *ImFontBaked_FindGlyph(baked, 0x1f600);
+    ImGui_EndFrame();
+    fonts_env_free(&env);
+
+    CHECK_INT(emoji.Codepoint, 0x1f600);
+    CHECK(emoji.Visible);
+    CHECK(emoji.Colored);
+    CHECK(emoji.AdvanceX > size * 0.5f && emoji.AdvanceX < size * 1.5f);
+    CHECK(emoji.X1 - emoji.X0 > size * 0.5f && emoji.X1 - emoji.X0 < size * 1.5f);
+    CHECK(emoji.Y1 - emoji.Y0 > size * 0.5f && emoji.Y1 - emoji.Y0 < size * 1.5f);
+}
+
 TEST(ignorables_invisible) {
     fonts_env_t env;
-    fonts_env_init(&env);
+    fonts_env_init(&env, &(sysfont_fallbacks_t){0});
     ImGui_NewFrame();
     ImFont* fonts[] =
         {env.gui.fonts.base, env.gui.fonts.bold, env.gui.fonts.big, env.gui.fonts.mono};

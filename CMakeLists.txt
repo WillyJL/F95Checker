@@ -44,6 +44,7 @@ set(TESTS ${PROJECT_NAME}-tests)
 file(GLOB test_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.c" "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.h")
 add_executable(${TESTS} EXCLUDE_FROM_ALL "${test_sources}")
 target_link_libraries(${TESTS} ${CORE})
+target_compile_definitions(${TESTS} PRIVATE TEST_FONTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts")
 add_subdirectory(tests)
 add_custom_target(test
     COMMAND "${CMAKE_CTEST_COMMAND}" --output-on-failure

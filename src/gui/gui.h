@@ -6,6 +6,7 @@
 #include <SDL3/SDL.h>
 
 #include "app/app.h"
+#include "sysfont/sysfont.h"
 #include "ui/popup.h"
 
 typedef struct gui_t {
@@ -64,6 +65,8 @@ typedef struct gui_t {
         ImFont* bold;
         ImFont* big;
         ImFont* mono;
+        // Mapped data is used by the fonts above
+        sysfont_fallbacks_t fallbacks;
     } fonts;
 
     struct {

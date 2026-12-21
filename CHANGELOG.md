@@ -1,5 +1,8 @@
 ## 12.0.0
 
+### Added:
+- Chinese, Japanese and Korean text and emoji are displayed using fonts installed on the system (by @WillyJL)
+
 ### Updated:
 - Full rewrite in C, replacing the Python version (by @WillyJL):
   - Opens databases from any previous version without losing data
