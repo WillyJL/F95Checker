@@ -1,25 +1,79 @@
 #include "window.h"
 
 #include "fonts.h"
+#include "ini.h"
 
 #include <dcimgui/backends/dcimgui_impl_sdl3.h>
 #include <dcimgui/backends/dcimgui_impl_sdlgpu3.h>
 
 #define PFX "Gui"
 
+#define GUI_WINDOW_DEF_SIZE (SDL_Point){1280, 720}
+#define GUI_WINDOW_MIN_SIZE (SDL_Point){720, 400}
+
+bool gui_window_is_reachable(SDL_Rect window, const SDL_Rect* displays, size_t displays_count) {
+    for(size_t i = 0; i < displays_count; i++) {
+        const SDL_Rect* display = &displays[i];
+        // At least 1 pixel must be inside horizontally
+        if(window.x >= display->x + display->w) continue;
+        if(window.x + window.w <= display->x) continue;
+        // The pixel above the window must be inside vertically, that's where the title bar is
+        if(window.y - 1 >= display->y + display->h) continue;
+        if(window.y <= display->y) continue;
+        return true;
+    }
+    return displays_count == 0;
+}
+
+// Does nothing if the position isn't reachable anymore, e.g. after disconnecting a display
+static void gui_window_restore_pos(gui_t* gui, SDL_Point pos) {
+    SDL_Rect window = {.x = pos.x, .y = pos.y};
+    SDL_GetWindowSize(gui->window, &window.w, &window.h);
+
+    int count = 0;
+    SDL_DisplayID* ids = SDL_GetDisplays(&count);
+    SDL_Rect* displays = calloc(MAX(count, 1), sizeof(SDL_Rect));
+    for(int i = 0; i < count; i++) {
+        SDL_GetDisplayUsableBounds(ids[i], &displays[i]);
+    }
+    if(gui_window_is_reachable(window, displays, count)) {
+        // Not supported on Wayland
+        SDL_SetWindowPosition(gui->window, pos.x, pos.y);
+    }
+    free(displays);
+    SDL_free(ids);
+}
+
 bool gui_window_init(gui_t* gui) {
-    // FIXME: handle DPI correctly
+    m_string_t ini;
+    m_string_init(ini);
+    gui_ini_read(gui, ini);
+    SDL_Point size;
+    if(!gui_ini_get_point(ini, "Size", &size) || size.x <= 0 || size.y <= 0) {
+        size = GUI_WINDOW_DEF_SIZE;
+    }
+
     // TODO: see if still needs to draw one frame hidden on other platforms, linux wayland doesnt
     gui->window = SDL_CreateWindow(
         PLAT_APP_NAME " WIP C Rewrite",
-        1280,
-        720,
+        MAX(size.x, GUI_WINDOW_MIN_SIZE.x),
+        MAX(size.y, GUI_WINDOW_MIN_SIZE.y),
         SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN);
     if(gui->window == NULL) {
         gui_perror("SDL_CreateWindow()");
+        m_string_clear(ini);
         return false;
     }
-    SDL_SetWindowMinimumSize(gui->window, 720, 400);
+    SDL_SetWindowMinimumSize(gui->window, GUI_WINDOW_MIN_SIZE.x, GUI_WINDOW_MIN_SIZE.y);
+    SDL_Point pos;
+    if(gui_ini_get_point(ini, "ScreenPos", &pos)) {
+        gui_window_restore_pos(gui, pos);
+    }
+    gui->window_state.screen_pos = (SDL_Point){0, 0};
+    SDL_GetWindowPosition(
+        gui->window,
+        &gui->window_state.screen_pos.x,
+        &gui->window_state.screen_pos.y);
     SDL_SetWindowIcon(gui->window, gui->icons.icon);
 
     gui->window_gpu = SDL_CreateGPUDevice(
@@ -28,12 +82,14 @@ bool gui_window_init(gui_t* gui) {
         NULL);
     if(gui->window_gpu == NULL) {
         gui_perror("SDL_CreateGPUDevice()");
+        m_string_clear(ini);
         SDL_DestroyWindow(gui->window);
         return false;
     }
 
     if(!SDL_ClaimWindowForGPUDevice(gui->window_gpu, gui->window)) {
         gui_perror("SDL_ClaimWindowForGPUDevice()");
+        m_string_clear(ini);
         SDL_DestroyGPUDevice(gui->window_gpu);
         SDL_DestroyWindow(gui->window);
         return false;
@@ -47,10 +103,11 @@ bool gui_window_init(gui_t* gui) {
     gui->style = ImGui_GetStyle();
     gui->window_state.prev_size = (SDL_Point){0, 0};
     gui->window_state.scroll_energy = (ImVec2){0.0f, 0.0f};
-    // FIXME: load and save window size from imgui.ini
-    // FIXME: use data path for imgui.ini
+    // Loaded and saved by us, to include the window position
     gui->io->IniFilename = NULL;
     gui->io->LogFilename = NULL;
+    ImGui_LoadIniSettingsFromMemory(m_string_get_cstr(ini), m_string_size(ini));
+    m_string_clear(ini);
 
     gui_fonts_init(gui);
 
@@ -66,7 +123,10 @@ bool gui_window_init(gui_t* gui) {
 
 void gui_window_show(gui_t* gui) {
     if(SDL_GetWindowFlags(gui->window) & SDL_WINDOW_HIDDEN) {
+        // Window managers can place it somewhere else when shown again
+        const SDL_Point pos = gui->window_state.screen_pos;
         SDL_ShowWindow(gui->window);
+        gui_window_restore_pos(gui, pos);
     }
     if(SDL_GetWindowFlags(gui->window) & SDL_WINDOW_MINIMIZED) {
         SDL_RestoreWindow(gui->window);
@@ -105,6 +165,12 @@ void gui_window_process_event(gui_t* gui, SDL_Event* event) {
         gui->window_state.scroll_energy.x += event->wheel.x;
         gui->window_state.scroll_energy.y += event->wheel.y;
         return;
+    }
+
+    if(event->type == SDL_EVENT_WINDOW_MOVED &&
+       event->window.windowID == SDL_GetWindowID(gui->window) &&
+       (SDL_GetWindowFlags(gui->window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) == 0) {
+        gui->window_state.screen_pos = (SDL_Point){event->window.data1, event->window.data2};
     }
 
     ImGui_ImplSDL3_ProcessEvent(event);
@@ -209,9 +275,15 @@ void gui_window_render(gui_t* gui) {
     } else {
         SDL_CancelGPUCommandBuffer(command_buffer);
     }
+
+    if(gui->io->WantSaveIniSettings) {
+        gui_ini_save(gui);
+    }
 }
 
 void gui_window_free(gui_t* gui) {
+    gui_ini_save(gui);
+
     ImGui_ImplSDLGPU3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     gui_fonts_free(gui);

@@ -31,6 +31,7 @@ app_t* app_init(plat_path_t* data_dir) {
         free(app);
         return NULL;
     }
+    app->data_dir = plat_path_dup(data_dir);
 
     tab_list_init(app->tabs);
     db_load_tabs(app->db, app->tabs);
@@ -87,6 +88,8 @@ void app_free(app_t* app) {
     tab_list_clear(app->tabs);
 
     browser_list_clear(app->browsers);
+
+    plat_path_free(app->data_dir);
 
     free(app);
 }

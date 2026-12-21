@@ -35,6 +35,8 @@ typedef struct gui_t {
     struct {
         ImVec2 scroll_energy;
         SDL_Point prev_size;
+        // Last known while not minimized or hidden
+        SDL_Point screen_pos;
     } window_state;
 
     ImGuiIO* io;

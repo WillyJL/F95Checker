@@ -12,6 +12,7 @@
 #include "types/tab.h"
 
 typedef struct app_t {
+    plat_path_t* data_dir;
     browser_list_t browsers;
     db_t* db;
     jobs_t* jobs;
