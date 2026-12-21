@@ -13,8 +13,9 @@ Code style lives in [CODE_STYLE.md](CODE_STYLE.md), follow it and the style of s
 ```sh
 cmake --preset Debug                                  # configure (Release preset also exists)
 cmake --build -j $(nproc) --preset Debug -t F95Checker
-cmake --build --preset Debug -t check                 # build and run all tests through ctest
+cmake --build --preset Debug -t test                  # build and run all tests, plat ones too
 ./build/Debug/F95Checker-tests [suite[.test] ...]     # -l lists, -v shows trace logs
+./build/Debug/lib/plat/plat-tests [suite[.test] ...]  # same for plat
 cmake --build --preset Debug -t format                # clang-format, -t lint to only check
 ./build/Debug/F95Checker --log-level=debug            # also: -t run
 ```
@@ -62,7 +63,7 @@ main.c -> gui/ -> app/ -> db/ -> game/, settings/, types/, browser/
   fixing them.
 - Every bug fix comes with a test that fails without it. New logic in pure modules and the db gets
   tests too.
-- Before considering work done: it builds without warnings, `-t check` passes, `-t lint` passes,
+- Before considering work done: it builds without warnings, `-t test` passes, `-t lint` passes,
   and the app still starts in a sandbox. Run sanitizers (`-fsanitize=address,undefined` in a
   separate build dir under `/tmp`) for anything touching memory ownership or threads.
 - Report results faithfully, including what wasn't tested.

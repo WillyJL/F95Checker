@@ -71,7 +71,7 @@ Applies to the C rewrite in `src/` and `tests/`, and to `lib/plat`. Formatting i
 ## Tests
 
 - Tests live in `tests/`, one file per suite, `#define TEST_SUITE "name"` before including
-  `test.h`.
+  `test.h`. Tests for plat go in `lib/plat/tests/`, which works the same way.
 - `TEST(name) { ... }` with `CHECK`, `CHECK_INT`, `CHECK_FLOAT`, `CHECK_STR`, `CHECK_MSTR`. Checks
   return from the test on failure, so only use them directly in test bodies.
 - Anything touching files uses `test_temp_dir_init()` and passes the dir to `app_init()` or

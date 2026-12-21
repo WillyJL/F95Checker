@@ -44,17 +44,11 @@ set(TESTS ${PROJECT_NAME}-tests)
 file(GLOB test_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.c" "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.h")
 add_executable(${TESTS} EXCLUDE_FROM_ALL "${test_sources}")
 target_link_libraries(${TESTS} ${CORE})
-enable_testing()
-foreach(test_source ${test_sources})
-    get_filename_component(suite "${test_source}" NAME_WE)
-    if(test_source MATCHES "\\.c$" AND NOT suite STREQUAL "main")
-        add_test(NAME ${PROJECT_NAME}.${suite} COMMAND ${TESTS} ${suite})
-    endif()
-endforeach()
-add_custom_target(check
+add_subdirectory(tests)
+add_custom_target(test
     COMMAND "${CMAKE_CTEST_COMMAND}" --output-on-failure
-    DEPENDS ${TESTS}
-    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+    DEPENDS ${TESTS} plat-tests
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/tests"
     USES_TERMINAL
 )
 
