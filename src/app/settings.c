@@ -1,5 +1,7 @@
 #include "_app.h"
 
+#define PFX "App"
+
 static net_proxy_t app_net_proxy(proxy_type_t proxy_type) {
     switch(proxy_type) {
     case PROXY_TYPE_SOCKS4:
@@ -46,4 +48,10 @@ void app_setting_changed(app_t* app, db_settings_column_t column) {
     default:
         break;
     }
+}
+
+void app_cookies_clear(app_t* app) {
+    PLAT_LOG_D(PFX, "Clearing cookies");
+    cookie_dict_reset(app->cookies);
+    db_save_cookies(app->db, app->cookies);
 }

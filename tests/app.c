@@ -149,6 +149,30 @@ static const char* fixture_label_ids(fixture_t* f) {
     return buf;
 }
 
+TEST(cookies_clear) {
+    fixture_t f;
+    fixture_init(&f);
+    m_string_t key, value;
+    m_string_init_set(key, "xf_user");
+    m_string_init_set(value, "abc");
+    cookie_dict_set_at(f.app->cookies, key, value);
+    db_save_cookies(f.app->db, f.app->cookies);
+    m_string_clear(key);
+    m_string_clear(value);
+    fixture_reopen(&f);
+    const size_t before = cookie_dict_size(f.app->cookies);
+
+    app_cookies_clear(f.app);
+    const size_t cleared = cookie_dict_size(f.app->cookies);
+    fixture_reopen(&f);
+    const size_t after = cookie_dict_size(f.app->cookies);
+
+    fixture_free(&f);
+    CHECK_INT(before, 1);
+    CHECK_INT(cleared, 0);
+    CHECK_INT(after, 0);
+}
+
 TEST(label_move_after) {
     fixture_t f;
     fixture_init(&f);

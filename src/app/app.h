@@ -43,6 +43,9 @@ msgbox_t* app_msgbox_pop(app_t* app);
 
 void app_setting_changed(app_t* app, db_settings_column_t column);
 
+// Logs out of F95zone
+void app_cookies_clear(app_t* app);
+
 // Negative id creates a custom game with the next free custom id
 game_t* app_game_create(app_t* app, game_id_t id);
 void app_game_changed(app_t* app, game_t* game, db_games_column_t column);
