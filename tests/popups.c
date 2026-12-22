@@ -332,3 +332,25 @@ TEST(games_remove_confirm) {
 
     gui_env_free(&env);
 }
+
+// Opens with an empty focused search, and escape closes it
+TEST(tag_highlights) {
+    gui_env_t env;
+    gui_env_init(&env, popups_env_draw);
+    m_string_set(env.gui.ui_state.tag_search, "old");
+    gui_ui_tag_highlights_open(&env.gui);
+    gui_ui_tag_highlights_open(&env.gui);
+    popups_env_frames(&env);
+    const size_t opened = gui_popup_ptr_list_size(env.gui.ui_state.popups);
+    ImGuiIO_AddInputCharactersUTF8(env.gui.io, "anal");
+    popups_env_frames(&env);
+    const bool typed = m_string_equal_cstr_p(env.gui.ui_state.tag_search, "anal");
+    gui_env_key(&env, ImGuiKey_Escape);
+    gui_env_key(&env, ImGuiKey_Escape);
+    popups_env_frames(&env);
+    const bool closed = !gui_ui_popup_is_open(&env.gui, "tag_highlights");
+    gui_env_free(&env);
+    CHECK_INT(opened, 1);
+    CHECK(typed);
+    CHECK(closed);
+}

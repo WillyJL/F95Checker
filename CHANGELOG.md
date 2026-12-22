@@ -17,6 +17,7 @@
 ### Fixed:
 - Invisible characters, like the variation selectors in emoji, are no longer drawn as `?` (by @WillyJL)
 - The reason why the browser extension install buttons are disabled is shown when hovering them (by @WillyJL)
+- Search boxes in the tag highlight preferences and the tab icon picker keep what is typed in them, and tag search ignores case (by @WillyJL)
 
 ### Removed:
 - Migration of configs from versions older than 9.0 (`f95checker.json` and `config.ini`), update to 11.x first to migrate them (by @WillyJL)
