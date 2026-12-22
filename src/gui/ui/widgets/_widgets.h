@@ -23,6 +23,8 @@ void gui_ui_game_installed_checkbox(gui_t* gui, game_t* game, const char* label)
 // Small is for next to a line of text, and implies short names
 void gui_ui_game_labels(gui_t* gui, game_t* game, bool wrap, bool small, bool short_name);
 void gui_ui_game_tags(gui_t* gui, game_t* game);
+// The game's tab, right click moves it to another
+void gui_ui_game_tab(gui_t* gui, game_t* game);
 void gui_ui_game_last_launched(gui_t* gui, game_t* game);
 void gui_ui_game_last_updated(gui_t* gui, game_t* game);
 void gui_ui_game_launch_button(gui_t* gui, game_t* game, const char* label);
