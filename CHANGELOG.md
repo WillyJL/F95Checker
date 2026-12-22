@@ -16,6 +16,7 @@
 - While games are selected, clicking a game only changes the selection, so buttons and checkboxes can't be pressed by accident (by @WillyJL)
 - In kanban view, shift click selects a range within the same column, and the arrows in the info popup go through that column's games (by @WillyJL)
 - Settings are reorganized into clearer sections with subheadings, and can be searched (by @WillyJL)
+- Updates found by a refresh that was cancelled or stopped by an error are still shown (by @WillyJL)
 
 ### Fixed:
 - Invisible characters, like the variation selectors in emoji, are no longer drawn as `?` (by @WillyJL)

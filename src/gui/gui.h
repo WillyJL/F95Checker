@@ -86,6 +86,7 @@ typedef struct gui_t {
         struct gui_file_picker_t* file_picker;
         // Last refresh results shown
         uint32_t refresh_results_generation;
+        uint32_t refresh_updates_generation;
         // Eased towards the progress of the running refresh
         float32_t refresh_ratio_smooth;
         // Stays after a successful refresh until the bar fills up, in place of Python's half second

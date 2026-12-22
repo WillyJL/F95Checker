@@ -45,4 +45,6 @@ typedef struct {
     game_id_set_t missing_threads;
     // Bumped when a refresh finishes, with or without results
     uint32_t results_generation;
+    // Also bumped when a refresh that failed or was cancelled still found updates
+    uint32_t updates_generation;
 } app_refresh_t;

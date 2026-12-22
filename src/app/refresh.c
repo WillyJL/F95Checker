@@ -67,6 +67,7 @@ void app_refresh_init(app_t* app) {
     app_api_errors_init(refresh->api_errors);
     game_id_set_init(refresh->missing_threads);
     refresh->results_generation = 0;
+    refresh->updates_generation = 0;
 }
 
 void app_refresh_free(app_t* app) {
@@ -94,27 +95,35 @@ static void app_refresh_request_done(app_t* app, net_request_t* request) {
 static void app_refresh_finish(app_t* app) {
     app_refresh_t* refresh = &app->refresh;
     refresh->active = false;
-    if(refresh->failed) {
-        PLAT_LOG_D(PFX, "Failed");
-        return;
-    }
-
+    const bool new_updates = !app_updates_empty_p(refresh->pending_updates);
     for each(const app_updates_itref_t*, update, app_updates_t, refresh->pending_updates) {
         app_updates_set_at(refresh->updates, update->key, update->value);
     }
+    app_updates_reset(refresh->pending_updates);
+    if(refresh->failed) {
+        // Python drops them all, but the games were already changed so the updates are still shown
+        app_api_errors_reset(refresh->pending_api_errors);
+        game_id_set_reset(refresh->pending_missing_threads);
+        if(new_updates) {
+            refresh->updates_generation++;
+        }
+        PLAT_LOG_D(PFX, "Failed%s", new_updates ? ", showing updates" : "");
+        return;
+    }
+
     app_api_errors_move(refresh->api_errors, refresh->pending_api_errors);
     app_api_errors_init(refresh->pending_api_errors);
     game_id_set_move(refresh->missing_threads, refresh->pending_missing_threads);
     game_id_set_init(refresh->pending_missing_threads);
     // Even without results, so the popups from the last refresh are replaced
     refresh->results_generation++;
+    refresh->updates_generation++;
     PLAT_LOG_D(
         PFX,
         "Done, %zu updates, %zu api errors, %zu missing threads",
-        app_updates_size(refresh->pending_updates),
+        app_updates_size(refresh->updates),
         app_api_errors_size(refresh->api_errors),
         game_id_set_size(refresh->missing_threads));
-    app_updates_reset(refresh->pending_updates);
 
     // TODO: check notifications after the games, like Python
     if(refresh->library) {

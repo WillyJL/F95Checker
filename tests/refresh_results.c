@@ -50,6 +50,7 @@ TEST(updates) {
     results_env_update(&env, 2);
     results_env_update(&env, 3);
     env.app->refresh.results_generation++;
+    env.app->refresh.updates_generation++;
     gui_env_frames(&env, 4);
 
     // Games first, by name, then the media
@@ -70,6 +71,7 @@ TEST(updates) {
 
     // Replaced by the next refresh, keeping the updates
     env.app->refresh.results_generation++;
+    env.app->refresh.updates_generation++;
     gui_env_frames(&env, 4);
     const bool reopened = gui_ui_popup_is_open(&env.gui, "updates");
     const size_t kept = app_updates_size(env.app->refresh.updates);
@@ -123,4 +125,23 @@ TEST(errors_and_missing_threads) {
     CHECK(no_updates);
     CHECK(archived);
     CHECK_INT(popups, 0);
+}
+
+TEST(updates_of_failed_refresh) {
+    gui_env_t env;
+    results_env_init(&env);
+    game_id_set_push(env.app->refresh.missing_threads, 2);
+    env.app->refresh.results_generation++;
+    gui_env_frames(&env, 4);
+
+    // Only the updates, the earlier popups stay
+    results_env_update(&env, 1);
+    env.app->refresh.updates_generation++;
+    gui_env_frames(&env, 4);
+    const bool updates = gui_ui_popup_is_open(&env.gui, "updates");
+    const bool missing = gui_ui_popup_is_open(&env.gui, "missing_threads");
+
+    gui_env_free(&env);
+    CHECK(updates);
+    CHECK(missing);
 }

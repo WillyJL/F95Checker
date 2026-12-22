@@ -280,11 +280,38 @@ TEST(cancel_and_quit) {
     const uint32_t generation = app->refresh.results_generation;
     const size_t msgboxes = msgbox_ptr_list_size(app->msgboxes);
 
+    // Updates already found are kept, the rest is dropped
+    app_refresh(app, NULL, 0, 0);
+    app_update_t* update = app_updates_safe_get(app->refresh.pending_updates, 5);
+    m_string_set_cstr((*update)->version, "0.9");
+    m_string_t error;
+    m_string_init_set(error, "LEAKED_ERROR");
+    game_id_set_push(*app_api_errors_safe_get(app->refresh.pending_api_errors, error), 6);
+    game_id_set_push(app->refresh.pending_missing_threads, 7);
+    app_refresh_cancel(app);
+    const bool cancelled_done = env_wait(&env);
+    const uint32_t cancelled_generation = app->refresh.results_generation;
+    const uint32_t updates_generation = app->refresh.updates_generation;
+    const bool kept = app_updates_get(app->refresh.updates, 5) != NULL;
+
+    // Nothing from it in the next one
+    app_refresh(app, NULL, 0, 0);
+    const bool next_done = env_wait(&env);
+    const bool dropped = app_api_errors_get(app->refresh.api_errors, error) == NULL &&
+                         game_id_set_get(app->refresh.missing_threads, 7) == NULL;
+    m_string_clear(error);
+
     // Quitting while refreshing
     const bool started = app_refresh(app, NULL, 0, APP_REFRESH_FULL);
     env_free(&env);
     CHECK(done);
     CHECK_INT(generation, 0);
     CHECK_INT(msgboxes, 0);
+    CHECK(cancelled_done);
+    CHECK_INT(cancelled_generation, 0);
+    CHECK_INT(updates_generation, 1);
+    CHECK(kept);
+    CHECK(next_done);
+    CHECK(dropped);
     CHECK(started);
 }

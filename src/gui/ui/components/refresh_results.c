@@ -361,17 +361,20 @@ static void gui_ui_missing_threads_open(gui_t* gui) {
 
 void gui_ui_refresh_results(gui_t* gui) {
     app_refresh_t* refresh = &gui->app->refresh;
+    if(gui->ui_state.refresh_updates_generation != refresh->updates_generation) {
+        gui->ui_state.refresh_updates_generation = refresh->updates_generation;
+        gui_ui_popup_close(gui, GUI_UPDATES_ID);
+        if(!app_updates_empty_p(refresh->updates)) {
+            gui_ui_updates_open(gui);
+            // TODO: notify about the updates when the window is hidden or unfocused
+        }
+    }
     if(gui->ui_state.refresh_results_generation == refresh->results_generation) return;
     gui->ui_state.refresh_results_generation = refresh->results_generation;
 
     // Only the latest of each, like Python
-    gui_ui_popup_close(gui, GUI_UPDATES_ID);
     gui_ui_popup_close(gui, GUI_API_ERRORS_ID);
     gui_ui_popup_close(gui, GUI_MISSING_THREADS_ID);
-    if(!app_updates_empty_p(refresh->updates)) {
-        gui_ui_updates_open(gui);
-        // TODO: notify about the updates when the window is hidden or unfocused
-    }
     if(!app_api_errors_empty_p(refresh->api_errors)) {
         gui_ui_api_errors_open(gui);
     }
