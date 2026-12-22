@@ -58,6 +58,7 @@ typedef enum : uint8_t {
     _GAME_STATUS_MAX = 8,
 } game_status_t;
 typedef struct {
+    const char* name;
     ImColor4 color;
     const char* icon;
 } game_status_info_t;

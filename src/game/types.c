@@ -5,36 +5,43 @@
 const game_status_info_t game_status[] = {
     [GAME_STATUS_NORMAL] =
         {
+            .name = "Normal",
             .color = {0.95f, 0.95f, 0.95f, 1.0f},
             .icon = mdi_lightning_bolt_circle,
         },
     [GAME_STATUS_COMPLETED] =
         {
+            .name = "Completed",
             .color = {0.0f, 0.87f, 0.0f, 1.0f},
             .icon = mdi_checkbox_marked_circle,
         },
     [GAME_STATUS_ON_HOLD] =
         {
+            .name = "OnHold",
             .color = {0.0f, 0.5f, 0.95f, 1.0f},
             .icon = mdi_pause_circle,
         },
     [GAME_STATUS_ABANDONED] =
         {
+            .name = "Abandoned",
             .color = {0.87f, 0.2f, 0.2f, 1.0f},
             .icon = mdi_close_circle,
         },
     [GAME_STATUS_UNCHECKED] =
         {
+            .name = "Unchecked",
             .color = {0.5f, 0.5f, 0.5f, 1.0f},
             .icon = mdi_alert_circle,
         },
     [GAME_STATUS_CUSTOM] =
         {
+            .name = "Custom",
             .color = {0.95f, 0.5f, 0.0f, 1.0f},
             .icon = mdi_dots_horizontal_circle,
         },
     [GAME_STATUS_UNKNOWN] =
         {
+            .name = "Unknown",
             .color = {0.5f, 0.5f, 0.5f, 1.0f},
             .icon = mdi_alert_circle,
         },

@@ -174,3 +174,11 @@ TEST(timeline_event_format) {
     m_string_clear(out);
     game_timeline_event_clear(event);
 }
+
+// Shown in the info popup like Python's enum member names
+TEST(status_names) {
+    for(game_status_t status = 1; status < _GAME_STATUS_MAX; status++) {
+        CHECK(game_status[status].name != NULL);
+    }
+    CHECK_STR(game_status[GAME_STATUS_ON_HOLD].name, "OnHold");
+}
