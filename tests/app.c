@@ -466,7 +466,7 @@ TEST(game_images) {
     plat_path_free(python_cover);
     f.app = app_init(f.dir);
     fixture_wait_jobs(&f);
-    CHECK(f.app->images_migrated);
+    CHECK(f.app->images_loaded);
     CHECK(fixture_image_exists(&f, "5/5.png"));
 
     // Follows the id

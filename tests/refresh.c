@@ -13,9 +13,15 @@ typedef enum {
 
 typedef struct {
     api_mode_t mode;
+    int32_t port;
 } api_t;
 
-static void api_thread(m_string_ptr body, int32_t id, const char* version, const char* error) {
+static void api_thread(
+    api_t* api,
+    m_string_ptr body,
+    int32_t id,
+    const char* version,
+    const char* error) {
     m_string_printf(body, "{");
     if(error != NULL) {
         m_string_cat_printf(body, "\"INDEX_ERROR\": \"%s\"%s", error, version != NULL ? "," : "");
@@ -26,10 +32,12 @@ static void api_thread(m_string_ptr body, int32_t id, const char* version, const
             "\"name\": \"Game %d\", \"version\": \"%s\", \"developer\": \"Dev\", "
             "\"type\": \"14\", \"status\": \"1\", \"last_updated\": \"1700000000\", "
             "\"score\": \"4.0\", \"votes\": \"10\", \"tags\": \"[]\", \"unknown_tags\": \"[]\", "
-            "\"image_url\": \"https://a/b.png\", \"downloads\": \"[]\", \"description\": \"\", "
-            "\"changelog\": \"\"",
+            "\"image_url\": \"http://127.0.0.1:%d/image/%d\", \"downloads\": \"[]\", "
+            "\"description\": \"\", \"changelog\": \"\"",
             id,
-            version);
+            version,
+            api->port,
+            id);
     }
     m_string_cat_cstr(body, "}");
 }
@@ -62,12 +70,18 @@ static int32_t api_handler(void* ctx, const char* path, m_string_ptr body) {
     int32_t id;
     if(sscanf(path, "/full/%d", &id) == 1) {
         if(id == 1) {
-            api_thread(body, id, "1.1", NULL);
+            api_thread(api, body, id, "1.1", NULL);
         } else if(id == 2) {
-            api_thread(body, id, NULL, "THREAD_MISSING");
+            api_thread(api, body, id, NULL, "THREAD_MISSING");
         } else {
-            api_thread(body, id, "1.0", "SOME_ERROR");
+            api_thread(api, body, id, "1.0", "SOME_ERROR");
         }
+        return 200;
+    }
+    // Game 5's is gone
+    if(sscanf(path, "/image/%d", &id) == 1) {
+        if(id == 5) return 404;
+        m_string_set_cstr(body, "GIF89a");
         return 200;
     }
     return 404;
@@ -84,13 +98,31 @@ typedef struct {
 static void env_init(env_t* env, api_mode_t mode) {
     env->api.mode = mode;
     http_server_init(&env->server, api_handler, &env->api);
+    env->api.port = env->server.port;
     m_string_t url;
     m_string_init_printf(url, "http://127.0.0.1:%d", env->server.port);
     setenv("F95INDEXER_URL", m_string_get_cstr(url), true);
     m_string_clear(url);
 
     env->dir = test_temp_dir_init();
+    // Covers already downloaded, so only changed games are full checked
+    for(game_id_t id = 1; id <= 14; id++) {
+        char name[32];
+        snprintf(name, sizeof(name), "images/%d/%d.gif", id, id);
+        plat_path_t* path = plat_path_dup(env->dir);
+        plat_path_join(path, name);
+        plat_path_t* parent = plat_path_dup(path);
+        plat_path_parent(parent);
+        plat_path_mkdir(parent, true);
+        plat_path_write_raw(path, "GIF89a", 6);
+        plat_path_free(parent);
+        plat_path_free(path);
+    }
     env->app = app_init(env->dir);
+    for(int32_t i = 0; i < 5000 && !env->app->images_loaded; i++) {
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
     for(game_id_t id = 1; id <= 14; id++) {
         game_t* game = app_game_create(env->app, id);
         m_string_printf(game->name, "Game %d", id);
@@ -102,7 +134,7 @@ static void env_init(env_t* env, api_mode_t mode) {
         game->votes = 10;
         game->last_full_check = 100;
         m_string_set_cstr(game->last_check_version, PLAT_APP_VERSION);
-        m_string_set_cstr(game->image_url, "https://a/b.png");
+        m_string_printf(game->image_url, "http://127.0.0.1:%d/image/%d", env->server.port, id);
     }
     // Left out of library refreshes
     (*game_ptr_dict_get(env->app->games, 13))->archived = true;
@@ -234,6 +266,39 @@ TEST(forced) {
     CHECK(forced_done);
     CHECK_INT(forced_total, 13);
     CHECK(forced);
+}
+
+static bool env_cover(env_t* env, game_id_t id) {
+    return images_covers_get(env->app->images_covers, id) != NULL;
+}
+
+TEST(images) {
+    env_t env;
+    env_init(&env, API_OK);
+    app_t* app = env.app;
+
+    // Missing covers force a full check, gone ones are marked dead
+    images_game_delete(app->images_dir, 4, true);
+    images_game_delete(app->images_dir, 5, true);
+    images_covers_erase(app->images_covers, 4);
+    images_covers_erase(app->images_covers, 5);
+    app_refresh(app, NULL, 0, 0);
+    const bool done = env_wait(&env);
+    const size_t full = count_lines(env.server.requests, "/full");
+    const size_t images = count_lines(env.server.requests, "/image");
+    const bool downloaded = env_cover(&env, 4);
+    const bool dead = !env_cover(&env, 5) && m_string_equal_cstr_p(
+                                                 (*game_ptr_dict_get(app->games, 5))->image_url,
+                                                 "dead");
+    const size_t msgboxes = msgbox_ptr_list_size(app->msgboxes);
+
+    env_free(&env);
+    CHECK(done);
+    CHECK_INT(full, 5);
+    CHECK_INT(images, 2);
+    CHECK(downloaded);
+    CHECK(dead);
+    CHECK_INT(msgboxes, 0);
 }
 
 static void check_fails(api_mode_t mode, const char* title) {

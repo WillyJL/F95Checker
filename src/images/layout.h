@@ -7,6 +7,10 @@
 // Covers are in images/<id>/<id>.<ext>, with their caches next to them, and previews in
 // images/previews/<id>/. Python kept all covers in images/, which is slow to search with many games.
 
+// Cover file name of each game that has one
+M_DICT_DEF2(images_covers, game_id_t, M_OPL_game_id_t(), m_string_t, M_STRING_OPLIST)
+#define M_OPL_images_covers_t() M_DICT_OPLIST(images_covers, M_OPL_game_id_t(), M_STRING_OPLIST)
+
 // Caller frees the paths
 plat_path_t* images_cover_dir(plat_path_t* images_dir, game_id_t id);
 plat_path_t* images_previews_dir(plat_path_t* images_dir, game_id_t id);
@@ -21,3 +25,15 @@ void images_game_move(plat_path_t* images_dir, game_id_t old_id, game_id_t new_i
 
 // Cover with its caches, and previews unless cover only, like Python
 void images_game_delete(plat_path_t* images_dir, game_id_t id, bool cover_only);
+
+// Finds the cover of every game
+void images_scan(plat_path_t* images_dir, images_covers_t covers);
+
+// Replaces the cover and its caches, none if size is 0. Writes the cover name to out unless NULL,
+// empty without one. False if it couldn't be written.
+bool images_set_cover(
+    plat_path_t* images_dir,
+    game_id_t id,
+    const void* data,
+    size_t size,
+    m_string_ptr out);

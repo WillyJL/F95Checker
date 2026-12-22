@@ -21,6 +21,11 @@ M_DICT_DEF2(app_api_errors, m_string_t, M_STRING_OPLIST, game_id_set_t, M_OPL_ga
 M_ARRAY_DEF(net_request_ptr_array, net_request_t*, M_PTR_OPLIST)
 #define M_OPL_net_request_ptr_array_t() M_ARRAY_OPLIST(net_request_ptr_array, M_PTR_OPLIST)
 
+struct app_image_download_t;
+M_ARRAY_DEF(app_image_download_ptr_array, struct app_image_download_t*, M_PTR_OPLIST)
+#define M_OPL_app_image_download_ptr_array_t() \
+    M_ARRAY_OPLIST(app_image_download_ptr_array, M_PTR_OPLIST)
+
 typedef struct {
     bool active;
     // Games done and to do, for the progress bar
@@ -32,6 +37,8 @@ typedef struct {
     // Stops at the first error, like Python
     bool failed;
     net_request_ptr_array_t requests;
+    // Covers of the games full checked
+    app_image_download_ptr_array_t downloads;
     net_limit_t* fast_limit;
     net_limit_t* full_limit;
     app_updates_t pending_updates;

@@ -58,6 +58,7 @@ void app_refresh_init(app_t* app) {
     refresh->full = false;
     refresh->failed = false;
     net_request_ptr_array_init(refresh->requests);
+    app_image_download_ptr_array_init(refresh->downloads);
     refresh->fast_limit = net_limit_add(app->net, 1, 0);
     refresh->full_limit = net_limit_add(app->net, app->settings->max_connections, 0);
     app_updates_init(refresh->pending_updates);
@@ -74,6 +75,8 @@ void app_refresh_free(app_t* app) {
     app_refresh_t* refresh = &app->refresh;
     plat_assert(net_request_ptr_array_empty_p(refresh->requests));
     net_request_ptr_array_clear(refresh->requests);
+    plat_assert(app_image_download_ptr_array_empty_p(refresh->downloads));
+    app_image_download_ptr_array_clear(refresh->downloads);
     app_updates_clear(refresh->pending_updates);
     app_api_errors_clear(refresh->pending_api_errors);
     game_id_set_clear(refresh->pending_missing_threads);
@@ -133,7 +136,8 @@ static void app_refresh_finish(app_t* app) {
 }
 
 static void app_refresh_maybe_finish(app_t* app) {
-    if(app->refresh.active && net_request_ptr_array_empty_p(app->refresh.requests)) {
+    if(app->refresh.active && net_request_ptr_array_empty_p(app->refresh.requests) &&
+       app_image_download_ptr_array_empty_p(app->refresh.downloads)) {
         app_refresh_finish(app);
     }
 }
@@ -150,6 +154,49 @@ static void app_refresh_fail(app_t* app, msgbox_t* msgbox) {
     for each(net_request_t**, request, net_request_ptr_array_t, refresh->requests) {
         net_cancel(*request);
     }
+    for each(app_image_download_t**, download, app_image_download_ptr_array_t, refresh->downloads) {
+        app_image_download_cancel(*download);
+    }
+}
+
+static void app_refresh_download_done(
+    app_t* app,
+    app_image_download_t* download,
+    void* ctx,
+    msgbox_t* error,
+    bool cancelled);
+
+static void app_refresh_download(app_t* app, game_t* game) {
+    app_image_download_ptr_array_push_back(
+        app->refresh.downloads,
+        app_image_download(
+            app,
+            game->id,
+            m_string_get_cstr(game->image_url),
+            app_refresh_download_done,
+            NULL));
+}
+
+// Errors stop the refresh like Python, where the image is downloaded as part of the full check
+static void app_refresh_download_done(
+    app_t* app,
+    app_image_download_t* download,
+    void* ctx,
+    msgbox_t* error,
+    bool cancelled) {
+    UNUSED(ctx);
+    UNUSED(cancelled);
+    app_image_download_ptr_array_ptr downloads = app->refresh.downloads;
+    for(size_t i = 0; i < app_image_download_ptr_array_size(downloads); i++) {
+        if(*app_image_download_ptr_array_get(downloads, i) == download) {
+            app_image_download_ptr_array_erase(downloads, i);
+            break;
+        }
+    }
+    if(error != NULL) {
+        app_refresh_fail(app, error);
+    }
+    app_refresh_maybe_finish(app);
 }
 
 // Error message for a response that couldn't be used, NULL if it can be parsed
@@ -207,13 +254,12 @@ static void app_refresh_full_done(void* ctx, net_response_t* response) {
             if(thread.has_data) {
                 game_check_result_t result;
                 game_check_result_init(&result);
-                // TODO: pass whether the image is missing once images are loaded
                 game_apply_thread(
                     game,
                     &thread,
                     full->last_changed,
                     PLAT_APP_VERSION,
-                    false,
+                    app_game_image_missing(app, game),
                     &result);
                 for(size_t i = 0; i < ARRAY_LEN(app_refresh_columns); i++) {
                     app_game_changed(app, game, app_refresh_columns[i]);
@@ -227,7 +273,9 @@ static void app_refresh_full_done(void* ctx, net_response_t* response) {
                     m_string_set((*update)->version, result.old_version);
                     (*update)->status = result.old_status;
                 }
-                // TODO: download the image when result.fetch_image
+                if(result.fetch_image && m_string_start_with_str_p(game->image_url, "http")) {
+                    app_refresh_download(app, game);
+                }
                 game_check_result_clear(&result);
             }
             if(m_string_equal_cstr_p(thread.index_error, F95INDEXER_INDEX_ERROR_THREAD_MISSING)) {
@@ -295,8 +343,12 @@ static void app_refresh_fast_done(void* ctx, net_response_t* response) {
                 m_string_cat_printf(error->message, "\n\nInvalid last change for thread %d.", *id);
                 break;
             }
-            // TODO: pass whether the image is missing once images are loaded
-            if(game_needs_full_check(*game, *last_changed, refresh->full, PLAT_APP_VERSION, false)) {
+            if(game_needs_full_check(
+                   *game,
+                   *last_changed,
+                   refresh->full,
+                   PLAT_APP_VERSION,
+                   app_game_image_missing(app, *game))) {
                 app_refresh_submit_full(app, *game, *last_changed);
             } else {
                 refresh->progress++;
@@ -350,12 +402,11 @@ bool app_refresh(app_t* app, game_t* const* games, size_t count, app_refresh_fla
         if(refresh->library) {
             game = game_ptr_dict_cref(it)->value;
             game_ptr_dict_next(it);
-            // TODO: pass whether the image is missing once images are loaded
             if(game_refresh_skips(
                    game,
                    app->settings->refresh_archived_games || (flags & APP_REFRESH_ARCHIVED),
                    app->settings->refresh_completed_games || (flags & APP_REFRESH_COMPLETED),
-                   false)) {
+                   app_game_image_missing(app, game))) {
                 continue;
             }
         } else {
@@ -387,6 +438,9 @@ bool app_refresh(app_t* app, game_t* const* games, size_t count, app_refresh_fla
 void app_refresh_cancel(app_t* app) {
     for each(net_request_t**, request, net_request_ptr_array_t, app->refresh.requests) {
         net_cancel(*request);
+    }
+    for each(app_image_download_t**, download, app_image_download_ptr_array_t, app->refresh.downloads) {
+        app_image_download_cancel(*download);
     }
     app->refresh.failed = app->refresh.active;
 }

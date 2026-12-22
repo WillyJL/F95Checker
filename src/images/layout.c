@@ -1,5 +1,7 @@
 #include "layout.h"
 
+#include "format.h"
+
 #include <SDL3/SDL.h>
 
 #define PFX "Images"
@@ -25,6 +27,7 @@ plat_path_t* images_previews_dir(plat_path_t* images_dir, game_id_t id) {
 
 typedef struct {
     const char* dir;
+    SDL_PathType type;
     m_string_list_ptr names;
 } images_listing_t;
 
@@ -33,7 +36,7 @@ static SDL_EnumerationResult images_list_files_add(void* ctx, const char* dir, c
     m_string_t path;
     m_string_init_printf(path, "%s%s", dir, name);
     SDL_PathInfo info;
-    if(SDL_GetPathInfo(m_string_get_cstr(path), &info) && info.type == SDL_PATHTYPE_FILE) {
+    if(SDL_GetPathInfo(m_string_get_cstr(path), &info) && info.type == listing->type) {
         m_string_list_push_back_new(listing->names);
         m_string_set_cstr(*m_string_list_back(listing->names), name);
     }
@@ -41,13 +44,17 @@ static SDL_EnumerationResult images_list_files_add(void* ctx, const char* dir, c
     return SDL_ENUM_CONTINUE;
 }
 
-// Names of the files in a dir, none if it doesn't exist
-static void images_list_files(plat_path_t* dir, m_string_list_ptr names) {
+// Names of the files or dirs in a dir, none if it doesn't exist
+static void images_list(plat_path_t* dir, SDL_PathType type, m_string_list_ptr names) {
     if(!plat_path_is_dir(dir)) return;
-    images_listing_t listing = {.dir = plat_path_cstr(dir), .names = names};
+    images_listing_t listing = {.dir = plat_path_cstr(dir), .type = type, .names = names};
     if(!SDL_EnumerateDirectory(plat_path_cstr(dir), images_list_files_add, &listing)) {
         PLAT_LOG_W(PFX, "Can't list %s: %s", plat_path_cstr(dir), SDL_GetError());
     }
+}
+
+static void images_list_files(plat_path_t* dir, m_string_list_ptr names) {
+    images_list(dir, SDL_PATHTYPE_FILE, names);
 }
 
 // Names like <id>.<ext>, rest points to the dot
@@ -65,10 +72,14 @@ static bool images_parse_name(const char* name, game_id_t* id, const char** rest
     return true;
 }
 
-static bool images_is_python_cache(const char* name) {
+static bool images_ends_with(const char* name, const char* suffix) {
     const size_t size = strlen(name);
-    const size_t suffix = strlen(IMAGES_PYTHON_CACHE_SUFFIX);
-    return size > suffix && strcmp(name + size - suffix, IMAGES_PYTHON_CACHE_SUFFIX) == 0;
+    const size_t suffix_size = strlen(suffix);
+    return size > suffix_size && strcmp(name + size - suffix_size, suffix) == 0;
+}
+
+static bool images_is_python_cache(const char* name) {
+    return images_ends_with(name, IMAGES_PYTHON_CACHE_SUFFIX);
 }
 
 static void images_remove(plat_path_t* path) {
@@ -220,4 +231,69 @@ void images_game_delete(plat_path_t* images_dir, game_id_t id, bool cover_only) 
         images_remove_dir(dir);
         plat_path_free(dir);
     }
+}
+
+// Animated ones first, like Python without texture compression
+static bool images_cover_better(const char* name, const char* than) {
+    return images_ends_with(name, ".gif") && !images_ends_with(than, ".gif");
+}
+
+void images_scan(plat_path_t* images_dir, images_covers_t covers) {
+    m_string_list_t dirs;
+    m_string_list_init(dirs);
+    images_list(images_dir, SDL_PATHTYPE_DIRECTORY, dirs);
+    m_string_list_t names;
+    m_string_list_init(names);
+    for each(m_string_t*, dir_name, m_string_list_t, dirs) {
+        char* end;
+        const long long dir_id = strtoll(m_string_get_cstr(*dir_name), &end, 10);
+        if(*end != '\0' || end == m_string_get_cstr(*dir_name)) continue;
+        plat_path_t* dir = plat_path_dup(images_dir);
+        plat_path_join(dir, m_string_get_cstr(*dir_name));
+        m_string_list_reset(names);
+        images_list_files(dir, names);
+        plat_path_free(dir);
+        for each(m_string_t*, name, m_string_list_t, names) {
+            game_id_t id;
+            const char* rest;
+            if(!images_parse_name(m_string_get_cstr(*name), &id, &rest) || id != dir_id ||
+               images_ends_with(rest, ".ktx2") || images_is_python_cache(rest)) {
+                continue;
+            }
+            m_string_t* current = images_covers_get(covers, id);
+            if(current == NULL) {
+                images_covers_set_at(covers, id, *name);
+            } else if(images_cover_better(m_string_get_cstr(*name), m_string_get_cstr(*current))) {
+                m_string_set(*current, *name);
+            }
+        }
+    }
+    m_string_list_clear(names);
+    m_string_list_clear(dirs);
+}
+
+bool images_set_cover(
+    plat_path_t* images_dir,
+    game_id_t id,
+    const void* data,
+    size_t size,
+    m_string_ptr out) {
+    plat_path_t* dir = images_cover_dir(images_dir, id);
+    images_remove_dir(dir);
+    if(out != NULL) {
+        m_string_reset(out);
+    }
+    bool written = true;
+    if(size > 0) {
+        char name[32];
+        snprintf(name, sizeof(name), "%d.%s", id, images_format_ext(data, size));
+        plat_path_mkdir(dir, false);
+        plat_path_join(dir, name);
+        written = plat_path_write_raw(dir, data, size);
+        if(written && out != NULL) {
+            m_string_set_cstr(out, name);
+        }
+    }
+    plat_path_free(dir);
+    return written;
 }

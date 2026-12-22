@@ -1,6 +1,7 @@
 #define TEST_SUITE "images_layout"
 #include "test.h"
 
+#include "images/format.h"
 #include "images/layout.h"
 
 static void layout_write(plat_path_t* dir, const char* name, const char* text) {
@@ -109,5 +110,75 @@ TEST(game_delete) {
     CHECK(previews_kept);
     CHECK(!layout_exists(dir, "previews/4"));
     CHECK(layout_exists(dir, "5/5.png"));
+    test_temp_dir_free(dir);
+}
+
+TEST(format_ext) {
+    CHECK_STR(images_format_ext("\x89PNG\r\n\x1A\n....", 12), "png");
+    CHECK_STR(images_format_ext("\xFF\xD8\xFF\xE0", 4), "jpeg");
+    CHECK_STR(images_format_ext("GIF89a..", 8), "gif");
+    CHECK_STR(images_format_ext("RIFF\0\0\0\0WEBPVP8 ", 16), "webp");
+    CHECK_STR(
+        images_format_ext(
+            "\0\0\0\x1C"
+            "ftypavif",
+            12),
+        "avif");
+    CHECK_STR(
+        images_format_ext(
+            "\0\0\0\x1C"
+            "ftypheic",
+            12),
+        "img");
+    CHECK_STR(images_format_ext("BM......", 8), "bmp");
+    CHECK_STR(images_format_ext("<html>", 6), "img");
+    CHECK_STR(images_format_ext("\x89PNG", 4), "img");
+    CHECK_STR(images_format_ext("", 0), "img");
+}
+
+TEST(scan) {
+    plat_path_t* dir = test_temp_dir_init();
+    layout_write(dir, "12/12.png", "cover");
+    layout_write(dir, "12/12.bc7.ktx2", "cache");
+    layout_write(dir, "-3/-3.jpeg", "cover");
+    layout_write(dir, "-3/-3.gif", "animated");
+    layout_write(dir, "4/4.astc.ktx2", "only a cache");
+    layout_write(dir, "5/6.png", "wrong id");
+    layout_write(dir, "previews/12/abc.png", "preview");
+    layout_write(dir, "7.png", "not migrated");
+
+    images_covers_t covers;
+    images_covers_init(covers);
+    images_scan(dir, covers);
+    const size_t count = images_covers_size(covers);
+    const m_string_t* a = images_covers_get(covers, 12);
+    const m_string_t* b = images_covers_get(covers, -3);
+    CHECK_INT(count, 2);
+    CHECK(a != NULL && m_string_equal_cstr_p(*a, "12.png"));
+    CHECK(b != NULL && m_string_equal_cstr_p(*b, "-3.gif"));
+    images_covers_clear(covers);
+    test_temp_dir_free(dir);
+}
+
+TEST(set_cover) {
+    plat_path_t* dir = test_temp_dir_init();
+    layout_write(dir, "9/9.png", "old");
+    layout_write(dir, "9/9.bc7.ktx2", "old cache");
+    m_string_t name;
+    m_string_init(name);
+
+    const bool written = images_set_cover(dir, 9, "GIF89a..", 8, name);
+    CHECK(written);
+    CHECK_STR(m_string_get_cstr(name), "9.gif");
+    CHECK_STR(layout_read(dir, "9/9.gif"), "GIF89a..");
+    CHECK(!layout_exists(dir, "9/9.png"));
+    CHECK(!layout_exists(dir, "9/9.bc7.ktx2"));
+
+    // Dead images remove it
+    images_set_cover(dir, 9, NULL, 0, name);
+    CHECK(m_string_empty_p(name));
+    CHECK(!layout_exists(dir, "9"));
+
+    m_string_clear(name);
     test_temp_dir_free(dir);
 }

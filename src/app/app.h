@@ -4,6 +4,7 @@
 #include "db/db.h"
 #include "f95zone/f95zone.h"
 #include "game/game.h"
+#include "images/layout.h"
 #include "jobs/jobs.h"
 #include "net/net.h"
 #include "refresh.h"
@@ -16,8 +17,12 @@
 typedef struct app_t {
     plat_path_t* data_dir;
     plat_path_t* images_dir;
-    // Covers moved from Python's layout
-    bool images_migrated;
+    // Covers moved from Python's layout and found
+    bool images_loaded;
+    images_covers_t images_covers;
+    // Changed while loading
+    game_id_set_t images_touched;
+    net_limit_t* images_attachments_limit;
     browser_list_t browsers;
     db_t* db;
     jobs_t* jobs;
@@ -61,6 +66,28 @@ typedef enum {
 // checks every game instead of only changed ones. False if a refresh is already running.
 bool app_refresh(app_t* app, game_t* const* games, size_t count, app_refresh_flags_t flags);
 void app_refresh_cancel(app_t* app);
+
+// Like Python, false until the covers have been found
+bool app_game_image_missing(app_t* app, const game_t* game);
+
+// Valid until its done function runs
+typedef struct app_image_download_t app_image_download_t;
+// Error is NULL on success and owned by the callee, always NULL when cancelled
+typedef void (*app_image_download_done_t)(
+    app_t* app,
+    app_image_download_t* download,
+    void* ctx,
+    msgbox_t* error,
+    bool cancelled);
+// Saves it as the game's cover and its final url as image_url, which is "dead" or "blocked" when
+// it's gone, like Python
+app_image_download_t* app_image_download(
+    app_t* app,
+    game_id_t id,
+    const char* url,
+    app_image_download_done_t done,
+    void* ctx);
+void app_image_download_cancel(app_image_download_t* download);
 // Once the user has seen them
 void app_refresh_updates_clear(app_t* app);
 
