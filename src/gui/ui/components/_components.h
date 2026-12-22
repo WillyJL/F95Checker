@@ -22,6 +22,9 @@ void gui_ui_game_notes_icon(gui_t* gui, game_t* game);
 void gui_ui_game_row(gui_t* gui, game_t* game, game_ptr_array_ptr shown);
 // For the item drawn last, drag_drop allows dropping other games on it for manual sorting
 void gui_ui_game_hitbox_events(gui_t* gui, game_t* game, game_ptr_array_ptr shown, bool drag_drop);
+// While selecting, drawn over the whole game and its widgets
+ImU32 gui_ui_game_selected_color(gui_t* gui);
+ImU32 gui_ui_game_hovered_color(gui_t* gui, bool active);
 typedef struct {
     const char* title;
     // Picks a folder instead of a file

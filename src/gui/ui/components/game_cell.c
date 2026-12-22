@@ -406,8 +406,12 @@ void gui_ui_game_cell(
     const float32_t prev_height = ImGuiStorage_GetFloat(storage, height_id, 0.0f);
     const bool hitbox_first = game_selection_count(&gui->ui_state.selection) > 0 &&
                               prev_height > 0.0f;
+    bool hitbox_hovered = false;
+    bool hitbox_active = false;
     if(hitbox_first) {
         gui_ui_game_cell_hitbox(gui, game, shown, drag_drop, (ImVec2){width, prev_height});
+        hitbox_hovered = ImGui_IsItemHovered(ImGuiHoveredFlags_None);
+        hitbox_active = ImGui_IsItemActive();
         ImGui_SetCursorPos(pos);
     }
 
@@ -462,21 +466,39 @@ void gui_ui_game_cell(
 
     ImDrawList_ChannelsSetCurrent(draw_list, 0);
     const ImVec2 max = {screen_pos.x + size.x, screen_pos.y + size.y};
-    if(ImGui_IsRectVisible(screen_pos, max)) {
-        ImU32 color = config->bg_color;
-        if(game_selection_contains(&gui->ui_state.selection, game->id)) {
-            const ImColor4 accent = gui->app->settings->style_accent;
-            color = ImGui_GetColorU32ImVec4(gui_ui_color_alpha(gui, accent, accent.w * 0.5f));
-        }
+    const bool visible = ImGui_IsRectVisible(screen_pos, max);
+    if(visible) {
         ImDrawList_AddRectFilledEx(
             draw_list,
             screen_pos,
             max,
-            color,
+            config->bg_color,
             rounding,
             ImDrawFlags_RoundCornersAll);
     }
     ImDrawList_ChannelsMerge(draw_list);
+
+    // Like list rows, over the widgets so it's clear the clicks go to the selection
+    if(visible && hitbox_first) {
+        if(game_selection_contains(&gui->ui_state.selection, game->id)) {
+            ImDrawList_AddRectFilledEx(
+                draw_list,
+                screen_pos,
+                max,
+                gui_ui_game_selected_color(gui),
+                rounding,
+                ImDrawFlags_RoundCornersAll);
+        }
+        if(hitbox_hovered) {
+            ImDrawList_AddRectFilledEx(
+                draw_list,
+                screen_pos,
+                max,
+                gui_ui_game_hovered_color(gui, hitbox_active),
+                rounding,
+                ImDrawFlags_RoundCornersAll);
+        }
+    }
 
     ImGui_PopID();
 }

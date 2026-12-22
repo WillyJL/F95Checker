@@ -243,3 +243,53 @@ TEST(sync_scroll) {
     CHECK(!switched);
     CHECK(fabsf(back_percent - 0.5f) < 0.01f);
 }
+
+// Whether the selection is drawn over the cell's widgets and image, from its top
+static void views_env_selection_over(display_mode_t mode) {
+    gui_env_t env;
+    views_env_init(&env, mode, 1);
+    game_selection_set(&env.gui.ui_state.selection, 1, true);
+    gui_env_frames(&env, 3);
+
+    // Kanban cells are in child windows, so look in the one with the selection. In draw order,
+    // vertices stay in the order they were added when channels reorder what is drawn.
+    const ImU32 selected = gui_ui_game_selected_color(&env.gui);
+    const ImU32 image = ImGui_GetColorU32(ImGuiCol_FrameBg);
+    int32_t last_image = -1;
+    int32_t first_selected = -1;
+    float32_t image_top = FLT_MAX;
+    float32_t selected_top = FLT_MAX;
+    const ImVector_ImGuiWindowPtr* windows = &ImGui_GetCurrentContext()->Windows;
+    for(int32_t w = 0; w < windows->Size && first_selected < 0; w++) {
+        const ImDrawList* draw_list = windows->Data[w]->DrawList;
+        last_image = -1;
+        image_top = FLT_MAX;
+        int32_t n = 0;
+        for(int32_t c = 0; c < draw_list->CmdBuffer.Size; c++) {
+            const ImDrawCmd* cmd = &draw_list->CmdBuffer.Data[c];
+            for(uint32_t i = cmd->IdxOffset; i < cmd->IdxOffset + cmd->ElemCount; i++, n++) {
+                const ImDrawVert* vert = &draw_list->VtxBuffer
+                                              .Data[draw_list->IdxBuffer.Data[i] + cmd->VtxOffset];
+                if(vert->col == image) {
+                    last_image = n;
+                    image_top = MIN(image_top, vert->pos.y);
+                } else if(vert->col == selected) {
+                    if(first_selected < 0) first_selected = n;
+                    selected_top = MIN(selected_top, vert->pos.y);
+                }
+            }
+        }
+    }
+    gui_env_free(&env);
+    CHECK(last_image >= 0);
+    CHECK(first_selected > last_image);
+    CHECK(selected_top <= image_top);
+}
+
+TEST(grid_selection_over_widgets) {
+    views_env_selection_over(DISPLAY_MODE_GRID);
+}
+
+TEST(kanban_selection_over_widgets) {
+    views_env_selection_over(DISPLAY_MODE_KANBAN);
+}

@@ -109,23 +109,19 @@ static void gui_ui_game_row_hitbox(
         const float32_t min_y = ImGui_GetItemRectMin().y;
         const float32_t max_y = ImGui_GetItemRectMax().y;
         if(game_selection_contains(&gui->ui_state.selection, game->id)) {
-            const ImColor4 accent = gui->style->Colors[ImGuiCol_ButtonHovered];
             *gui_row_highlight_array_push_new(
                 gui->ui_state.row_highlights) = (gui_row_highlight_t){
                 .min_y = min_y,
                 .max_y = max_y,
-                .color = ImGui_GetColorU32ImVec4(gui_ui_color_alpha(gui, accent, accent.w * 0.5f)),
+                .color = gui_ui_game_selected_color(gui),
             };
         }
         if(ImGui_IsItemHovered(ImGuiHoveredFlags_None)) {
-            const ImColor4 hover = gui->style->Colors
-                                       [ImGui_IsItemActive() ? ImGuiCol_HeaderActive :
-                                                               ImGuiCol_HeaderHovered];
             *gui_row_highlight_array_push_new(
                 gui->ui_state.row_highlights) = (gui_row_highlight_t){
                 .min_y = min_y,
                 .max_y = max_y,
-                .color = ImGui_GetColorU32ImVec4(gui_ui_color_alpha(gui, hover, hover.w * 0.25f)),
+                .color = gui_ui_game_hovered_color(gui, ImGui_IsItemActive()),
             };
         }
     }

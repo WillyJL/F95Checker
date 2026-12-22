@@ -74,3 +74,14 @@ void gui_ui_game_hitbox_events(gui_t* gui, game_t* game, game_ptr_array_ptr show
         ImGui_EndPopup();
     }
 }
+
+ImU32 gui_ui_game_selected_color(gui_t* gui) {
+    const ImColor4 accent = gui->style->Colors[ImGuiCol_ButtonHovered];
+    return ImGui_GetColorU32ImVec4(gui_ui_color_alpha(gui, accent, accent.w * 0.5f));
+}
+
+ImU32 gui_ui_game_hovered_color(gui_t* gui, bool active) {
+    const ImColor4 hover = gui->style
+                               ->Colors[active ? ImGuiCol_HeaderActive : ImGuiCol_HeaderHovered];
+    return ImGui_GetColorU32ImVec4(gui_ui_color_alpha(gui, hover, hover.w * 0.25f));
+}
