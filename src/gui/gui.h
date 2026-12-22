@@ -89,6 +89,8 @@ typedef struct gui_t {
         uint32_t refresh_updates_generation;
         // Eased towards the progress of the running refresh
         float32_t refresh_ratio_smooth;
+        // Smooth scrolling gives fractions of a step each frame, the whole steps go to zoom_area
+        float32_t zoom_area_wheel;
         // Stays after a successful refresh until the bar fills up, in place of Python's half second
         // wait, so short refreshes don't cut the animation
         bool refresh_bar_shown;

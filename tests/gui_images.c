@@ -237,6 +237,11 @@ TEST(zoom_wheel) {
     const bool bigger = settings->zoom_area == 53;
     gui_ui_image_zoom_wheel(&env.gui, -2.0f, false, true);
     const bool smaller = settings->zoom_area == 47;
+    // Smooth scrolling spreads a step over frames
+    for(int32_t i = 0; i < 10; i++) {
+        gui_ui_image_zoom_wheel(&env.gui, 0.1f, false, true);
+    }
+    const bool smooth = settings->zoom_area == 50;
 
     gui_env_free(&env);
     CHECK(plain);
@@ -244,4 +249,5 @@ TEST(zoom_wheel) {
     CHECK(zoomed_out);
     CHECK(bigger);
     CHECK(smaller);
+    CHECK(smooth);
 }

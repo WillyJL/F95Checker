@@ -47,7 +47,11 @@ void gui_ui_image_zoom_wheel(gui_t* gui, float32_t wheel, bool shift, bool alt) 
     const float32_t diff = wheel * 3.0f;
     if(diff == 0.0f) return;
     if(alt) {
-        settings->zoom_area = CLAMP(settings->zoom_area + (int32_t)diff, 1, 500);
+        gui->ui_state.zoom_area_wheel += diff;
+        const int32_t steps = (int32_t)gui->ui_state.zoom_area_wheel;
+        if(steps == 0) return;
+        gui->ui_state.zoom_area_wheel -= (float32_t)steps;
+        settings->zoom_area = CLAMP(settings->zoom_area + steps, 1, 500);
         app_setting_changed(gui->app, DB_SETTINGS_COLUMN_zoom_area);
     } else if(shift) {
         settings->zoom_times = CLAMP(settings->zoom_times * (diff / 50.0f + 1.0f), 1.0f, 20.0f);
