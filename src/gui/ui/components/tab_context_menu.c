@@ -83,7 +83,7 @@ void gui_ui_tab_context_menu(gui_t* gui, tab_ptr tab) {
     }
     if(ImGui_BeginPopup("###tab_icon", ImGuiWindowFlags_None)) {
         const char* icon;
-        if(gui_ui_icon_picker(gui, gui->ui_state.icon_search, &icon)) {
+        if(gui_ui_icon_picker(gui, gui->ui_state.icon_search, &icon, false)) {
             m_string_set(tab->icon, icon);
             app_tab_changed(gui->app, tab, DB_TABS_COLUMN_icon);
             ImGui_CloseCurrentPopup();

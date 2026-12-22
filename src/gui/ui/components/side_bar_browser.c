@@ -18,7 +18,7 @@ static bool gui_ui_side_bar_custom_browser(gui_t* gui, void* ctx) {
     if(ImGui_BeginPopupContextItemEx(
            "###browser_custom_executable_context",
            ImGuiPopupFlags_MouseButtonRight)) {
-        if(gui_ui_text_context(gui, settings->browser_custom_executable, true)) {
+        if(gui_ui_text_context_ex(gui, settings->browser_custom_executable, true, false)) {
             app_setting_changed(gui->app, DB_SETTINGS_COLUMN_browser_custom_executable);
         }
         ImGui_EndPopup();
@@ -47,7 +47,7 @@ static bool gui_ui_side_bar_custom_browser(gui_t* gui, void* ctx) {
     if(ImGui_BeginPopupContextItemEx(
            "###browser_custom_arguments_context",
            ImGuiPopupFlags_MouseButtonRight)) {
-        if(gui_ui_text_context(gui, settings->browser_custom_arguments, true)) {
+        if(gui_ui_text_context_ex(gui, settings->browser_custom_arguments, true, false)) {
             app_setting_changed(gui->app, DB_SETTINGS_COLUMN_browser_custom_arguments);
         }
         ImGui_EndPopup();

@@ -40,6 +40,8 @@ typedef struct {
     // Text inputs
     const char* hint;
     ImGuiInputTextFlags flags;
+    // Text rows have icons in their context menu
+    bool icons;
     const char* button;
     void (*draw)(gui_t* gui);
     void (*info)(gui_t* gui, m_string_ptr out);

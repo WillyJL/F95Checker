@@ -66,7 +66,7 @@ static void gui_ui_bottom_bar_context(gui_t* gui, bool* changed) {
     if(!ImGui_BeginPopupContextItemEx("###bottombar_context", ImGuiPopupFlags_MouseButtonRight)) {
         return;
     }
-    *changed = gui_ui_text_context(gui, gui->ui_state.add_box_text, true) || *changed;
+    *changed = gui_ui_text_context_ex(gui, gui->ui_state.add_box_text, true, false) || *changed;
     ImGui_Separator();
     if(ImGui_Selectable(mdi_information_outline " More info")) {
         gui_ui_msgbox_push(

@@ -33,7 +33,7 @@ void gui_ui_game_status(gui_t* gui, game_t* game);
 void gui_ui_game_score(gui_t* gui, game_t* game);
 void gui_ui_game_type(gui_t* gui, game_t* game);
 // Search box and list of icons, true when one was picked. Focuses the search when appearing.
-bool gui_ui_icon_picker(gui_t* gui, m_string_ptr search, const char** picked);
+bool gui_ui_icon_picker(gui_t* gui, m_string_ptr search, const char** picked, bool keep_open);
 // By part of the name ignoring case, or by the icon itself
 bool gui_ui_icon_picker_match(const mdi_name_t* entry, const char* search);
 // Short shows the initials, and the full name when hovered
@@ -67,6 +67,8 @@ bool gui_ui_input_text_multiline(
     ImGuiInputTextFlags flags);
 // Right click menu for text, true if it changed. Not editable only allows copying.
 bool gui_ui_text_context(gui_t* gui, m_string_ptr str, bool editable);
+// Icons adds a submenu to append icons, when editable
+bool gui_ui_text_context_ex(gui_t* gui, m_string_ptr str, bool editable, bool icons);
 // With strftime() in local time, or "Bad format!" like Python
 void gui_ui_time_format(const char* format, time_t time, m_string_ptr out);
 // Empty for 0, like Python

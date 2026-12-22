@@ -12,14 +12,14 @@ bool gui_ui_icon_picker_match(const mdi_name_t* entry, const char* search) {
     return false;
 }
 
-bool gui_ui_icon_picker(gui_t* gui, m_string_ptr search, const char** picked) {
+bool gui_ui_icon_picker(gui_t* gui, m_string_ptr search, const char** picked, bool keep_open) {
     ImGui_SetNextItemWidth(-FLT_MIN);
     if(ImGui_IsWindowAppearing()) {
         ImGui_SetKeyboardFocusHere();
     }
     gui_ui_input_text(gui, "###icon_search", "Search icons...", search, ImGuiInputTextFlags_None);
     if(ImGui_BeginPopupContextItemEx("###icon_search_context", ImGuiPopupFlags_MouseButtonRight)) {
-        gui_ui_text_context(gui, search, true);
+        gui_ui_text_context_ex(gui, search, true, false);
         ImGui_EndPopup();
     }
 
@@ -46,7 +46,11 @@ bool gui_ui_icon_picker(gui_t* gui, m_string_ptr search, const char** picked) {
             const mdi_name_t* entry = &mdi_names[shown[i]];
             char label[128];
             snprintf(label, sizeof(label), "%s  %s###icon_%d", entry->icon, entry->name, shown[i]);
-            if(ImGui_Selectable(label)) {
+            if(ImGui_SelectableEx(
+                   label,
+                   false,
+                   keep_open ? ImGuiSelectableFlags_NoAutoClosePopups : ImGuiSelectableFlags_None,
+                   (ImVec2){})) {
                 *picked = entry->icon;
                 clicked = true;
             }

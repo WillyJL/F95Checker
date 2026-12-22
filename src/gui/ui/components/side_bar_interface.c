@@ -165,6 +165,7 @@ static const side_bar_row_t rows[] = {
     SIDE_BAR_GROUP("Dates"),
     {
         SIDE_BAR_SETTING(SIDE_BAR_ROW_TEXT, timestamp_format),
+        .icons = true,
         .label = "Time format:",
         .tooltip = "The format expression to use for full timestamps. Uses the strftime "
                    "specification. Default is '%d/%m/%Y %H:%M'.",
@@ -176,6 +177,7 @@ static const side_bar_row_t rows[] = {
     },
     {
         SIDE_BAR_SETTING(SIDE_BAR_ROW_TEXT, datestamp_format),
+        .icons = true,
         .label = "Date format:",
         .tooltip = "The format expression to use for short datestamps. Uses the strftime "
                    "specification. Default is '%b %d, %Y'.",

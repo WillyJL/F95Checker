@@ -140,7 +140,7 @@ static bool gui_ui_side_bar_control(gui_t* gui, const side_bar_row_t* row) {
         bool changed = gui_ui_input_text(gui, row->id, row->hint, value, row->flags);
         if(!(row->flags & ImGuiInputTextFlags_Password) &&
            ImGui_BeginPopupContextItemEx("###context", ImGuiPopupFlags_MouseButtonRight)) {
-            changed = gui_ui_text_context(gui, value, true) || changed;
+            changed = gui_ui_text_context_ex(gui, value, true, row->icons) || changed;
             ImGui_EndPopup();
         }
         return changed;
@@ -412,7 +412,7 @@ static void gui_ui_side_bar_search(gui_t* gui) {
     if(ImGui_BeginPopupContextItemEx(
            "###settings_search_context",
            ImGuiPopupFlags_MouseButtonRight)) {
-        gui_ui_text_context(gui, gui->ui_state.settings_search, true);
+        gui_ui_text_context_ex(gui, gui->ui_state.settings_search, true, false);
         ImGui_EndPopup();
     }
 }

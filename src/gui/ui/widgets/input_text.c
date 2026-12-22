@@ -50,8 +50,10 @@ bool gui_ui_input_text_multiline(
 }
 
 bool gui_ui_text_context(gui_t* gui, m_string_ptr str, bool editable) {
-    UNUSED(gui);
+    return gui_ui_text_context_ex(gui, str, editable, true);
+}
 
+bool gui_ui_text_context_ex(gui_t* gui, m_string_ptr str, bool editable, bool icons) {
     bool changed = false;
     if(ImGui_Selectable(mdi_content_copy " Copy")) {
         ImGui_SetClipboardText(m_string_get_cstr(str));
@@ -68,6 +70,19 @@ bool gui_ui_text_context(gui_t* gui, m_string_ptr str, bool editable) {
         m_string_reset(str);
         changed = true;
     }
-    // TODO: icons picker
+    // Python opened a separate popup, a submenu changes the text right away so it can be saved
+    if(icons) {
+        if(ImGui_IsWindowAppearing()) {
+            m_string_reset(gui->ui_state.icon_search);
+        }
+        if(ImGui_BeginMenu(mdi_tooltip_image_outline " Icons")) {
+            const char* icon;
+            if(gui_ui_icon_picker(gui, gui->ui_state.icon_search, &icon, true)) {
+                m_string_cat_cstr(str, icon);
+                changed = true;
+            }
+            ImGui_EndMenu();
+        }
+    }
     return changed;
 }

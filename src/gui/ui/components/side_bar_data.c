@@ -24,7 +24,7 @@ static bool gui_ui_side_bar_import_links(gui_t* gui, void* ctx) {
         gui_ui_side_bar_text_box_size(gui),
         ImGuiInputTextFlags_None);
     if(ImGui_BeginPopupContextItemEx("###import_links_context", ImGuiPopupFlags_MouseButtonRight)) {
-        gui_ui_text_context(gui, links, true);
+        gui_ui_text_context_ex(gui, links, true, false);
         ImGui_EndPopup();
     }
     return false;

@@ -16,7 +16,7 @@ static bool gui_ui_tag_highlights_content(gui_t* gui, void* ctx) {
     if(ImGui_BeginPopupContextItemEx(
            "###tag_highlights_search_context",
            ImGuiPopupFlags_MouseButtonRight)) {
-        gui_ui_text_context(gui, gui->ui_state.tag_search, true);
+        gui_ui_text_context_ex(gui, gui->ui_state.tag_search, true, false);
         ImGui_EndPopup();
     }
 
