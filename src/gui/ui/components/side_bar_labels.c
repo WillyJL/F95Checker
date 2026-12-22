@@ -110,7 +110,8 @@ static void gui_ui_side_bar_label_row(
 
     // TODO: add a filter for the label
     ImGui_BeginDisabled(true);
-    ImGui_ButtonEx(mdi_filter_plus_outline, (ImVec2){frame_height, 0.0f});
+    snprintf(id, sizeof(id), mdi_filter_plus_outline "###label_filter_%d", label->id);
+    ImGui_ButtonEx(id, (ImVec2){frame_height, 0.0f});
     ImGui_EndDisabled();
     ImGui_SameLine();
 

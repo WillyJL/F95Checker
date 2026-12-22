@@ -268,7 +268,7 @@ void gui_ui_side_bar_manage(gui_t* gui) {
     gui_ui_side_bar_label(gui, "Set exe dir:", tooltip);
     // TODO: pick with the dir picker, then validate executables
     ImGui_BeginDisabled(true);
-    ImGui_ButtonEx("Choose", right_size);
+    ImGui_ButtonEx("Choose###default_exe_dir", right_size);
     ImGui_EndDisabled();
 
     gui_ui_side_bar_label(
@@ -300,7 +300,7 @@ void gui_ui_side_bar_manage(gui_t* gui) {
     gui_ui_side_bar_label(gui, "Downloads dir:", tooltip);
     // TODO: pick with the dir picker
     ImGui_BeginDisabled(true);
-    ImGui_ButtonEx("Choose", right_size);
+    ImGui_ButtonEx("Choose###downloads_dir", right_size);
     ImGui_EndDisabled();
 
     gui_ui_side_bar_label(

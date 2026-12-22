@@ -95,3 +95,30 @@ TEST(hover_text_when_disabled) {
     gui_env_free(&env);
     CHECK(tooltip);
 }
+
+// Hovers all over the opened settings, Dear ImGui counts the items sharing the hovered id
+TEST(no_id_conflicts) {
+    gui_env_t env;
+    gui_env_init(&env, side_bar_draw);
+    app_label_create(env.app);
+    app_label_create(env.app);
+    env.app->settings->show_remove_btn = true;
+    // Tall enough to fit all sections without scrolling
+    env.gui.io->DisplaySize.y = 3000.0f;
+    side_bar_open_all = true;
+    gui_env_frames(&env, 3);
+
+    ImGuiID conflict = 0;
+    for(float32_t y = 0.0f; y < env.gui.io->DisplaySize.y && conflict == 0; y += 8.0f) {
+        for(float32_t x = 0.0f; x < env.gui.io->DisplaySize.x && conflict == 0; x += 16.0f) {
+            ImGuiIO_AddMousePosEvent(env.gui.io, x, y);
+            gui_env_frame(&env);
+            const ImGuiContext* ctx = ImGui_GetCurrentContext();
+            if(ctx->HoveredIdPreviousFrameItemCount > 1) {
+                conflict = ctx->HoveredIdPreviousFrame;
+            }
+        }
+    }
+    gui_env_free(&env);
+    CHECK_INT(conflict, 0);
+}
