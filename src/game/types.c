@@ -197,6 +197,24 @@ const game_tag_info_t game_tag[] = {
     [GAME_TAG_UNKNOWN] = {.name = "unknown"},
 };
 
+static int game_tags_sorted_cmp(const void* a, const void* b) {
+    return strcmp(game_tag[*(const game_tag_t*)a].name, game_tag[*(const game_tag_t*)b].name);
+}
+
+size_t game_tags_sorted(const game_tag_t** out) {
+    static game_tag_t sorted[_GAME_TAG_MAX];
+    static size_t count = 0;
+    if(count == 0) {
+        for(game_tag_t tag = 1; tag < _GAME_TAG_MAX; tag++) {
+            if(game_tag[tag].name == NULL) continue;
+            sorted[count++] = tag;
+        }
+        qsort(sorted, count, sizeof(sorted[0]), game_tags_sorted_cmp);
+    }
+    *out = sorted;
+    return count;
+}
+
 const game_timeline_event_type_info_t game_timeline_event_type[] = {
     // FIXME: update format specifiers for sprintf
     [GAME_TIMELINE_EVENT_ADDED] =

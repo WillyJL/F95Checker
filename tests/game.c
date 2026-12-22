@@ -117,6 +117,24 @@ TEST(unknown_tags_join) {
     CHECK(both);
 }
 
+TEST(tags_sorted) {
+    const game_tag_t* tags;
+    const size_t count = game_tags_sorted(&tags);
+    size_t named = 0;
+    for(game_tag_t tag = 1; tag < _GAME_TAG_MAX; tag++) {
+        named += game_tag[tag].name != NULL;
+    }
+    CHECK_INT(count, named);
+    CHECK_INT(tags[0], GAME_TAG_2D_GAME);
+    for(size_t i = 1; i < count; i++) {
+        CHECK(strcmp(game_tag[tags[i - 1]].name, game_tag[tags[i]].name) < 0);
+    }
+    // Same list on later calls
+    const game_tag_t* again;
+    CHECK_INT(game_tags_sorted(&again), count);
+    CHECK(again == tags);
+}
+
 TEST(url_format) {
     game_t* game = game_init();
     m_string_set(game->name, "Some Game");

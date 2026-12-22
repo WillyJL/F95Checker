@@ -224,6 +224,9 @@ typedef struct {
     const char* name;
 } game_tag_info_t;
 extern const game_tag_info_t game_tag[];
+// Valid tags sorted by name, like Python sorts them. Python lists unknown last in its tag pickers,
+// here it is sorted with the others. Main thread only, sorted on the first call.
+size_t game_tags_sorted(const game_tag_t** out);
 
 typedef enum : uint8_t {
     GAME_TIMELINE_EVENT_ADDED = 1,
