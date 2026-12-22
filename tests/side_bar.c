@@ -3,45 +3,46 @@
 
 #include <dcimgui/dcimgui_internal.h>
 
+static bool side_bar_open_all;
+
 static void side_bar_draw(gui_t* gui) {
     gui_ui_side_bar(gui);
-}
 
-// Opens every collapsing header of the settings, so all sections get drawn
-static void side_bar_open_all(gui_env_t* env) {
-    static const char* sections[] = {
-        "Browser",
-        "Extension",
-        "Images",
-        "Interface",
-        "Labels",
-        "Manage",
-        "Proxy",
-        "Refresh",
-        "Startup",
-        "Style",
-        "Tabs",
-    };
-    gui_env_frame(env);
-    ImGuiContext* ctx = ImGui_GetCurrentContext();
-    for(int32_t i = 0; i < ctx->Windows.Size; i++) {
-        ImGuiWindow* window = ctx->Windows.Data[i];
-        if(strstr(window->Name, "/Settings_") == NULL) continue;
-        for(size_t j = 0; j < ARRAY_LEN(sections); j++) {
-            ImGuiStorage_SetInt(&window->StateStorage, ImGuiWindow_GetID(window, sections[j]), 1);
+    // Opens every collapsing header of the settings for the next frame, appending to their child
+    // window so the ids are the same
+    if(side_bar_open_all) {
+        static const char* sections[] = {
+            "Browser",
+            "Extension",
+            "Images",
+            "Interface",
+            "Labels",
+            "Manage",
+            "Proxy",
+            "Refresh",
+            "Startup",
+            "Style",
+            "Tabs",
+        };
+        ImGui_BeginChild("Settings", (ImVec2){0.0f, 0.0f}, ImGuiChildFlags_None, 0);
+        for(size_t i = 0; i < ARRAY_LEN(sections); i++) {
+            ImGuiStorage_SetInt(ImGui_GetStateStorage(), ImGui_GetID(sections[i]), 1);
         }
+        ImGui_EndChild();
+        side_bar_open_all = false;
     }
-    gui_env_frames(env, 2);
 }
 
 TEST(draws_all_sections) {
     gui_env_t env;
     gui_env_init(&env, side_bar_draw);
     app_label_create(env.app);
-    side_bar_open_all(&env);
-    const bool settings_shown = ImGui_GetCurrentContext()->Windows.Size > 0;
+    side_bar_open_all = true;
+    gui_env_frames(&env, 3);
+    // A table for each opened section plus the background one
+    const int32_t tables = ImGui_GetCurrentContext()->Tables.Buf.Size;
     gui_env_free(&env);
-    CHECK(settings_shown);
+    CHECK_INT(tables, 3);
 }
 
 TEST(timestamp_format) {

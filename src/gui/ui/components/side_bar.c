@@ -263,6 +263,8 @@ void gui_ui_side_bar(gui_t* gui) {
 
     // TODO: Filter section
 
+    gui_ui_side_bar_browser(gui);
+    gui_ui_side_bar_extension(gui);
     gui_ui_side_bar_background(gui);
 
     // TODO: donor DDL downloads

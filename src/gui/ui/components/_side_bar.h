@@ -10,6 +10,9 @@ void gui_ui_side_bar_section_end(gui_t* gui);
 void gui_ui_side_bar_label(gui_t* gui, const char* label, const char* tooltip);
 // Row with only text
 void gui_ui_side_bar_info(gui_t* gui, const char* text);
+void gui_ui_side_bar_browser(gui_t* gui);
+void gui_ui_side_bar_extension(gui_t* gui);
+
 // These save the setting when changed and return true
 bool gui_ui_side_bar_checkbox(gui_t* gui, const char* id, bool* value, db_settings_column_t column);
 bool gui_ui_side_bar_color(
