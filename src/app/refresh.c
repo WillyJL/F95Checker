@@ -321,12 +321,12 @@ static void app_refresh_submit_fast(app_t* app, app_refresh_fast_t* fast) {
     m_string_clear(url);
 }
 
-bool app_refresh(app_t* app, game_t* const* games, size_t count, bool full) {
+bool app_refresh(app_t* app, game_t* const* games, size_t count, app_refresh_flags_t flags) {
     app_refresh_t* refresh = &app->refresh;
     if(refresh->active) return false;
     refresh->active = true;
     refresh->library = count == 0;
-    refresh->full = full;
+    refresh->full = flags & APP_REFRESH_FULL;
     refresh->failed = false;
     refresh->progress = 0;
     refresh->total = 0;
@@ -344,8 +344,8 @@ bool app_refresh(app_t* app, game_t* const* games, size_t count, bool full) {
             // TODO: pass whether the image is missing once images are loaded
             if(game_refresh_skips(
                    game,
-                   app->settings->refresh_archived_games,
-                   app->settings->refresh_completed_games,
+                   app->settings->refresh_archived_games || (flags & APP_REFRESH_ARCHIVED),
+                   app->settings->refresh_completed_games || (flags & APP_REFRESH_COMPLETED),
                    false)) {
                 continue;
             }
@@ -368,7 +368,7 @@ bool app_refresh(app_t* app, game_t* const* games, size_t count, bool full) {
     if(fast != NULL) {
         app_refresh_submit_fast(app, fast);
     }
-    PLAT_LOG_D(PFX, "Started for %zu games%s", refresh->total, full ? ", full" : "");
+    PLAT_LOG_D(PFX, "Started for %zu games%s", refresh->total, refresh->full ? ", full" : "");
 
     // Nothing to check still finishes, like Python
     app_refresh_maybe_finish(app);

@@ -141,8 +141,8 @@ TEST(library) {
     env_init(&env, API_OK);
     app_t* app = env.app;
 
-    const bool started = app_refresh(app, NULL, 0, false);
-    const bool again = app_refresh(app, NULL, 0, false);
+    const bool started = app_refresh(app, NULL, 0, 0);
+    const bool again = app_refresh(app, NULL, 0, 0);
     const bool done = env_wait(&env);
 
     const size_t fast = count_lines(env.server.requests, "/fast");
@@ -200,7 +200,7 @@ TEST(some_games_full) {
         *game_ptr_dict_get(app->games, 13),
         env.custom,
     };
-    app_refresh(app, games, ARRAY_LEN(games), true);
+    app_refresh(app, games, ARRAY_LEN(games), APP_REFRESH_FULL);
     const bool done = env_wait(&env);
     const size_t fast = count_lines(env.server.requests, "/fast?ids=5,13\n");
     const size_t full = count_lines(env.server.requests, "/full");
@@ -213,12 +213,35 @@ TEST(some_games_full) {
     CHECK(!saved_time);
 }
 
+TEST(forced) {
+    env_t env;
+    env_init(&env, API_OK);
+    app_t* app = env.app;
+
+    (*game_ptr_dict_get(app->games, 12))->status = GAME_STATUS_COMPLETED;
+    app->settings->refresh_completed_games = false;
+    app_refresh(app, NULL, 0, 0);
+    const bool done = env_wait(&env);
+    const size_t total = app->refresh.total;
+    app_refresh(app, NULL, 0, APP_REFRESH_ARCHIVED | APP_REFRESH_COMPLETED);
+    const bool forced_done = env_wait(&env);
+    const size_t forced_total = app->refresh.total;
+    const bool forced = count_lines(env.server.requests, "/fast?ids=11,12,13\n") == 1;
+
+    env_free(&env);
+    CHECK(done);
+    CHECK_INT(total, 11);
+    CHECK(forced_done);
+    CHECK_INT(forced_total, 13);
+    CHECK(forced);
+}
+
 static void check_fails(api_mode_t mode, const char* title) {
     env_t env;
     env_init(&env, mode);
     app_t* app = env.app;
 
-    app_refresh(app, NULL, 0, false);
+    app_refresh(app, NULL, 0, 0);
     const bool done = env_wait(&env);
     msgbox_t* msgbox = app_msgbox_pop(app);
     const bool shown = msgbox != NULL && m_string_equal_cstr_p(msgbox->title, title);
@@ -251,14 +274,14 @@ TEST(cancel_and_quit) {
     app_t* app = env.app;
 
     // Cancelled refreshes have no results
-    app_refresh(app, NULL, 0, false);
+    app_refresh(app, NULL, 0, 0);
     app_refresh_cancel(app);
     const bool done = env_wait(&env);
     const uint32_t generation = app->refresh.results_generation;
     const size_t msgboxes = msgbox_ptr_list_size(app->msgboxes);
 
     // Quitting while refreshing
-    const bool started = app_refresh(app, NULL, 0, true);
+    const bool started = app_refresh(app, NULL, 0, APP_REFRESH_FULL);
     env_free(&env);
     CHECK(done);
     CHECK_INT(generation, 0);

@@ -47,10 +47,16 @@ msgbox_t* app_msgbox_pop(app_t* app);
 
 void app_setting_changed(app_t* app, db_settings_column_t column);
 
+typedef enum {
+    APP_REFRESH_FULL = 1 << 0,
+    APP_REFRESH_ARCHIVED = 1 << 1,
+    APP_REFRESH_COMPLETED = 1 << 2,
+} app_refresh_flags_t;
+
 // Checks the games with the F95Checker Cache API, or the whole library without the ones the
-// settings leave out when count is 0. Full checks every game instead of only changed ones. False if
-// a refresh is already running.
-bool app_refresh(app_t* app, game_t* const* games, size_t count, bool full);
+// settings leave out when count is 0, unless forced by the archived and completed flags. Full
+// checks every game instead of only changed ones. False if a refresh is already running.
+bool app_refresh(app_t* app, game_t* const* games, size_t count, app_refresh_flags_t flags);
 void app_refresh_cancel(app_t* app);
 // Once the user has seen them
 void app_refresh_updates_clear(app_t* app);
