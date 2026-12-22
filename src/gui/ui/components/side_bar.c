@@ -388,14 +388,27 @@ static void gui_ui_side_bar_refresh(gui_t* gui) {
     gui_ui_side_bar_refresh_context(gui);
 }
 
+// The icon is drawn in the padding before the text, so the cursor doesn't sit to its left
 static void gui_ui_side_bar_search(gui_t* gui) {
+    const ImVec2 padding = gui->style->FramePadding;
+    const float32_t icon_width = ImGui_CalcTextSize(mdi_magnify).x;
     ImGui_SetNextItemWidth(-FLT_MIN);
+    ImGui_PushStyleVarX(
+        ImGuiStyleVar_FramePadding,
+        padding.x + icon_width + gui->style->ItemInnerSpacing.x);
     gui_ui_input_text(
         gui,
         "###settings_search",
-        mdi_magnify " Search settings",
+        "Search settings",
         gui->ui_state.settings_search,
         ImGuiInputTextFlags_EscapeClearsAll);
+    ImGui_PopStyleVar();
+    const ImVec2 min = ImGui_GetItemRectMin();
+    ImDrawList_AddText(
+        ImGui_GetWindowDrawList(),
+        (ImVec2){min.x + padding.x, min.y + padding.y},
+        ImGui_GetColorU32(ImGuiCol_TextDisabled),
+        mdi_magnify);
     if(ImGui_BeginPopupContextItemEx(
            "###settings_search_context",
            ImGuiPopupFlags_MouseButtonRight)) {
