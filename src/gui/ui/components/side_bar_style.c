@@ -2,6 +2,10 @@
 
 #include "../ui.h"
 
+static void gui_ui_side_bar_style_apply(gui_t* gui) {
+    gui_ui_apply_styles(gui);
+}
+
 static void gui_ui_side_bar_style_restore(gui_t* gui) {
     static const db_settings_column_t columns[] = {
         DB_SETTINGS_COLUMN_style_corner_radius,
@@ -19,36 +23,31 @@ static void gui_ui_side_bar_style_restore(gui_t* gui) {
     }
 }
 
-void gui_ui_side_bar_style(gui_t* gui) {
-    if(!gui_ui_side_bar_section(gui, "Style", true)) return;
+static const side_bar_row_t rows[] = {
+    {
+        SIDE_BAR_SETTING(SIDE_BAR_ROW_DRAG_INT, style_corner_radius),
+        .label = "Corner radius:",
+        .speed = 0.04f,
+        .min = 0,
+        .max = 6,
+        .format = "%d px",
+        .action = gui_ui_side_bar_style_apply,
+    },
 
-    gui_ui_side_bar_label(gui, "Corner radius:", NULL);
-    if(SIDE_BAR_DRAG_INT(gui, style_corner_radius, 0.04f, 0, 6, "%d px")) {
-        gui_ui_apply_styles(gui);
-    }
-
-    gui_ui_side_bar_label(gui, "Accent:", NULL);
-    SIDE_BAR_COLOR(gui, style_accent);
-
-    gui_ui_side_bar_label(gui, "Background:", NULL);
-    SIDE_BAR_COLOR(gui, style_bg);
-
-    gui_ui_side_bar_label(gui, "Alt background:", NULL);
-    SIDE_BAR_COLOR(gui, style_alt_bg);
-
-    gui_ui_side_bar_label(gui, "Border:", NULL);
-    SIDE_BAR_COLOR(gui, style_border);
-
-    gui_ui_side_bar_label(gui, "Text:", NULL);
-    SIDE_BAR_COLOR(gui, style_text);
-
-    gui_ui_side_bar_label(gui, "Text dim:", NULL);
-    SIDE_BAR_COLOR(gui, style_text_dim);
-
-    gui_ui_side_bar_label(gui, "Defaults:", NULL);
-    if(ImGui_ButtonEx("Restore", (ImVec2){gui_ui_side_bar_right_width(gui), 0.0f})) {
-        gui_ui_side_bar_style_restore(gui);
-    }
-
-    gui_ui_side_bar_section_end(gui);
-}
+    SIDE_BAR_GROUP("Colors"),
+    {SIDE_BAR_SETTING(SIDE_BAR_ROW_COLOR, style_accent), .label = "Accent:"},
+    {SIDE_BAR_SETTING(SIDE_BAR_ROW_COLOR, style_bg), .label = "Background:"},
+    {SIDE_BAR_SETTING(SIDE_BAR_ROW_COLOR, style_alt_bg), .label = "Alt background:"},
+    {SIDE_BAR_SETTING(SIDE_BAR_ROW_COLOR, style_border), .label = "Border:"},
+    {SIDE_BAR_SETTING(SIDE_BAR_ROW_COLOR, style_text), .label = "Text:"},
+    {SIDE_BAR_SETTING(SIDE_BAR_ROW_COLOR, style_text_dim), .label = "Text dim:"},
+    {
+        .type = SIDE_BAR_ROW_BUTTON,
+        .label = "Defaults:",
+        .tooltip = "Restores the corner radius and all colors. A styles.toml file in the data "
+                   "folder is also applied at startup, without being saved.",
+        .button = "Restore",
+        .action = gui_ui_side_bar_style_restore,
+    },
+};
+SIDE_BAR_SECTION(side_bar_style, "Style", rows);

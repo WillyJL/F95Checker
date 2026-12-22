@@ -12,6 +12,7 @@
   - Interface stays sharp with fractional desktop scaling on Wayland, as it's drawn at the screen's real resolution
   - Text is rendered with FreeType using light hinting
 - While games are selected, clicking a game in list view only changes the selection, so buttons and checkboxes can't be pressed by accident (by @WillyJL)
+- Settings are reorganized into clearer sections with subheadings, and can be searched (by @WillyJL)
 
 ### Fixed:
 - Invisible characters, like the variation selectors in emoji, are no longer drawn as `?` (by @WillyJL)

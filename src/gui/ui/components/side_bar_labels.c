@@ -66,7 +66,6 @@ static void gui_ui_side_bar_label_sort(
     char id[32];
     snprintf(id, sizeof(id), mdi_sort "###label_sort_%d", label->id);
     ImGui_ButtonEx(id, (ImVec2){frame_height, 0.0f});
-    ImGui_SameLine();
     if(!ImGui_IsItemActive()) return;
 
     const ImVec2 mouse_pos = ImGui_GetMousePos();
@@ -86,11 +85,11 @@ static void gui_ui_side_bar_label_sort(
         ImGui_ResetMouseDragDeltaEx(ImGuiMouseButton_Left);
     }
 
-    const float32_t y = ImGui_GetCursorScreenPos().y - gui->style->CellPadding.y;
+    const float32_t half_spacing = gui->style->ItemSpacing.y / 2.0f;
     ImDrawList_AddRectFilled(
         ImGui_GetWindowDrawList(),
-        (ImVec2){0.0f, y},
-        (ImVec2){gui->io->DisplaySize.x, y + frame_height + 2.0f * gui->style->CellPadding.y},
+        (ImVec2){ImGui_GetWindowPos().x, rect_min.y - half_spacing},
+        (ImVec2){ImGui_GetWindowPos().x + ImGui_GetWindowWidth(), rect_max.y + half_spacing},
         ImGui_GetColorU32ImVec4(gui_ui_color_alpha(gui, gui->app->settings->style_accent, 0.5f)));
 }
 
@@ -104,9 +103,8 @@ static void gui_ui_side_bar_label_row(
     const float32_t frame_height = ImGui_GetFrameHeight();
     char id[48];
 
-    ImGui_TableNextRow();
-    ImGui_TableNextColumn();
     gui_ui_side_bar_label_sort(gui, label, prev, next, move, move_after);
+    ImGui_SameLine();
 
     // TODO: add a filter for the label
     ImGui_BeginDisabled(true);
@@ -123,11 +121,7 @@ static void gui_ui_side_bar_label_row(
     ImGui_SameLine();
 
     const bool show_remove = gui->app->settings->show_remove_btn;
-    const float32_t buttons = 3.0f + (show_remove ? 1.0f : 0.0f);
-    const bool scrollbar = ImGui_GetScrollMaxY() > 0.0f;
-    ImGui_SetNextItemWidth(
-        ImGui_GetWindowWidth() - frame_height * buttons - gui->style->CellPadding.x * buttons -
-        (scrollbar ? gui->style->ScrollbarSize : 0.0f));
+    ImGui_SetNextItemWidth(show_remove ? -(frame_height + gui->style->ItemSpacing.x) : -FLT_MIN);
     snprintf(id, sizeof(id), "###label_name_%d", label->id);
     if(gui_ui_input_text(gui, id, "Label name", label->name, ImGuiInputTextFlags_None)) {
         app_label_changed(gui->app, label, DB_LABELS_COLUMN_name);
@@ -152,9 +146,7 @@ static void gui_ui_side_bar_label_row(
     }
 }
 
-void gui_ui_side_bar_labels(gui_t* gui) {
-    if(!gui_ui_side_bar_section(gui, "Labels", true)) return;
-
+static void gui_ui_side_bar_labels(gui_t* gui) {
     label_ptr move = NULL;
     label_ptr move_after = NULL;
     label_ptr prev = NULL;
@@ -172,8 +164,7 @@ void gui_ui_side_bar_labels(gui_t* gui) {
         app_label_move_after(gui->app, move, move_after);
     }
 
-    gui_ui_side_bar_label(gui, "New label:", NULL);
-    if(ImGui_ButtonEx("Add", (ImVec2){gui_ui_side_bar_right_width(gui), 0.0f})) {
+    if(ImGui_ButtonEx(mdi_plus " New label", (ImVec2){-FLT_MIN, 0.0f})) {
         if(label_list_size(gui->app->labels) >= LABELS_MAX) {
             gui_ui_msgbox_push(
                 gui,
@@ -189,6 +180,14 @@ void gui_ui_side_bar_labels(gui_t* gui) {
             app_label_create(gui->app);
         }
     }
-
-    gui_ui_side_bar_section_end(gui);
 }
+
+static const side_bar_row_t rows[] = {
+    {
+        .type = SIDE_BAR_ROW_WIDE,
+        .label = "Labels",
+        .tooltip = "Name, color, order and remove labels",
+        .draw = gui_ui_side_bar_labels,
+    },
+};
+SIDE_BAR_SECTION(side_bar_labels, "Labels", rows);

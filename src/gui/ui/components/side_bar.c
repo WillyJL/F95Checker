@@ -1,25 +1,91 @@
 #include "_side_bar.h"
 
+#include <ctype.h>
+
 #include "../ui.h"
 #include "gui/window.h"
+
+const side_bar_section_t* const side_bar_sections[] = {
+    &side_bar_library,
+    &side_bar_labels,
+    &side_bar_interface,
+    &side_bar_style,
+    &side_bar_images,
+    &side_bar_refresh,
+    &side_bar_background,
+    &side_bar_network,
+    &side_bar_browser,
+    &side_bar_files,
+    &side_bar_data,
+};
+const size_t side_bar_sections_count = ARRAY_LEN(side_bar_sections);
+
+#define SIDE_BAR_ROWS_MAX (64)
 
 float32_t gui_ui_side_bar_right_width(gui_t* gui) {
     return gui_ui_size(gui, 90.0f);
 }
 
-static float32_t gui_ui_side_bar_checkbox_offset(gui_t* gui) {
-    return gui_ui_side_bar_right_width(gui) - ImGui_GetFrameHeight();
+bool gui_ui_side_bar_todo(gui_t* gui) {
+    UNUSED(gui);
+    return true;
 }
 
-bool gui_ui_side_bar_section(gui_t* gui, const char* name, bool collapsible) {
-    if(collapsible && !ImGui_CollapsingHeader(name, ImGuiTreeNodeFlags_None)) {
-        return false;
+static bool gui_ui_side_bar_contains(const char* text, const char* word, size_t len) {
+    for(const char* t = text; *t != '\0'; t++) {
+        size_t i = 0;
+        while(
+            i < len && t[i] != '\0' &&
+            tolower((unsigned char)t[i]) == tolower((unsigned char)word[i])) {
+            i++;
+        }
+        if(i == len) return true;
     }
-    char id[64];
-    snprintf(id, sizeof(id), "###settings_%s", name);
-    if(!ImGui_BeginTable(id, 2, ImGuiTableFlags_NoClip)) {
-        return false;
+    return false;
+}
+
+bool gui_ui_side_bar_search_match(const char* query, const char* const* texts, size_t count) {
+    for(const char* word = query; *word != '\0';) {
+        if(*word == ' ') {
+            word++;
+            continue;
+        }
+        const char* end = word;
+        while(*end != '\0' && *end != ' ') {
+            end++;
+        }
+        bool found = false;
+        for(size_t i = 0; i < count && !found; i++) {
+            found = texts[i] != NULL &&
+                    gui_ui_side_bar_contains(texts[i], word, (size_t)(end - word));
+        }
+        if(!found) return false;
+        word = end;
     }
+    return true;
+}
+
+static bool gui_ui_side_bar_row_shown(
+    gui_t* gui,
+    const side_bar_section_t* section,
+    const side_bar_row_t* group,
+    const side_bar_row_t* row,
+    const char* query) {
+    if(row->hidden != NULL && row->hidden(gui)) return false;
+    const char* texts[] = {
+        section->name,
+        group != NULL ? group->label : NULL,
+        row->label,
+        row->tooltip,
+        row->button,
+    };
+    return gui_ui_side_bar_search_match(query, texts, ARRAY_LEN(texts));
+}
+
+static bool gui_ui_side_bar_table_begin(gui_t* gui, size_t index) {
+    char id[32];
+    snprintf(id, sizeof(id), "###rows_%zu", index);
+    if(!ImGui_BeginTable(id, 2, ImGuiTableFlags_NoClip)) return false;
     const float32_t right_width = gui_ui_side_bar_right_width(gui);
     ImGui_TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
     ImGui_TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
@@ -30,98 +96,174 @@ bool gui_ui_side_bar_section(gui_t* gui, const char* name, bool collapsible) {
     return true;
 }
 
-void gui_ui_side_bar_section_end(gui_t* gui) {
-    UNUSED(gui);
+static void gui_ui_side_bar_table_end() {
     ImGui_PopItemWidth();
     ImGui_EndTable();
-    ImGui_Spacing();
 }
 
-void gui_ui_side_bar_label(gui_t* gui, const char* label, const char* tooltip) {
+// Returns true if the setting changed
+static bool gui_ui_side_bar_control(gui_t* gui, const side_bar_row_t* row) {
+    void* value = (uint8_t*)gui->app->settings + row->offset;
+    const float32_t right_width = gui_ui_side_bar_right_width(gui);
+    const float32_t square_offset = right_width - ImGui_GetFrameHeight();
+
+    switch(row->type) {
+    case SIDE_BAR_ROW_CHECKBOX:
+        ImGui_SetCursorPosX(ImGui_GetCursorPosX() + square_offset);
+        return gui_ui_checkbox(gui, row->id, value);
+    case SIDE_BAR_ROW_DRAG_INT:
+        return ImGui_DragIntEx(
+            row->id,
+            value,
+            row->speed,
+            (int32_t)row->min,
+            (int32_t)row->max,
+            row->format != NULL ? row->format : "%d",
+            ImGuiSliderFlags_AlwaysClamp);
+    case SIDE_BAR_ROW_DRAG_FLOAT:
+        return ImGui_DragFloatEx(
+            row->id,
+            value,
+            row->speed,
+            row->min,
+            row->max,
+            row->format != NULL ? row->format : "%.3f",
+            ImGuiSliderFlags_AlwaysClamp);
+    case SIDE_BAR_ROW_COLOR: {
+        ImColor4* color = value;
+        ImGui_SetCursorPosX(ImGui_GetCursorPosX() + square_offset);
+        if(!ImGui_ColorEdit3(row->id, &color->x, ImGuiColorEditFlags_NoInputs)) return false;
+        color->w = 1.0f;
+        gui_ui_apply_styles(gui);
+        return true;
+    }
+    case SIDE_BAR_ROW_TEXT: {
+        bool changed = gui_ui_input_text(gui, row->id, row->hint, value, row->flags);
+        if(!(row->flags & ImGuiInputTextFlags_Password) &&
+           ImGui_BeginPopupContextItemEx("###context", ImGuiPopupFlags_MouseButtonRight)) {
+            changed = gui_ui_text_context(gui, value, true) || changed;
+            ImGui_EndPopup();
+        }
+        return changed;
+    }
+    case SIDE_BAR_ROW_BUTTON:
+        if(ImGui_ButtonEx(row->button, (ImVec2){right_width, 0.0f}) && row->action != NULL) {
+            row->action(gui);
+        }
+        return false;
+    case SIDE_BAR_ROW_CUSTOM:
+        row->draw(gui);
+        return false;
+    default:
+        return false;
+    }
+}
+
+static void gui_ui_side_bar_row(gui_t* gui, const side_bar_row_t* row) {
+    const bool disabled = row->disabled != NULL && row->disabled(gui);
     ImGui_TableNextRow();
     ImGui_TableNextColumn();
-    ImGui_TextUnformatted(label);
-    if(tooltip != NULL) {
+    ImGui_BeginDisabled(disabled);
+
+    if(row->type == SIDE_BAR_ROW_INFO) {
+        m_string_t info;
+        m_string_init(info);
+        row->info(gui, info);
+        ImGui_TextWrapped("%s %s", row->label, m_string_get_cstr(info));
+        m_string_clear(info);
+        ImGui_EndDisabled();
+        return;
+    }
+
+    ImGui_AlignTextToFramePadding();
+    ImGui_TextUnformatted(row->label);
+    if(row->tooltip != NULL) {
         ImGui_SameLine();
-        gui_ui_hover_text(gui, tooltip, "(?)", false);
+        gui_ui_hover_text(gui, row->tooltip, "(?)", false);
     }
     ImGui_TableNextColumn();
+    if(gui_ui_side_bar_control(gui, row)) {
+        app_setting_changed(gui->app, row->column);
+        if(row->action != NULL) {
+            row->action(gui);
+        }
+    }
+    ImGui_EndDisabled();
 }
 
-void gui_ui_side_bar_info(gui_t* gui, const char* text) {
-    gui_ui_side_bar_label(gui, text, NULL);
-    ImGui_TextUnformatted("");
+// Returns true if anything was shown
+static bool gui_ui_side_bar_section(
+    gui_t* gui,
+    const side_bar_section_t* section,
+    const char* query) {
+    plat_assert(section->rows_count <= SIDE_BAR_ROWS_MAX);
+    bool shown[SIDE_BAR_ROWS_MAX];
+    size_t shown_count = 0;
+    const side_bar_row_t* group = NULL;
+    size_t group_index = 0;
+    for(size_t i = 0; i < section->rows_count; i++) {
+        const side_bar_row_t* row = &section->rows[i];
+        shown[i] = false;
+        if(row->type == SIDE_BAR_ROW_GROUP) {
+            group = row;
+            group_index = i;
+            continue;
+        }
+        if(gui_ui_side_bar_row_shown(gui, section, group, row, query)) {
+            shown[i] = true;
+            shown_count++;
+            if(group != NULL) {
+                shown[group_index] = true;
+            }
+        }
+    }
+    if(shown_count == 0) return false;
+
+    // Searching opens all sections, with separate ids to keep how they were left
+    bool open;
+    if(query[0] != '\0') {
+        char label[64];
+        snprintf(label, sizeof(label), "%s###search_%s", section->name, section->name);
+        ImGui_SetNextItemOpen(true, ImGuiCond_Always);
+        open = ImGui_CollapsingHeader(label, ImGuiTreeNodeFlags_None);
+    } else {
+        open = ImGui_CollapsingHeader(section->name, ImGuiTreeNodeFlags_None);
+    }
+    if(!open) return true;
+
+    ImGui_PushID(section->name);
+    bool table = false;
+    for(size_t i = 0; i < section->rows_count; i++) {
+        if(!shown[i]) continue;
+        const side_bar_row_t* row = &section->rows[i];
+        if(row->type == SIDE_BAR_ROW_GROUP || row->type == SIDE_BAR_ROW_WIDE) {
+            if(table) {
+                gui_ui_side_bar_table_end();
+                table = false;
+            }
+            if(row->type == SIDE_BAR_ROW_GROUP) {
+                ImGui_SeparatorText(row->label);
+            } else {
+                ImGui_PushIDInt((int32_t)i);
+                row->draw(gui);
+                ImGui_PopID();
+            }
+            continue;
+        }
+        if(!table) {
+            table = gui_ui_side_bar_table_begin(gui, i);
+            if(!table) continue;
+        }
+        ImGui_PushIDInt((int32_t)i);
+        gui_ui_side_bar_row(gui, row);
+        ImGui_PopID();
+    }
+    if(table) {
+        gui_ui_side_bar_table_end();
+    }
+    ImGui_PopID();
     ImGui_Spacing();
-}
-
-bool gui_ui_side_bar_checkbox(gui_t* gui, const char* id, bool* value, db_settings_column_t column) {
-    ImGui_SetCursorPosX(ImGui_GetCursorPosX() + gui_ui_side_bar_checkbox_offset(gui));
-    const bool changed = gui_ui_checkbox(gui, id, value);
-    if(changed) {
-        app_setting_changed(gui->app, column);
-    }
-    return changed;
-}
-
-bool gui_ui_side_bar_color(
-    gui_t* gui,
-    const char* id,
-    ImColor4* value,
-    db_settings_column_t column) {
-    ImGui_SetCursorPosX(ImGui_GetCursorPosX() + gui_ui_side_bar_checkbox_offset(gui));
-    const bool changed = ImGui_ColorEdit3(id, &value->x, ImGuiColorEditFlags_NoInputs);
-    if(changed) {
-        value->w = 1.0f;
-        gui_ui_apply_styles(gui);
-        app_setting_changed(gui->app, column);
-    }
-    return changed;
-}
-
-bool gui_ui_side_bar_drag_int(
-    gui_t* gui,
-    const char* id,
-    int32_t* value,
-    db_settings_column_t column,
-    float32_t speed,
-    int32_t min,
-    int32_t max,
-    const char* format) {
-    const bool changed = ImGui_DragIntEx(
-        id,
-        value,
-        speed,
-        min,
-        max,
-        format != NULL ? format : "%d",
-        ImGuiSliderFlags_AlwaysClamp);
-    if(changed) {
-        app_setting_changed(gui->app, column);
-    }
-    return changed;
-}
-
-bool gui_ui_side_bar_drag_float(
-    gui_t* gui,
-    const char* id,
-    float32_t* value,
-    db_settings_column_t column,
-    float32_t speed,
-    float32_t min,
-    float32_t max,
-    const char* format) {
-    const bool changed = ImGui_DragFloatEx(
-        id,
-        value,
-        speed,
-        min,
-        max,
-        format != NULL ? format : "%.3f",
-        ImGuiSliderFlags_AlwaysClamp);
-    if(changed) {
-        app_setting_changed(gui->app, column);
-    }
-    return changed;
+    return true;
 }
 
 // Text drawn over the last item, centered horizontally and offset up from its bottom
@@ -237,44 +379,55 @@ static void gui_ui_side_bar_refresh(gui_t* gui) {
     gui_ui_side_bar_refresh_context(gui);
 }
 
-static void gui_ui_side_bar_background(gui_t* gui) {
-    if(!gui_ui_side_bar_section(gui, "Background", false)) return;
-
-    gui_ui_side_bar_label(
+static void gui_ui_side_bar_search(gui_t* gui) {
+    ImGui_SetNextItemWidth(-FLT_MIN);
+    gui_ui_input_text(
         gui,
-        "BG mode:",
+        "###settings_search",
+        mdi_magnify " Search settings",
+        gui->ui_state.settings_search,
+        ImGuiInputTextFlags_EscapeClearsAll);
+    if(ImGui_BeginPopupContextItemEx(
+           "###settings_search_context",
+           ImGuiPopupFlags_MouseButtonRight)) {
+        gui_ui_text_context(gui, gui->ui_state.settings_search, true);
+        ImGui_EndPopup();
+    }
+}
+
+static void gui_ui_side_bar_background_switch(gui_t* gui) {
+    ImGui_Spacing();
+    if(ImGui_ButtonEx(mdi_tray_arrow_down " Switch to background mode", (ImVec2){-FLT_MIN, 0.0f})) {
+        gui_window_hide(gui);
+    }
+    gui_ui_hover_text(
+        gui,
         "When in background mode, F95Checker hides the main window and only keeps the icon in the "
         "system tray. The main feature of background mode is periodic refreshing: your list will "
         "be automatically refreshed at regular intervals and you will receive a desktop "
-        "notification if some updates / notifications have been found.");
-    if(ImGui_ButtonEx("Switch", (ImVec2){gui_ui_side_bar_right_width(gui), 0.0f})) {
-        gui_window_hide(gui);
-    }
-
-    // Python doesn't add spacing after the last section
-    ImGui_PopItemWidth();
-    ImGui_EndTable();
+        "notification if some updates / notifications have been found.",
+        NULL,
+        false);
 }
 
 void gui_ui_side_bar(gui_t* gui) {
     gui_ui_side_bar_refresh(gui);
+    gui_ui_side_bar_search(gui);
 
     ImGui_BeginChild("Settings", (ImVec2){0.0f, 0.0f}, ImGuiChildFlags_None, ImGuiWindowFlags_None);
 
     // TODO: Filter section
 
-    gui_ui_side_bar_browser(gui);
-    gui_ui_side_bar_extension(gui);
-    gui_ui_side_bar_images(gui);
-    gui_ui_side_bar_interface(gui);
-    gui_ui_side_bar_labels(gui);
-    gui_ui_side_bar_manage(gui);
-    gui_ui_side_bar_proxy(gui);
-    gui_ui_side_bar_refresh_settings(gui);
-    gui_ui_side_bar_startup(gui);
-    gui_ui_side_bar_style(gui);
-    gui_ui_side_bar_tabs(gui);
-    gui_ui_side_bar_background(gui);
+    const char* query = m_string_get_cstr(gui->ui_state.settings_search);
+    bool any = false;
+    for(size_t i = 0; i < side_bar_sections_count; i++) {
+        any = gui_ui_side_bar_section(gui, side_bar_sections[i], query) || any;
+    }
+    if(!any) {
+        ImGui_TextDisabled("No settings found");
+    }
+
+    gui_ui_side_bar_background_switch(gui);
 
     // TODO: donor DDL downloads
 

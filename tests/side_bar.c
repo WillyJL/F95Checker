@@ -1,9 +1,12 @@
 #define TEST_SUITE "side_bar"
 #include "gui_env.h"
 
+#include "gui/ui/components/_side_bar.h"
+
 #include <dcimgui/dcimgui_internal.h>
 
 static bool side_bar_open_all;
+static bool side_bar_network_open;
 
 static void side_bar_draw(gui_env_t* env) {
     gui_ui_side_bar(&env->gui);
@@ -11,26 +14,19 @@ static void side_bar_draw(gui_env_t* env) {
     // Opens every collapsing header of the settings for the next frame, appending to their child
     // window so the ids are the same
     if(side_bar_open_all) {
-        static const char* sections[] = {
-            "Browser",
-            "Extension",
-            "Images",
-            "Interface",
-            "Labels",
-            "Manage",
-            "Proxy",
-            "Refresh",
-            "Startup",
-            "Style",
-            "Tabs",
-        };
         ImGui_BeginChild("Settings", (ImVec2){0.0f, 0.0f}, ImGuiChildFlags_None, 0);
-        for(size_t i = 0; i < ARRAY_LEN(sections); i++) {
-            ImGuiStorage_SetInt(ImGui_GetStateStorage(), ImGui_GetID(sections[i]), 1);
+        for(size_t i = 0; i < side_bar_sections_count; i++) {
+            ImGuiStorage_SetInt(
+                ImGui_GetStateStorage(),
+                ImGui_GetID(side_bar_sections[i]->name),
+                1);
         }
         ImGui_EndChild();
         side_bar_open_all = false;
     }
+    ImGui_BeginChild("Settings", (ImVec2){0.0f, 0.0f}, ImGuiChildFlags_None, 0);
+    side_bar_network_open = ImGuiStorage_GetInt(ImGui_GetStateStorage(), ImGui_GetID("Network"), 0);
+    ImGui_EndChild();
 }
 
 TEST(draws_all_sections) {
@@ -39,10 +35,45 @@ TEST(draws_all_sections) {
     app_label_create(env.app);
     side_bar_open_all = true;
     gui_env_frames(&env, 3);
-    // A table for each opened section plus the background one
+    // At least a table of rows in each section, but the labels one which has none
     const int32_t tables = ImGui_GetCurrentContext()->Tables.Buf.Size;
     gui_env_free(&env);
-    CHECK_INT(tables, 12);
+    CHECK(tables >= (int32_t)side_bar_sections_count - 1);
+}
+
+TEST(search_match) {
+    const char* texts[] = {"Proxy", NULL, "Host:", "Domain or IP address"};
+    CHECK(gui_ui_side_bar_search_match("", texts, ARRAY_LEN(texts)));
+    CHECK(gui_ui_side_bar_search_match("  ", texts, ARRAY_LEN(texts)));
+    CHECK(gui_ui_side_bar_search_match("host", texts, ARRAY_LEN(texts)));
+    // Each word can be in a different text
+    CHECK(gui_ui_side_bar_search_match("PROXY ip", texts, ARRAY_LEN(texts)));
+    CHECK(!gui_ui_side_bar_search_match("proxy port", texts, ARRAY_LEN(texts)));
+    CHECK(!gui_ui_side_bar_search_match("hosts", texts, ARRAY_LEN(texts)));
+}
+
+// Collapsed sections draw no tables, searching opens the matching ones only
+TEST(search_opens_matches) {
+    gui_env_t env;
+    gui_env_init(&env, side_bar_draw);
+    gui_env_frames(&env, 2);
+    const int32_t collapsed = ImGui_GetCurrentContext()->Tables.Buf.Size;
+
+    m_string_set(env.gui.ui_state.settings_search, "proxy");
+    gui_env_frames(&env, 2);
+    const int32_t proxy = ImGui_GetCurrentContext()->Tables.Buf.Size;
+
+    // Nothing matches, and clearing the search leaves the sections as they were
+    m_string_set(env.gui.ui_state.settings_search, "nothing matches this");
+    gui_env_frames(&env, 2);
+    m_string_reset(env.gui.ui_state.settings_search);
+    gui_env_frames(&env, 2);
+    const bool still_collapsed = !side_bar_network_open;
+
+    gui_env_free(&env);
+    CHECK_INT(collapsed, 0);
+    CHECK_INT(proxy, 1);
+    CHECK(still_collapsed);
 }
 
 TEST(timestamp_format) {

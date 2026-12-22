@@ -14,6 +14,7 @@ void gui_ui_init(gui_t* gui) {
     game_selection_init(&gui->ui_state.selection);
     gui_row_highlight_array_init(gui->ui_state.row_highlights);
     m_string_init(gui->ui_state.add_box_text);
+    m_string_init(gui->ui_state.settings_search);
     gui->ui_state.add_box_valid = false;
     gui->ui_state.game_hitbox_click = false;
     gui->ui_state.default_style = *gui->style;
@@ -287,4 +288,5 @@ void gui_ui_free(gui_t* gui) {
     game_selection_clear(&gui->ui_state.selection);
     gui_row_highlight_array_clear(gui->ui_state.row_highlights);
     m_string_clear(gui->ui_state.add_box_text);
+    m_string_clear(gui->ui_state.settings_search);
 }

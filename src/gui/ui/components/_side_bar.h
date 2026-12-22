@@ -2,77 +2,88 @@
 
 #include "../_ui.h"
 
+#include <stddef.h>
+
+typedef enum : uint8_t {
+    // Subheading, label is the title
+    SIDE_BAR_ROW_GROUP,
+    SIDE_BAR_ROW_CHECKBOX,
+    SIDE_BAR_ROW_DRAG_INT,
+    SIDE_BAR_ROW_DRAG_FLOAT,
+    SIDE_BAR_ROW_COLOR,
+    SIDE_BAR_ROW_TEXT,
+    // Button with the button text, action on click
+    SIDE_BAR_ROW_BUTTON,
+    // Draw draws the control on the right
+    SIDE_BAR_ROW_CUSTOM,
+    // Label followed by the info text, no control
+    SIDE_BAR_ROW_INFO,
+    // Draw draws across the full width, label is only for search
+    SIDE_BAR_ROW_WIDE,
+} side_bar_row_type_t;
+
+// A row of the settings, with a label on the left and the control on the right
+typedef struct {
+    side_bar_row_type_t type;
+    const char* label;
+    // Can be NULL, also searched
+    const char* tooltip;
+    // The setting changed by the row, see SIDE_BAR_SETTING()
+    const char* id;
+    size_t offset;
+    db_settings_column_t column;
+    // Drags, NULL format for the default
+    float32_t speed;
+    float32_t min;
+    float32_t max;
+    const char* format;
+    // Text inputs
+    const char* hint;
+    ImGuiInputTextFlags flags;
+    const char* button;
+    void (*draw)(gui_t* gui);
+    void (*info)(gui_t* gui, m_string_ptr out);
+    // After the setting is saved, or when the button is clicked
+    void (*action)(gui_t* gui);
+    bool (*disabled)(gui_t* gui);
+    bool (*hidden)(gui_t* gui);
+} side_bar_row_t;
+
+typedef struct {
+    const char* name;
+    const side_bar_row_t* rows;
+    size_t rows_count;
+} side_bar_section_t;
+
+#define SIDE_BAR_SECTION(var, title, rows_array) \
+    const side_bar_section_t var = {             \
+        .name = (title),                         \
+        .rows = (rows_array),                    \
+        .rows_count = ARRAY_LEN(rows_array),     \
+    }
+#define SIDE_BAR_GROUP(title) {.type = SIDE_BAR_ROW_GROUP, .label = (title)}
+#define SIDE_BAR_SETTING(row_type, name)                                         \
+    .type = (row_type), .id = "###" #name, .offset = offsetof(settings_t, name), \
+    .column = DB_SETTINGS_COLUMN_##name
+
+// In the order they are shown
+extern const side_bar_section_t* const side_bar_sections[];
+extern const size_t side_bar_sections_count;
+
+extern const side_bar_section_t side_bar_library;
+extern const side_bar_section_t side_bar_labels;
+extern const side_bar_section_t side_bar_interface;
+extern const side_bar_section_t side_bar_style;
+extern const side_bar_section_t side_bar_images;
+extern const side_bar_section_t side_bar_refresh;
+extern const side_bar_section_t side_bar_background;
+extern const side_bar_section_t side_bar_network;
+extern const side_bar_section_t side_bar_browser;
+extern const side_bar_section_t side_bar_files;
+extern const side_bar_section_t side_bar_data;
+
 float32_t gui_ui_side_bar_right_width(gui_t* gui);
-// Starts a table with labels on the left and controls on the right, false if collapsed
-bool gui_ui_side_bar_section(gui_t* gui, const char* name, bool collapsible);
-void gui_ui_side_bar_section_end(gui_t* gui);
-// Starts a row, the control goes after it. Tooltip can be NULL.
-void gui_ui_side_bar_label(gui_t* gui, const char* label, const char* tooltip);
-// Row with only text
-void gui_ui_side_bar_info(gui_t* gui, const char* text);
-void gui_ui_side_bar_browser(gui_t* gui);
-void gui_ui_side_bar_extension(gui_t* gui);
-void gui_ui_side_bar_images(gui_t* gui);
-void gui_ui_side_bar_interface(gui_t* gui);
-void gui_ui_side_bar_labels(gui_t* gui);
-void gui_ui_side_bar_manage(gui_t* gui);
-void gui_ui_side_bar_proxy(gui_t* gui);
-void gui_ui_side_bar_refresh_settings(gui_t* gui);
-void gui_ui_side_bar_startup(gui_t* gui);
-void gui_ui_side_bar_style(gui_t* gui);
-void gui_ui_side_bar_tabs(gui_t* gui);
-
-// These save the setting when changed and return true
-bool gui_ui_side_bar_checkbox(gui_t* gui, const char* id, bool* value, db_settings_column_t column);
-bool gui_ui_side_bar_color(
-    gui_t* gui,
-    const char* id,
-    ImColor4* value,
-    db_settings_column_t column);
-bool gui_ui_side_bar_drag_int(
-    gui_t* gui,
-    const char* id,
-    int32_t* value,
-    db_settings_column_t column,
-    float32_t speed,
-    int32_t min,
-    int32_t max,
-    const char* format);
-bool gui_ui_side_bar_drag_float(
-    gui_t* gui,
-    const char* id,
-    float32_t* value,
-    db_settings_column_t column,
-    float32_t speed,
-    float32_t min,
-    float32_t max,
-    const char* format);
-
-#define SIDE_BAR_CHECKBOX(gui, name) \
-    gui_ui_side_bar_checkbox(        \
-        gui,                         \
-        "###" #name,                 \
-        &(gui)->app->settings->name, \
-        DB_SETTINGS_COLUMN_##name)
-#define SIDE_BAR_COLOR(gui, name) \
-    gui_ui_side_bar_color(gui, "###" #name, &(gui)->app->settings->name, DB_SETTINGS_COLUMN_##name)
-#define SIDE_BAR_DRAG_INT(gui, name, speed, min, max, format) \
-    gui_ui_side_bar_drag_int(                                 \
-        gui,                                                  \
-        "###" #name,                                          \
-        &(gui)->app->settings->name,                          \
-        DB_SETTINGS_COLUMN_##name,                            \
-        speed,                                                \
-        min,                                                  \
-        max,                                                  \
-        format)
-#define SIDE_BAR_DRAG_FLOAT(gui, name, speed, min, max, format) \
-    gui_ui_side_bar_drag_float(                                 \
-        gui,                                                    \
-        "###" #name,                                            \
-        &(gui)->app->settings->name,                            \
-        DB_SETTINGS_COLUMN_##name,                              \
-        speed,                                                  \
-        min,                                                    \
-        max,                                                    \
-        format)
+// Disables rows of features that aren't ported yet
+bool gui_ui_side_bar_todo(gui_t* gui);
+// Whether each word of the query is in one of the texts, ignoring case. Texts can be NULL.
+bool gui_ui_side_bar_search_match(const char* query, const char* const* texts, size_t count);
