@@ -18,6 +18,41 @@ void app_label_changed(app_t* app, label_ptr label, db_labels_column_t column) {
     db_save_label(app->db, label, column);
 }
 
+static void app_label_find(app_t* app, label_ptr label, label_list_it_t it) {
+    for(label_list_it(it, app->labels); !label_list_end_p(it); label_list_next(it)) {
+        if(*label_list_cref(it) == label) return;
+    }
+    plat_crash("Label %d not in list", label->id);
+}
+
+void app_label_move_after(app_t* app, label_ptr label, label_ptr after) {
+    label_list_it_t it;
+    app_label_find(app, label, it);
+    label_list_it_t after_it;
+    app_label_find(app, after, after_it);
+
+    PLAT_LOG_D(PFX, "Moving label %d after label %d", label->id, after->id);
+    label_list_splice_at(app->labels, after_it, app->labels, it);
+    app_labels_update_positions(app);
+
+    // Games keep their labels in position order, the db doesn't need it as it sorts on load
+    for each(const game_ptr_dict_itref_t*, pair, game_ptr_dict_t, app->games) {
+        label_ptr_list_ptr game_labels = pair->value->labels;
+        if(label_ptr_list_size(game_labels) < 2) continue;
+        label_ptr_list_t sorted;
+        label_ptr_list_init(sorted);
+        for each(label_t*, ordered, label_list_t, app->labels) {
+            for each(label_ptr*, game_label, label_ptr_list_t, game_labels) {
+                if(*game_label == *ordered) {
+                    label_ptr_list_push_back(sorted, *ordered);
+                    break;
+                }
+            }
+        }
+        label_ptr_list_move(game_labels, sorted);
+    }
+}
+
 void app_label_delete(app_t* app, label_ptr label) {
     PLAT_LOG_D(PFX, "Deleting label %d '%s'", label->id, m_string_get_cstr(label->name));
     size_t games_count = 0;
@@ -38,10 +73,7 @@ void app_label_delete(app_t* app, label_ptr label) {
     db_delete_label(app->db, label->id);
 
     label_list_it_t it;
-    for(label_list_it(it, app->labels); !label_list_end_p(it); label_list_next(it)) {
-        if(*label_list_cref(it) == label) break;
-    }
-    plat_assert(!label_list_end_p(it));
+    app_label_find(app, label, it);
     label_list_remove(app->labels, it);
 
     app_labels_update_positions(app);

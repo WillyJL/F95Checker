@@ -71,5 +71,6 @@ void app_tabs_update_positions(app_t* app);
 
 label_ptr app_label_create(app_t* app);
 void app_label_changed(app_t* app, label_ptr label, db_labels_column_t column);
+void app_label_move_after(app_t* app, label_ptr label, label_ptr after);
 void app_label_delete(app_t* app, label_ptr label);
 void app_labels_update_positions(app_t* app);

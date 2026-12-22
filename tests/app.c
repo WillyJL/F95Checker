@@ -136,6 +136,47 @@ TEST(tab_delete) {
     fixture_free(&f);
 }
 
+// Label ids in list order, checking positions match along the way
+static const char* fixture_label_ids(fixture_t* f) {
+    static char buf[256];
+    buf[0] = '\0';
+    int32_t position = 0;
+    for each(label_t*, label, label_list_t, f->app->labels) {
+        if((*label)->position != position++) return "<bad position>";
+        const size_t len = strlen(buf);
+        snprintf(&buf[len], sizeof(buf) - len, "%s%d", len ? "," : "", (*label)->id);
+    }
+    return buf;
+}
+
+TEST(label_move_after) {
+    fixture_t f;
+    fixture_init(&f);
+    const label_id_t a = app_label_create(f.app)->id;
+    const label_id_t b = app_label_create(f.app)->id;
+    const label_id_t c = app_label_create(f.app)->id;
+    game_t* game = app_game_create(f.app, 1);
+    label_ptr_list_push_back(game->labels, fixture_label(&f, a));
+    label_ptr_list_push_back(game->labels, fixture_label(&f, c));
+    app_game_changed(f.app, game, DB_GAMES_COLUMN_labels);
+
+    app_label_move_after(f.app, fixture_label(&f, a), fixture_label(&f, c));
+    char expected[64];
+    snprintf(expected, sizeof(expected), "%d,%d,%d", b, c, a);
+    CHECK_STR(fixture_label_ids(&f), expected);
+    // The game's labels follow the new order
+    CHECK(*label_ptr_list_front(game->labels) == fixture_label(&f, c));
+    CHECK(*label_ptr_list_back(game->labels) == fixture_label(&f, a));
+
+    fixture_reopen(&f);
+    CHECK_STR(fixture_label_ids(&f), expected);
+    game = fixture_game(&f, 1);
+    CHECK_INT(label_ptr_list_size(game->labels), 2);
+    CHECK(*label_ptr_list_front(game->labels) == fixture_label(&f, c));
+
+    fixture_free(&f);
+}
+
 TEST(label_delete) {
     fixture_t f;
     fixture_init(&f);
