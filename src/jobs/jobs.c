@@ -1,5 +1,6 @@
 #include "jobs.h"
 
+#include <SDL3/SDL_thread.h>
 #include <stdatomic.h>
 
 #define PFX "Jobs"
@@ -66,6 +67,8 @@ static plat_thread_result_t jobs_thread(void* ctx) {
     }
 
     PLAT_LOG_T(PFX, "Thread stopped");
+    // Jobs can call SDL, which keeps thread locals like the error message only freed by this
+    SDL_CleanupTLS();
     return 0;
 }
 
