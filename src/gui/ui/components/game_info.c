@@ -1,0 +1,932 @@
+#include "../_ui.h"
+
+#define GAME_INFO_POPUP_ID "game_info"
+
+typedef struct {
+    game_id_t id;
+    // Ids, so removed games don't leave dangling pointers behind
+    game_id_array_t carousel;
+} gui_game_info_t;
+
+static void gui_ui_game_info_free(void* ctx) {
+    gui_game_info_t* info = ctx;
+    game_id_array_clear(info->carousel);
+    free(info);
+}
+
+// Datestamp text in the normal font, or alt when unset
+static void gui_ui_game_info_date(gui_t* gui, datestamp_t datestamp, const char* alt) {
+    if(datestamp == 0) {
+        ImGui_TextUnformatted(alt);
+        return;
+    }
+    m_string_t text;
+    m_string_init(text);
+    gui_ui_time_format(m_string_get_cstr(gui->app->settings->datestamp_format), datestamp, text);
+    ImGui_TextUnformatted(m_string_get_cstr(text));
+    m_string_clear(text);
+}
+
+static void gui_ui_game_info_buttons(gui_t* gui, game_t* game) {
+    gui_ui_game_launch_button(gui, game, mdi_play " Play");
+    ImGui_SameLine();
+    gui_ui_game_open_url_button(gui, game, mdi_open_in_new " Thread");
+    ImGui_SameLine();
+    gui_ui_game_copy_url_button(gui, game, mdi_content_copy " Link");
+    ImGui_SameLine();
+    ImGui_BeginDisabled(game->custom);
+    if(ImGui_Button(mdi_pound " ID")) {
+        char id[16];
+        snprintf(id, sizeof(id), "%d", game->id);
+        ImGui_SetClipboardText(id);
+    }
+    ImGui_EndDisabled();
+    ImGui_SameLine();
+    const float32_t spacing = gui_ui_size(gui, 10.0f);
+    gui_ui_game_finished_checkbox(gui, game, mdi_flag_checkered " Finished");
+    ImGui_SameLineEx(0.0f, spacing);
+    gui_ui_game_installed_checkbox(gui, game, mdi_download " Installed");
+    ImGui_SameLineEx(0.0f, spacing);
+    // TODO: full recheck
+    ImGui_BeginDisabled(true);
+    ImGui_Button(mdi_reload_alert " Recheck");
+    ImGui_EndDisabled();
+    ImGui_SameLine();
+    if(ImGui_Button(
+           game->archived ? mdi_archive_off_outline " Unarchive" :
+                            mdi_archive_outline " Archive")) {
+        gui_ui_game_set_archived(gui, game, !game->archived);
+    }
+    ImGui_SameLine();
+    gui_ui_game_remove_button(gui, game, mdi_trash_can_outline " Remove");
+
+    // Minimum width, so content doesn't shift around and clip, like Archive/Unarchive
+    ImGui_Dummy((ImVec2){gui_ui_size(gui, 790.0f), 0.0f});
+}
+
+static void gui_ui_game_info_launch_wrapper(gui_t* gui, game_t* game) {
+    ImGui_AlignTextToFramePadding();
+    ImGui_TextDisabled("Exe Wrapper:");
+    ImGui_SameLine();
+    char hint[64];
+    snprintf(hint, sizeof(hint), "Inherit default for %s", game_type[game->type].name);
+    ImGui_SetNextItemWidth(-FLT_MIN);
+    m_string_ptr wrapper = game->launch_wrapper[PLAT_OS];
+    if(gui_ui_input_text(gui, "###launch_wrapper", hint, wrapper, ImGuiInputTextFlags_None)) {
+        app_game_changed(gui->app, game, DB_GAMES_COLUMN_launch_wrapper);
+    }
+    if(ImGui_BeginPopupContextItemEx(
+           "###launch_wrapper_context",
+           ImGuiPopupFlags_MouseButtonRight)) {
+        if(gui_ui_text_context_ex(gui, wrapper, true, false)) {
+            app_game_changed(gui->app, game, DB_GAMES_COLUMN_launch_wrapper);
+        }
+        ImGui_EndPopup();
+    }
+    gui_ui_hover_text(
+        gui,
+        "A custom command to wrap the executable path into. Useful for specifying custom ways to "
+        "open it, like Wine/Proton for Windows games on Linux/macOS or a media player for "
+        "animation/comic collections.\n"
+        "Can also be used to specify custom arguments, to the exe or to a wrapper.\n"
+        "\n"
+        "Use %command% to substitute in the executable path, for example:\n"
+        "- VLC.exe -LZ %command%\n"
+        "- %command% -dx12\n"
+        "- env WINEPREFIX=/path/to/prefix wine %command%\n"
+        "\n"
+        "This is a game-specific override. You can setup default wrappers in Settings > Files > "
+        "Exe wrappers, which will also auto-detect Wine/Proton runners on Linux/macOS.",
+        NULL,
+        false);
+}
+
+static void gui_ui_game_info_executables(gui_t* gui, game_t* game) {
+    ImGui_AlignTextToFramePadding();
+    ImGui_TextDisabled("Executables:");
+    ImGui_SameLine();
+    // TODO: add executables
+    ImGui_BeginDisabled(true);
+    ImGui_Button(mdi_folder_edit_outline " Add");
+    ImGui_EndDisabled();
+    ImGui_SameLine();
+    gui_ui_game_open_folder_button(gui, game, mdi_folder_open_outline " Open Folder");
+    ImGui_SameLine();
+    ImGui_BeginDisabled(m_string_list_empty_p(game->executables));
+    if(ImGui_Button(mdi_folder_remove_outline " Clear")) {
+        m_string_list_reset(game->executables);
+        app_game_changed(gui->app, game, DB_GAMES_COLUMN_executables);
+    }
+    ImGui_EndDisabled();
+
+    // Removed after the loop, the list is being iterated
+    const m_string_t* remove = NULL;
+    int32_t i = 0;
+    for each(m_string_t*, executable, m_string_list_t, game->executables) {
+        ImGui_PushIDInt(i++);
+        // TODO: launch this executable and open its folder
+        ImGui_BeginDisabled(true);
+        ImGui_Button(mdi_play);
+        ImGui_SameLine();
+        ImGui_Button(mdi_folder_open_outline);
+        ImGui_EndDisabled();
+        ImGui_SameLine();
+        if(ImGui_Button(mdi_folder_remove_outline)) {
+            remove = executable;
+        }
+        ImGui_SameLine();
+        ImGui_TextUnformatted(m_string_get_cstr(*executable));
+        ImGui_PopID();
+    }
+    if(remove != NULL) {
+        m_string_list_it_t it;
+        for(m_string_list_it(it, game->executables); !m_string_list_end_p(it);
+            m_string_list_next(it)) {
+            if(m_string_list_cref(it) == remove) {
+                m_string_list_remove(game->executables, it);
+                break;
+            }
+        }
+        app_game_changed(gui->app, game, DB_GAMES_COLUMN_executables);
+    }
+}
+
+static void gui_ui_game_info_labels(gui_t* gui, game_t* game) {
+    ImGui_BeginGroup();
+    ImGui_AlignTextToFramePadding();
+    ImGui_TextDisabled("Labels:");
+    ImGui_SameLine();
+    if(label_ptr_list_empty_p(game->labels)) {
+        ImGui_Button("Right click to add");
+    } else {
+        gui_ui_game_labels(gui, game, true, false, false);
+    }
+    ImGui_EndGroup();
+    if(ImGui_BeginPopupContextItemEx("###labels_context", ImGuiPopupFlags_MouseButtonRight)) {
+        gui_ui_game_labels_select(gui, game, NULL);
+        ImGui_EndPopup();
+    }
+}
+
+static void gui_ui_game_info_details(gui_t* gui, game_t* game) {
+    if(!ImGui_BeginTable("###details", 2, ImGuiTableFlags_None)) return;
+    ImGui_TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
+    ImGui_TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
+
+    ImGui_TableNextRow();
+    ImGui_TableNextColumn();
+    ImGui_TextDisabled("Version:");
+    ImGui_SameLine();
+    if(game->updated) {
+        gui_ui_game_updated_icon(gui, game);
+        ImGui_SameLine();
+    }
+    if(game->unknown_tags_flag) {
+        gui_ui_game_unknown_tags_icon(gui, game);
+        ImGui_SameLine();
+    }
+    ImGui_TextUnformatted(m_string_get_cstr(game->version));
+    ImGui_TableNextColumn();
+    ImGui_TextDisabled("Added On:");
+    ImGui_SameLine();
+    gui_ui_game_info_date(gui, game->added_on, "");
+
+    ImGui_TableNextRow();
+    ImGui_TableNextColumn();
+    ImGui_TextDisabled("Developer:");
+    ImGui_SameLine();
+    ImGui_TextUnformatted(m_string_get_cstr(game->developer));
+    ImGui_TableNextColumn();
+    ImGui_TextDisabled("Last Updated:");
+    ImGui_SameLine();
+    gui_ui_game_info_date(gui, game->last_updated, "Unknown");
+
+    ImGui_TableNextRow();
+    ImGui_TableNextColumn();
+    ImGui_TextDisabled("Status:");
+    ImGui_SameLine();
+    ImGui_TextUnformatted(game_status[game->status].name);
+    ImGui_SameLine();
+    gui_ui_game_status(gui, game);
+    ImGui_TableNextColumn();
+    ImGui_TextDisabled("Last Launched:");
+    ImGui_SameLine();
+    gui_ui_game_info_date(gui, game->last_launched, "Never");
+    if(ImGui_IsItemClicked()) {
+        game->last_launched = datestamp_from_timestamp(time(NULL));
+        app_game_changed(gui->app, game, DB_GAMES_COLUMN_last_launched);
+        m_string_list_t arguments;
+        m_string_list_init(arguments);
+        m_string_list_push_back(arguments, M_STRING_CTE("date set manually"));
+        app_game_add_timeline_event(gui->app, game, GAME_TIMELINE_EVENT_LAUNCHED, arguments);
+        m_string_list_clear(arguments);
+    }
+    gui_ui_hover_text(gui, "Click to set as launched right now!", NULL, false);
+
+    ImGui_TableNextRow();
+    ImGui_TableNextColumn();
+    ImGui_TextDisabled("Forum Score:");
+    ImGui_SameLine();
+    ImGui_Text("%.1f/5", (double)game->score);
+    ImGui_SameLine();
+    ImGui_TextDisabled("(%u)", game->votes);
+    ImGui_TableNextColumn();
+    ImGui_TextDisabled("Playtime:");
+    ImGui_SameLine();
+    char playtime[32];
+    game_playtime_format(game->playtime, playtime, sizeof(playtime));
+    ImGui_TextUnformatted(playtime[0] != '\0' ? playtime : "None");
+
+    ImGui_TableNextRow();
+    ImGui_TableNextColumn();
+    ImGui_TextDisabled("Type:");
+    ImGui_SameLine();
+    gui_ui_game_type(gui, game);
+    ImGui_TableNextColumn();
+    ImGui_TextDisabled("Personal Rating:");
+    ImGui_SameLine();
+    gui_ui_game_rating(gui, game);
+
+    ImGui_TableNextRow();
+    ImGui_TableNextColumn();
+    gui_ui_game_info_launch_wrapper(gui, game);
+    ImGui_TableNextColumn();
+    ImGui_TextDisabled("Tab:");
+    ImGui_SameLine();
+    gui_ui_tab(gui, game->tab);
+    if(ImGui_BeginPopupContextItemEx("###tab_context", ImGuiPopupFlags_MouseButtonRight)) {
+        ImGui_TextUnformatted("Move To:");
+        ImGui_Separator();
+        game_ptr_array_t games;
+        game_ptr_array_init(games);
+        game_ptr_array_push_back(games, game);
+        gui_ui_game_tab_select(gui, game, games);
+        game_ptr_array_clear(games);
+        ImGui_EndPopup();
+    }
+
+    ImGui_TableNextRow();
+    ImGui_TableNextColumn();
+    gui_ui_game_info_executables(gui, game);
+    ImGui_TableNextColumn();
+    gui_ui_game_info_labels(gui, game);
+
+    ImGui_EndTable();
+}
+
+static void gui_ui_game_info_text_tab(m_string_ptr text, const char* missing) {
+    ImGui_Spacing();
+    if(m_string_empty_p(text)) {
+        ImGui_TextDisabled("%s", missing);
+    } else {
+        ImGui_TextUnformatted(m_string_get_cstr(text));
+    }
+}
+
+// Domain of F95zone links in downloads
+#define GAME_INFO_F95ZONE_HOST "https://f95zone.to"
+
+static void gui_ui_game_info_download_link(gui_t* gui, game_t* game, game_download_link_ptr link) {
+    // Missing links go to the thread
+    const char* url = m_string_empty_p(link->url) ? m_string_get_cstr(game->url) :
+                                                    m_string_get_cstr(link->url);
+    const char* icon = mdi_link;
+    bool copyable = true;
+    if(strncmp(url, "//", 2) == 0) {
+        // XPath expressions for masked links need the integrated browser to resolve
+        copyable = false;
+        if(strstr(url, GAME_INFO_F95ZONE_HOST "/dl/") != NULL) {
+            icon = mdi_domino_mask;
+        }
+    } else if(strncmp(url, GAME_INFO_F95ZONE_HOST "/", strlen(GAME_INFO_F95ZONE_HOST "/")) == 0) {
+        icon = mdi_open_in_app;
+    }
+
+    char text[256];
+    snprintf(text, sizeof(text), "%s%s", icon, m_string_get_cstr(link->label));
+    if(ImGui_GetContentRegionAvail().x < ImGui_CalcTextSize(text).x + gui_ui_size(gui, 20.0f)) {
+        ImGui_NewLine();
+    }
+    // TODO: open links, and resolve masked ones with the integrated browser
+    ImGui_SmallButton(text);
+    if(copyable && ImGui_IsItemClickedEx(ImGuiMouseButton_Middle)) {
+        ImGui_SetClipboardText(url);
+    }
+}
+
+static void gui_ui_game_info_downloads(gui_t* gui, game_t* game) {
+    ImGui_Spacing();
+    // TODO: RPDL torrents and F95zone donor DDL
+    ImGui_BeginDisabled(true);
+    ImGui_TextUnformatted("RPDL Torrents:");
+    ImGui_SameLine();
+    ImGui_SmallButton(mdi_magnify "Search");
+    ImGui_Spacing();
+    ImGui_TextUnformatted("F95zone Donor DDL:");
+    ImGui_SameLine();
+    ImGui_SmallButton(mdi_cloud_check_variant_outline "Check");
+    ImGui_EndDisabled();
+    ImGui_Spacing();
+    ImGui_Spacing();
+    ImGui_Spacing();
+    ImGui_TextUnformatted("Regular Downloads:");
+    ImGui_SameLine();
+    gui_ui_hover_text(
+        gui,
+        "Left clicking opens the webpage in your chosen browser.\n"
+        "Middle clicking copies the link to your clipboard.\n\n"
+        "There's 2 types of links that work slightly different:\n" mdi_domino_mask
+        "Masked: CAPTCHA protected link, unmasked with automated integrated browser\n" mdi_open_in_app
+        "Forum: Link internal to F95zone, no special processing\n",
+        "(?)",
+        false);
+    ImGui_Spacing();
+
+    if(game_download_list_empty_p(game->downloads)) {
+        ImGui_TextDisabled(
+            "Either this game doesn't have regular downloads, or the thread is not formatted "
+            "properly!");
+        return;
+    }
+    bool can_add_spacing = false;
+    int32_t i = 0;
+    for each(game_download_t*, download, game_download_list_t, game->downloads) {
+        ImGui_PushIDInt(i++);
+        if(game_download_link_list_empty_p((*download)->links)) {
+            // Headings between groups of downloads
+            if(can_add_spacing) {
+                ImGui_TextUnformatted("");
+            }
+            ImGui_TextUnformatted(m_string_get_cstr((*download)->text));
+            ImGui_Spacing();
+            ImGui_Spacing();
+            can_add_spacing = false;
+        } else {
+            can_add_spacing = true;
+            ImGui_Text("%s:", m_string_get_cstr((*download)->text));
+            int32_t j = 0;
+            for each(game_download_link_t*, link, game_download_link_list_t, (*download)->links) {
+                ImGui_PushIDInt(j++);
+                ImGui_SameLine();
+                gui_ui_game_info_download_link(gui, game, *link);
+                ImGui_PopID();
+            }
+        }
+        ImGui_PopID();
+    }
+}
+
+static void gui_ui_game_info_notes(gui_t* gui, game_t* game) {
+    ImGui_Spacing();
+    size_t lines = 1;
+    for(const char* c = m_string_get_cstr(game->notes); *c != '\0'; c++) {
+        lines += *c == '\n';
+    }
+    const float32_t content_height = ImGui_GetTextLineHeight() * (float32_t)lines +
+                                     ImGui_GetFrameHeightWithSpacing() +
+                                     gui->style->FramePadding.y * 4.0f;
+    const float32_t available_height = ImGui_GetContentRegionAvail().y - gui->style->ItemSpacing.y;
+    if(gui_ui_input_text_multiline(
+           gui,
+           "###notes",
+           game->notes,
+           (ImVec2){-FLT_MIN, MAX(available_height, content_height)},
+           ImGuiInputTextFlags_None)) {
+        app_game_changed(gui->app, game, DB_GAMES_COLUMN_notes);
+    }
+    if(ImGui_BeginPopupContextItemEx("###notes_context", ImGuiPopupFlags_MouseButtonRight)) {
+        if(gui_ui_text_context(gui, game->notes, true)) {
+            app_game_changed(gui->app, game, DB_GAMES_COLUMN_notes);
+        }
+        ImGui_EndPopup();
+    }
+}
+
+typedef struct {
+    ImVec2 min;
+    ImVec2 max;
+} gui_game_info_rect_t;
+
+// Boxes around the icons connected by a line, and boxes around the texts, like Python
+static void gui_ui_game_info_timeline_decorations(
+    gui_t* gui,
+    const gui_game_info_rect_t* icons,
+    const gui_game_info_rect_t* texts,
+    size_t count) {
+    ImDrawList* draw_list = ImGui_GetWindowDrawList();
+    const ImU32 color = ImGui_GetColorU32ImVec4(gui->app->settings->style_border);
+    const float32_t thickness = gui->style->FrameBorderSize;
+    const float32_t rounding = gui->style->FrameRounding;
+    const float32_t padding = gui_ui_size(gui, 3.0f);
+    const float32_t extra = gui_ui_size(gui, 2.0f);
+    for(size_t i = 0; i < count; i++) {
+        const gui_game_info_rect_t* icon = &icons[i];
+        ImDrawList_AddRectEx(
+            draw_list,
+            (ImVec2){icon->min.x - padding, icon->min.y - padding},
+            (ImVec2){icon->max.x + padding, icon->max.y + padding},
+            color,
+            rounding,
+            thickness,
+            ImDrawFlags_None);
+        if(i > 0) {
+            const gui_game_info_rect_t* prev = &icons[i - 1];
+            ImDrawList_AddLineEx(
+                draw_list,
+                (ImVec2){(prev->min.x + prev->max.x) / 2.0f, prev->max.y + padding},
+                (ImVec2){(icon->min.x + icon->max.x) / 2.0f, icon->min.y - padding},
+                color,
+                thickness,
+                ImDrawFlags_None);
+        }
+        const gui_game_info_rect_t* text = &texts[i];
+        ImDrawList_AddRectEx(
+            draw_list,
+            (ImVec2){text->min.x - padding - extra, text->min.y - padding},
+            (ImVec2){text->max.x + padding + extra, text->max.y + padding},
+            color,
+            rounding,
+            thickness,
+            ImDrawFlags_None);
+    }
+}
+
+static void gui_ui_game_info_timeline_filter(gui_t* gui) {
+    if(ImGui_Button(mdi_eye_off_outline " Hide events")) {
+        ImGui_OpenPopup("###timeline_filter", ImGuiPopupFlags_None);
+    }
+    if(!ImGui_BeginPopup("###timeline_filter", ImGuiWindowFlags_None)) return;
+    bool* hidden = gui->app->settings->hidden_timeline_events;
+    for(game_timeline_event_type_t type = 1; type < _GAME_TIMELINE_EVENT_MAX; type++) {
+        ImGui_PushIDInt(type);
+        if(gui_ui_checkbox(gui, "###hidden", &hidden[type])) {
+            app_setting_changed(gui->app, DB_SETTINGS_COLUMN_hidden_timeline_events);
+        }
+        ImGui_SameLine();
+        ImGui_Text(
+            "%s %s",
+            game_timeline_event_type[type].icon,
+            game_timeline_event_type[type].name);
+        ImGui_PopID();
+    }
+    ImGui_EndPopup();
+}
+
+typedef struct {
+    gui_game_info_rect_t* icons;
+    gui_game_info_rect_t* texts;
+    size_t count;
+    size_t capacity;
+} gui_game_info_timeline_t;
+
+static void gui_ui_game_info_timeline_event(
+    gui_t* gui,
+    gui_game_info_timeline_t* timeline,
+    timestamp_t timestamp,
+    game_timeline_event_type_t type,
+    const char* message,
+    bool spacing) {
+    const char* icon = game_timeline_event_type[type].icon;
+    const ImColor4 accent = gui->app->settings->style_accent;
+    m_string_t date;
+    m_string_init(date);
+
+    if(gui->app->settings->compact_timeline) {
+        gui_ui_time_format(
+            m_string_get_cstr(gui->app->settings->timestamp_format),
+            timestamp,
+            date);
+        ImGui_PushFont(gui->fonts.mono);
+        ImGui_TextDisabled("%s", m_string_get_cstr(date));
+        ImGui_PopFont();
+        ImGui_SameLine();
+        ImGui_TextColored(accent, "%s", icon);
+        ImGui_SameLine();
+        ImGui_TextUnformatted(message);
+        m_string_clear(date);
+        return;
+    }
+
+    if(timeline->count == timeline->capacity) {
+        timeline->capacity = MAX(timeline->capacity * 2, 16);
+        timeline->icons = realloc(timeline->icons, timeline->capacity * sizeof(*timeline->icons));
+        timeline->texts = realloc(timeline->texts, timeline->capacity * sizeof(*timeline->texts));
+    }
+    gui_game_info_rect_t* icon_rect = &timeline->icons[timeline->count];
+    gui_game_info_rect_t* text_rect = &timeline->texts[timeline->count];
+    timeline->count++;
+
+    ImGui_Dummy((ImVec2){0.0f, 0.0f});
+    ImGui_SameLine();
+    const ImVec2 icon_pos = ImGui_GetCursorScreenPos();
+    ImGui_TextColored(accent, "%s", icon);
+    const ImVec2 icon_size = ImGui_GetItemRectSize();
+    *icon_rect = (gui_game_info_rect_t){
+        icon_pos,
+        {icon_pos.x + icon_size.x, icon_pos.y + icon_size.y},
+    };
+
+    ImGui_SameLineEx(0.0f, gui_ui_size(gui, 15.0f));
+    const ImVec2 date_pos = ImGui_GetCursorScreenPos();
+    gui_ui_time_format(m_string_get_cstr(gui->app->settings->datestamp_format), timestamp, date);
+    ImGui_TextDisabled("%s", m_string_get_cstr(date));
+    const ImVec2 date_size = ImGui_GetItemRectSize();
+    gui_ui_time_format(m_string_get_cstr(gui->app->settings->timestamp_format), timestamp, date);
+    gui_ui_hover_text(gui, m_string_get_cstr(date), NULL, false);
+
+    const ImVec2 message_pos = {date_pos.x, date_pos.y + date_size.y - gui_ui_size(gui, 2.0f)};
+    ImGui_SetCursorScreenPos(message_pos);
+    ImGui_TextUnformatted(message);
+    const ImVec2 message_size = ImGui_GetItemRectSize();
+    *text_rect = (gui_game_info_rect_t){
+        date_pos,
+        {MAX(date_pos.x + date_size.x, message_pos.x + message_size.x),
+         message_pos.y + message_size.y},
+    };
+    if(spacing) {
+        ImGui_Dummy((ImVec2){0.0f, gui_ui_size(gui, 10.0f)});
+    }
+    m_string_clear(date);
+}
+
+static void gui_ui_game_info_timeline(gui_t* gui, game_t* game) {
+    ImGui_Spacing();
+    gui_ui_game_info_timeline_filter(gui);
+    ImGui_Dummy(
+        (ImVec2){0.0f, gui->app->settings->compact_timeline ? 0.0f : gui_ui_size(gui, 6.0f)});
+
+    const bool* hidden = gui->app->settings->hidden_timeline_events;
+    gui_game_info_timeline_t timeline = {};
+    m_string_t message;
+    m_string_init(message);
+    for each(game_timeline_event_t*, event, game_timeline_event_list_t, game->timeline_events) {
+        if(hidden[(*event)->type]) continue;
+        game_timeline_event_format(event, message);
+        gui_ui_game_info_timeline_event(
+            gui,
+            &timeline,
+            (*event)->timestamp,
+            (*event)->type,
+            m_string_get_cstr(message),
+            true);
+    }
+    // Not stored as an event, it comes from when the game was added
+    if(!hidden[GAME_TIMELINE_EVENT_ADDED]) {
+        gui_ui_game_info_timeline_event(
+            gui,
+            &timeline,
+            game->added_on,
+            GAME_TIMELINE_EVENT_ADDED,
+            game_timeline_event_type[GAME_TIMELINE_EVENT_ADDED].template,
+            false);
+    }
+    m_string_clear(message);
+
+    gui_ui_game_info_timeline_decorations(gui, timeline.icons, timeline.texts, timeline.count);
+    free(timeline.icons);
+    free(timeline.texts);
+}
+
+static void gui_ui_game_info_reviews(gui_t* gui, game_t* game) {
+    ImGui_Spacing();
+    if(game_review_list_empty_p(game->reviews)) {
+        ImGui_TextDisabled("This game doesn't have any reviews yet!");
+        return;
+    }
+
+    const ImColor4 accent = gui->app->settings->style_accent;
+    gui_game_info_timeline_t boxes = {};
+    m_string_t date;
+    m_string_init(date);
+    ImDrawList* draw_list = ImGui_GetWindowDrawList();
+    const ImU32 border = ImGui_GetColorU32ImVec4(gui->app->settings->style_border);
+    const float32_t padding = gui_ui_size(gui, 3.0f);
+    const float32_t extra = gui_ui_size(gui, 2.0f);
+
+    ImGui_Dummy((ImVec2){0.0f, gui_ui_size(gui, 6.0f)});
+    int32_t i = 0;
+    for each(game_review_t*, review, game_review_list_t, game->reviews) {
+        ImGui_PushIDInt(i++);
+        const char* icon = (*review)->score > 3.0f  ? mdi_thumb_up :
+                           (*review)->score == 3.0f ? mdi_approximately_equal :
+                                                      mdi_thumb_down;
+        if(boxes.count == boxes.capacity) {
+            boxes.capacity = MAX(boxes.capacity * 2, 16);
+            boxes.icons = realloc(boxes.icons, boxes.capacity * sizeof(*boxes.icons));
+            boxes.texts = realloc(boxes.texts, boxes.capacity * sizeof(*boxes.texts));
+        }
+
+        ImGui_Dummy((ImVec2){0.0f, 0.0f});
+        ImGui_SameLine();
+        const ImVec2 icon_pos = ImGui_GetCursorScreenPos();
+        ImGui_TextColored(accent, "%s", icon);
+        const ImVec2 icon_size = ImGui_GetItemRectSize();
+        boxes.icons[boxes.count] = (gui_game_info_rect_t){
+            icon_pos,
+            {icon_pos.x + icon_size.x, icon_pos.y + icon_size.y},
+        };
+
+        ImGui_SameLineEx(0.0f, gui_ui_size(gui, 15.0f));
+        const ImVec2 header_pos = ImGui_GetCursorScreenPos();
+        ImGui_PushFont(gui->fonts.bold);
+        ImGui_TextColored(accent, "%s", m_string_get_cstr((*review)->user));
+        ImGui_PopFont();
+        ImGui_SameLine();
+        ImGui_SetCursorPosY(ImGui_GetCursorPosY() + gui_ui_size(gui, 3.5f));
+        ImGui_BeginGroup();
+        gui_ui_time_format(
+            m_string_get_cstr(gui->app->settings->datestamp_format),
+            (*review)->timestamp,
+            date);
+        ImGui_TextDisabled("%s", m_string_get_cstr(date));
+        gui_ui_time_format(
+            m_string_get_cstr(gui->app->settings->timestamp_format),
+            (*review)->timestamp,
+            date);
+        gui_ui_hover_text(gui, m_string_get_cstr(date), NULL, false);
+        ImGui_SameLine();
+        float32_t score = (*review)->score;
+        ImGui_PushItemFlag(ImGuiItemFlags_Disabled, true);
+        gui_ui_rating(gui, "###review_score", &score);
+        ImGui_PopItemFlag();
+        ImGui_EndGroup();
+        ImGui_Spacing();
+
+        const float32_t message_y = ImGui_GetCursorScreenPos().y;
+        ImGui_SetCursorScreenPos((ImVec2){header_pos.x, message_y});
+        ImGui_TextUnformatted(m_string_get_cstr((*review)->message));
+        if((*review)->likes > 0) {
+            ImGui_SetCursorScreenPos((ImVec2){header_pos.x, ImGui_GetCursorScreenPos().y});
+            ImGui_TextDisabled(
+                "Liked by %u user%s",
+                (*review)->likes,
+                (*review)->likes == 1 ? "" : "s");
+        }
+        const float32_t final_x = ImGui_GetCursorScreenPos().x + ImGui_GetContentRegionAvail().x -
+                                  gui_ui_size(gui, 2.0f);
+        const float32_t final_y = ImGui_GetCursorScreenPos().y - gui_ui_size(gui, 2.0f);
+        boxes.texts[boxes.count] = (gui_game_info_rect_t){header_pos, {final_x, final_y}};
+        boxes.count++;
+        ImDrawList_AddLineEx(
+            draw_list,
+            (ImVec2){header_pos.x - padding - extra, message_y - padding},
+            (ImVec2){final_x + padding + extra, message_y - padding},
+            border,
+            gui->style->FrameBorderSize,
+            ImDrawFlags_None);
+        ImGui_Dummy((ImVec2){0.0f, gui_ui_size(gui, 16.0f)});
+        ImGui_PopID();
+    }
+    m_string_clear(date);
+
+    if((size_t)game->reviews_total > game_review_list_size(game->reviews)) {
+        ImGui_Dummy((ImVec2){0.0f, 0.0f});
+        ImGui_SameLine();
+        ImGui_BeginGroup();
+        ImGui_TextColored(accent, "%s", mdi_open_in_new);
+        ImGui_SameLineEx(0.0f, gui_ui_size(gui, 10.0f));
+        ImGui_Text(
+            "Read %zu more reviews in forum thread ",
+            (size_t)game->reviews_total - game_review_list_size(game->reviews));
+        ImGui_EndGroup();
+        // TODO: open the reviews page of the thread
+    }
+
+    gui_ui_game_info_timeline_decorations(gui, boxes.icons, boxes.texts, boxes.count);
+    free(boxes.icons);
+    free(boxes.texts);
+}
+
+static void gui_ui_game_info_tags(gui_t* gui, game_t* game) {
+    ImGui_Spacing();
+    if(m_bitset_popcount(game->tags) == 0) {
+        ImGui_TextDisabled("This game has no tags!");
+    } else {
+        gui_ui_game_tags(gui, game);
+    }
+    if(m_string_list_empty_p(game->unknown_tags)) return;
+
+    ImGui_Spacing();
+    char label[64];
+    snprintf(label, sizeof(label), "Unknown tags (%zu)", m_string_list_size(game->unknown_tags));
+    if(!ImGui_TreeNode(label)) return;
+    if(ImGui_Button(mdi_tag_multiple_outline " Copy")) {
+        m_string_t joined;
+        m_string_init(joined);
+        for each(m_string_t*, tag, m_string_list_t, game->unknown_tags) {
+            if(!m_string_empty_p(joined)) {
+                m_string_cat(joined, ", ");
+            }
+            m_string_cat(joined, *tag);
+        }
+        ImGui_SetClipboardText(m_string_get_cstr(joined));
+        m_string_clear(joined);
+    }
+    for each(m_string_t*, tag, m_string_list_t, game->unknown_tags) {
+        ImGui_Text("- %s", m_string_get_cstr(*tag));
+    }
+    ImGui_TreePop();
+}
+
+static void gui_ui_game_info_custom(gui_t* gui, game_t* game) {
+    // TODO: editing custom games and converting between custom and F95zone games
+    UNUSED(gui);
+    if(game->custom) {
+        ImGui_TextUnformatted(
+            "This is a custom game. You can edit all its details below (except downloads). If you "
+            "wish to convert it back to a F95zone game, then make sure to fill the game url with a "
+            "valid F95zone thread url before pressing the button below.");
+        ImGui_BeginDisabled(true);
+        ImGui_Button(mdi_puzzle_remove " Convert to F95zone game");
+        ImGui_EndDisabled();
+    } else {
+        ImGui_TextUnformatted(
+            "Here you have the option to convert this game to a custom game. Custom games are not "
+            "checked for updates and become untied from F95zone. This is useful for games that "
+            "have been removed for breaking forum rules, or for adding games from other platforms "
+            "to your library. Custom games allow you to edit all their details (except downloads) "
+            "that would normally be fetched from F95zone.");
+        ImGui_BeginDisabled(true);
+        ImGui_Button(mdi_puzzle_check " Convert to custom game");
+        ImGui_EndDisabled();
+    }
+}
+
+static void gui_ui_game_info_tabs(gui_t* gui, game_t* game) {
+    if(!ImGui_BeginTabBar("Details", ImGuiTabBarFlags_None)) return;
+
+    if(ImGui_BeginTabItem(
+           m_string_empty_p(game->changelog) ? mdi_clipboard_text_off_outline
+               " Changelog###changelog" :
+                                               mdi_clipboard_text_outline " Changelog###changelog",
+           NULL,
+           ImGuiTabItemFlags_None)) {
+        gui_ui_game_info_text_tab(
+            game->changelog,
+            "Either this game doesn't have a changelog, or the thread is not formatted properly!");
+        ImGui_EndTabItem();
+    }
+
+    if(ImGui_BeginTabItem(
+           m_string_empty_p(game->description) ?
+               mdi_information_off_outline " Description###description" :
+               mdi_information_outline " Description###description",
+           NULL,
+           ImGuiTabItemFlags_None)) {
+        gui_ui_game_info_text_tab(
+            game->description,
+            "Either this game doesn't have a description, or the thread is not formatted "
+            "properly!");
+        ImGui_EndTabItem();
+    }
+
+    if(!game->custom && ImGui_BeginTabItem(
+                            mdi_tray_arrow_down " Downloads###downloads",
+                            NULL,
+                            ImGuiTabItemFlags_None)) {
+        gui_ui_game_info_downloads(gui, game);
+        ImGui_EndTabItem();
+    }
+
+    if(ImGui_BeginTabItem(
+           m_string_empty_p(game->notes) ? mdi_pencil_plus_outline " Notes###notes" :
+                                           mdi_draw_pen " Notes###notes",
+           NULL,
+           ImGuiTabItemFlags_None)) {
+        gui_ui_game_info_notes(gui, game);
+        ImGui_EndTabItem();
+    }
+
+    if(!game->custom &&
+       ImGui_BeginTabItem(
+           game_review_list_empty_p(game->reviews) ? mdi_star_off_outline " Reviews###reviews" :
+                                                     mdi_star_outline " Reviews###reviews",
+           NULL,
+           ImGuiTabItemFlags_None)) {
+        gui_ui_game_info_reviews(gui, game);
+        ImGui_EndTabItem();
+    }
+
+    const size_t tags_count = m_bitset_popcount(game->tags);
+    if(ImGui_BeginTabItem(
+           tags_count > 1  ? mdi_tag_multiple_outline " Tags###tags" :
+           tags_count == 1 ? mdi_tag_outline " Tags###tags" :
+                             mdi_tag_off_outline " Tags###tags",
+           NULL,
+           ImGuiTabItemFlags_None)) {
+        gui_ui_game_info_tags(gui, game);
+        ImGui_EndTabItem();
+    }
+
+    if(ImGui_BeginTabItem(
+           mdi_timeline_clock_outline " Timeline###timeline",
+           NULL,
+           ImGuiTabItemFlags_None)) {
+        gui_ui_game_info_timeline(gui, game);
+        ImGui_EndTabItem();
+    }
+
+    if(ImGui_BeginTabItem(
+           game->custom ? mdi_puzzle_check_outline " Custom###custom" :
+                          mdi_puzzle_remove_outline " Custom###custom",
+           NULL,
+           ImGuiTabItemFlags_None)) {
+        gui_ui_game_info_custom(gui, game);
+        ImGui_EndTabItem();
+    }
+
+    ImGui_EndTabBar();
+}
+
+// Arrows on the sides of the popup and the left and right keys go through the carousel
+static game_id_t gui_ui_game_info_carousel(gui_t* gui, gui_game_info_t* info) {
+    const size_t count = game_id_array_size(info->carousel);
+    if(count < 2 || !gui_ui_is_topmost(gui) || ImGui_IsAnyItemActive()) return info->id;
+    size_t index = SIZE_MAX;
+    for(size_t i = 0; i < count; i++) {
+        if(*game_id_array_get(info->carousel, i) == info->id) {
+            index = i;
+            break;
+        }
+    }
+    if(index == SIZE_MAX) return info->id;
+
+    const ImVec2 pos = ImGui_GetWindowPos();
+    const ImVec2 size = ImGui_GetWindowSize();
+    ImGui_PushFont(gui->fonts.big);
+    const ImVec2 text_size = ImGui_CalcTextSize(mdi_arrow_left_drop_circle);
+    const float32_t offset = gui_ui_size(gui, 10.0f);
+    const float32_t y = pos.y + (size.y + text_size.y) / 2.0f;
+    const float32_t x1 = pos.x - offset - text_size.x;
+    const float32_t x2 = pos.x + size.x + offset;
+    ImDrawList* draw_list = ImGui_GetForegroundDrawList();
+    const ImU32 color = ImGui_GetColorU32ImVec4(gui->app->settings->style_text_dim);
+    ImDrawList_AddText(draw_list, (ImVec2){x1, y}, color, mdi_arrow_left_drop_circle);
+    ImDrawList_AddText(draw_list, (ImVec2){x2, y}, color, mdi_arrow_right_drop_circle);
+    ImGui_PopFont();
+
+    const ImVec2 mouse = ImGui_GetMousePos();
+    const bool clicked = ImGui_IsMouseClicked(ImGuiMouseButton_Left);
+    const bool y_ok = y <= mouse.y && mouse.y <= y + text_size.y;
+    const bool clicked_left = clicked && y_ok && x1 <= mouse.x && mouse.x <= x1 + text_size.x;
+    const bool clicked_right = clicked && y_ok && x2 <= mouse.x && mouse.x <= x2 + text_size.x;
+    if(ImGui_IsKeyPressed(ImGuiKey_LeftArrow) || clicked_left) {
+        index = index == 0 ? count - 1 : index - 1;
+    } else if(ImGui_IsKeyPressed(ImGuiKey_RightArrow) || clicked_right) {
+        index = index == count - 1 ? 0 : index + 1;
+    } else {
+        return info->id;
+    }
+    return *game_id_array_get(info->carousel, index);
+}
+
+static bool gui_ui_game_info_content(gui_t* gui, void* ctx) {
+    gui_game_info_t* info = ctx;
+    game_t* const* found = game_ptr_dict_get(gui->app->games, info->id);
+    if(found == NULL) return true;
+    game_t* game = *found;
+    gui_ui_popup_set_title(gui, GAME_INFO_POPUP_ID, m_string_get_cstr(game->name));
+    ImGui_PushIDInt(game->id);
+
+    // TODO: cover image, previews and the fullscreen viewer, once images are loaded
+    ImGui_PushTextWrapPos(0.0f);
+
+    ImGui_PushFont(gui->fonts.big);
+    gui_ui_game_name(gui, game);
+    ImGui_PopFont();
+
+    gui_ui_game_info_buttons(gui, game);
+    gui_ui_game_info_details(gui, game);
+    ImGui_Spacing();
+    ImGui_Spacing();
+    gui_ui_game_info_tabs(gui, game);
+
+    ImGui_PopTextWrapPos();
+    ImGui_PopID();
+
+    // Switched in place, so the popup doesn't close and reopen
+    info->id = gui_ui_game_info_carousel(gui, info);
+    return false;
+}
+
+void gui_ui_game_info_open(gui_t* gui, game_t* game, game_ptr_array_ptr carousel) {
+    gui_game_info_t* info = malloc(sizeof(gui_game_info_t));
+    info->id = game->id;
+    game_id_array_init(info->carousel);
+    if(carousel != NULL) {
+        for each(game_ptr*, it, game_ptr_array_t, carousel) {
+            game_id_array_push_back(info->carousel, (*it)->id);
+        }
+    }
+    gui_ui_popup_push(
+        gui,
+        &(gui_popup_params_t){
+            .title = m_string_get_cstr(game->name),
+            .id = GAME_INFO_POPUP_ID,
+            .content = gui_ui_game_info_content,
+            .ctx = info,
+            .ctx_free = gui_ui_game_info_free,
+            .closable = true,
+            .weak = true,
+        });
+}

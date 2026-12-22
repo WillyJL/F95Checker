@@ -57,6 +57,8 @@ M_LIST_DUALF_DEF(gui_popup_ptr_list, gui_popup_t*, M_PTR_OPLIST)
 void gui_ui_popup_push(gui_t* gui, const gui_popup_params_t* params);
 void gui_ui_popup_close(gui_t* gui, const char* id);
 bool gui_ui_popup_is_open(gui_t* gui, const char* id);
+// The id after ### stays the same, so ImGui keeps it as the same window
+void gui_ui_popup_set_title(gui_t* gui, const char* id, const char* title);
 
 // Takes ownership of msgbox and ctx. With no buttons it gets an Ok button.
 void gui_ui_msgbox_push(

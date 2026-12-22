@@ -16,8 +16,15 @@ void gui_ui_games_add(
 
     const size_t added_count = m_string_list_size(added);
     const size_t dupes_count = m_string_list_size(dupes);
+    game_t* const* duplicate = NULL;
     if(open_duplicate && dupes_count == 1 && added_count == 0) {
-        // TODO: open game info popup of the duplicate
+        for each(f95zone_thread_match_t*, thread, f95zone_thread_match_array_t, threads) {
+            duplicate = game_ptr_dict_get(gui->app->games, (*thread)->id);
+            if(duplicate != NULL) break;
+        }
+    }
+    if(duplicate != NULL) {
+        gui_ui_game_info_open(gui, *duplicate, NULL);
     } else if(force_summary || dupes_count > 0 || added_count > 1) {
         gui_ui_msgbox_push(gui, app_games_added_msgbox(added, dupes), NULL, 0, NULL, NULL);
     }

@@ -1,0 +1,126 @@
+#define TEST_SUITE "game_info"
+#include "gui_env.h"
+
+#include <dcimgui/dcimgui_internal.h>
+
+static void game_info_draw(gui_env_t* env) {
+    gui_ui_popups(&env->gui);
+}
+
+static game_t* game_info_game(gui_env_t* env, game_id_t id, const char* name) {
+    game_t* game = app_game_create(env->app, id);
+    m_string_set(game->name, name);
+    return game;
+}
+
+static const char* game_info_title(gui_env_t* env) {
+    if(gui_popup_ptr_list_empty_p(env->gui.ui_state.popups)) return "";
+    return m_string_get_cstr((*gui_popup_ptr_list_front(env->gui.ui_state.popups))->label);
+}
+
+TEST(carousel) {
+    gui_env_t env;
+    gui_env_init(&env, game_info_draw);
+    game_ptr_array_t shown;
+    game_ptr_array_init(shown);
+    game_ptr_array_push_back(shown, game_info_game(&env, 1, "First"));
+    game_ptr_array_push_back(shown, game_info_game(&env, 2, "Second"));
+    game_ptr_array_push_back(shown, game_info_game(&env, 3, "Third"));
+
+    gui_ui_game_info_open(&env.gui, *game_ptr_array_get(shown, 0), shown);
+    gui_env_frames(&env, 3);
+    const bool first = strncmp(game_info_title(&env), "First###", 8) == 0;
+    gui_env_key(&env, ImGuiKey_RightArrow);
+    const bool second = strncmp(game_info_title(&env), "Second###", 9) == 0;
+    gui_env_key(&env, ImGuiKey_LeftArrow);
+    gui_env_key(&env, ImGuiKey_LeftArrow);
+    const bool wrapped = strncmp(game_info_title(&env), "Third###", 8) == 0;
+    // Same popup the whole time
+    const size_t popups = gui_popup_ptr_list_size(env.gui.ui_state.popups);
+
+    // Closes once its game is gone
+    app_game_delete(env.app, *game_ptr_array_get(shown, 2));
+    gui_env_frames(&env, 2);
+    const bool closed = gui_popup_ptr_list_empty_p(env.gui.ui_state.popups);
+
+    game_ptr_array_clear(shown);
+    gui_env_free(&env);
+    CHECK(first);
+    CHECK(second);
+    CHECK(wrapped);
+    CHECK_INT(popups, 1);
+    CHECK(closed);
+}
+
+// Every tab with all kinds of data, hovering everything finds no two items with the same id
+TEST(no_id_conflicts) {
+    gui_env_t env;
+    gui_env_init(&env, game_info_draw);
+    env.gui.io->DisplaySize = (ImVec2){1600.0f, 2400.0f};
+    game_t* game = game_info_game(&env, 1, "Game");
+    m_string_set(game->version, "1.0");
+    m_string_set(game->changelog, "Changes");
+    m_string_set(game->description, "About");
+    m_string_set(game->notes, "Notes\nMore");
+    m_string_list_push_back(game->executables, M_STRING_CTE("/a/game.sh"));
+    m_string_list_push_back(game->executables, M_STRING_CTE("/b/game.sh"));
+    m_bitset_set_at(game->tags, GAME_TAG_2DCG, true);
+    m_bitset_set_at(game->tags, GAME_TAG_3DCG, true);
+    m_string_list_push_back(game->unknown_tags, M_STRING_CTE("new"));
+    app_game_label_add(env.app, game, app_label_create(env.app));
+    app_game_label_add(env.app, game, app_label_create(env.app));
+    for(int32_t i = 0; i < 2; i++) {
+        game_download_t download;
+        game_download_init(download);
+        m_string_set(download->text, "Win");
+        for(int32_t j = 0; j < 2; j++) {
+            game_download_link_t link;
+            game_download_link_init(link);
+            m_string_set(link->label, "Mirror");
+            m_string_set(link->url, "https://f95zone.to/x");
+            game_download_link_list_push_back_move(download->links, &link);
+        }
+        game_download_list_push_back_move(game->downloads, &download);
+
+        game_review_t review;
+        game_review_init(review);
+        m_string_set(review->user, "User");
+        m_string_set(review->message, "Good");
+        review->score = 4.0f;
+        game_review_list_push_back_move(game->reviews, &review);
+    }
+    app_game_add_timeline_event(env.app, game, GAME_TIMELINE_EVENT_LAUNCHED, NULL);
+    app_game_add_timeline_event(env.app, game, GAME_TIMELINE_EVENT_LAUNCHED, NULL);
+    gui_ui_game_info_open(&env.gui, game, NULL);
+    gui_env_frames(&env, 3);
+
+    ImGuiContext* ctx = ImGui_GetCurrentContext();
+    ImGuiTabBar* tab_bar = &ctx->TabBars.Buf.Data[0];
+    const int32_t tabs = tab_bar->Tabs.Size;
+    ImGuiID conflict = 0;
+    int32_t selected = 0;
+    int32_t hovered = 0;
+    for(int32_t tab = 0; tab < tabs && conflict == 0; tab++) {
+        const ImGuiID tab_id = tab_bar->Tabs.Data[tab].ID;
+        tab_bar->NextSelectedTabId = tab_id;
+        gui_env_frames(&env, 3);
+        selected += tab_bar->SelectedTabId == tab_id;
+        for(float32_t y = 0.0f; y < env.gui.io->DisplaySize.y && conflict == 0; y += 12.0f) {
+            for(float32_t x = 0.0f; x < env.gui.io->DisplaySize.x && conflict == 0; x += 24.0f) {
+                ImGuiIO_AddMousePosEvent(env.gui.io, x, y);
+                gui_env_frame(&env);
+                hovered += ctx->HoveredIdPreviousFrame != 0;
+                if(ctx->HoveredIdPreviousFrameItemCount > 1) {
+                    conflict = ctx->HoveredIdPreviousFrame;
+                }
+            }
+        }
+    }
+    const bool open = !gui_popup_ptr_list_empty_p(env.gui.ui_state.popups);
+    gui_env_free(&env);
+    CHECK_INT(tabs, 8);
+    CHECK_INT(selected, tabs);
+    CHECK(hovered > 100);
+    CHECK(open);
+    CHECK_INT(conflict, 0);
+}

@@ -23,7 +23,7 @@ static void gui_ui_game_hitbox_click(gui_t* gui, game_t* game, game_ptr_array_pt
     } else if(game_selection_count(selection) > 0) {
         game_selection_reset(selection);
     } else {
-        // TODO: open game info popup
+        gui_ui_game_info_open(gui, game, shown);
     }
 }
 

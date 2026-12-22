@@ -65,8 +65,7 @@ static void gui_ui_game_context_menu_rating(gui_t* gui, game_ptr_array_ptr games
     }
 }
 
-// Checkboxes for a single game, set and unset buttons for many
-static void gui_ui_game_context_menu_labels(gui_t* gui, game_t* game, game_ptr_array_ptr games) {
+void gui_ui_game_labels_select(gui_t* gui, game_t* game, game_ptr_array_ptr games) {
     if(label_list_empty_p(gui->app->labels)) {
         ImGui_TextDisabled("Make some labels first!");
         return;
@@ -131,8 +130,7 @@ static bool gui_ui_game_context_menu_tab_item(gui_t* gui, tab_ptr tab, bool curr
     return clicked;
 }
 
-// For many games the current tab is the one being shown
-static void gui_ui_game_context_menu_tab(gui_t* gui, game_t* game, game_ptr_array_ptr games) {
+void gui_ui_game_tab_select(gui_t* gui, game_t* game, game_ptr_array_ptr games) {
     const tab_ptr current = game != NULL ? game->tab : gui->ui_state.current_tab;
     tab_ptr move_to = current;
     if(gui_ui_game_context_menu_tab_item(gui, NULL, current == NULL)) {
@@ -170,12 +168,20 @@ void gui_ui_game_context_menu(gui_t* gui, game_t* game) {
         ImGui_Text("Selected games: %zu", game_ptr_array_size(games));
     }
 
-    // TODO: more info popup
-    ImGui_SelectableEx(
-        mdi_information_outline " More Info",
-        false,
-        ImGuiSelectableFlags_Disabled,
-        (ImVec2){});
+    // With many games, the first one and the others to go through
+    if(ImGui_SelectableEx(
+           mdi_information_outline " More Info",
+           false,
+           game_ptr_array_empty_p(games) ? ImGuiSelectableFlags_Disabled :
+                                           ImGuiSelectableFlags_None,
+           (ImVec2){})) {
+        game_ptr_array_ptr carousel = games;
+        if(game != NULL) {
+            game_ptr_array_t* shown = gui_ui_shown_games(gui);
+            carousel = shown != NULL ? *shown : NULL;
+        }
+        gui_ui_game_info_open(gui, *game_ptr_array_get(games, 0), carousel);
+    }
     // TODO: full recheck
     ImGui_SelectableEx(
         mdi_reload_alert " Full Recheck",
@@ -249,11 +255,11 @@ void gui_ui_game_context_menu(gui_t* gui, game_t* game) {
         gui_ui_game_context_menu_rating(gui, games);
     }
     if(ImGui_BeginMenu(mdi_label_multiple_outline " Labels")) {
-        gui_ui_game_context_menu_labels(gui, game, games);
+        gui_ui_game_labels_select(gui, game, games);
         ImGui_EndMenu();
     }
     if(ImGui_BeginMenu(mdi_tab " Move to Tab")) {
-        gui_ui_game_context_menu_tab(gui, game, games);
+        gui_ui_game_tab_select(gui, game, games);
         ImGui_EndMenu();
     }
     ImGui_Separator();

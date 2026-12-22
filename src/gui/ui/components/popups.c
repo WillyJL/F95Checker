@@ -57,6 +57,12 @@ void gui_ui_popup_close(gui_t* gui, const char* id) {
     }
 }
 
+void gui_ui_popup_set_title(gui_t* gui, const char* id, const char* title) {
+    gui_popup_t* popup = gui_ui_popup_find(gui, id);
+    if(popup == NULL) return;
+    m_string_printf(popup->label, "%s###popup_%s", title, m_string_get_cstr(popup->id));
+}
+
 bool gui_ui_popup_is_open(gui_t* gui, const char* id) {
     return gui_ui_popup_find(gui, id) != NULL;
 }

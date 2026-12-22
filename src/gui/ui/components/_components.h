@@ -5,6 +5,12 @@
 void gui_ui_bottom_bar(gui_t* gui);
 // NULL for the selected games
 void gui_ui_game_context_menu(gui_t* gui, game_t* game);
+// Checkboxes for a single game, set and unset buttons for the games when it's NULL
+void gui_ui_game_labels_select(gui_t* gui, game_t* game, game_ptr_array_ptr games);
+// Moves the games, the current tab is the game's or the one being shown when it's NULL
+void gui_ui_game_tab_select(gui_t* gui, game_t* game, game_ptr_array_ptr games);
+// Carousel is the games that left and right go through, can be NULL
+void gui_ui_game_info_open(gui_t* gui, game_t* game, game_ptr_array_ptr carousel);
 // Each one followed by SameLine(), only the ones that apply
 void gui_ui_game_icons(gui_t* gui, game_t* game);
 void gui_ui_game_archived_icon(gui_t* gui, game_t* game);
