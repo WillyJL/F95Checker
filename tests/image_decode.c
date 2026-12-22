@@ -1,40 +1,55 @@
 #define TEST_SUITE "image_decode"
 #include "test.h"
 
-#include <SDL3_image/SDL_image.h>
+#include "images/decode.h"
 
-static const char* image_decode_path(const char* name) {
-    static char path[512];
+// Frame count, 0 if it failed
+static size_t image_decode_count(const char* name, bool animated) {
+    char path[512];
     snprintf(path, sizeof(path), "%s/%s", TEST_IMAGES_DIR, name);
-    return path;
-}
-
-static bool image_decode_loads(const char* name) {
-    SDL_Surface* surface = IMG_Load(image_decode_path(name));
-    const bool loaded = surface != NULL && surface->w > 0 && surface->h > 0;
-    SDL_DestroySurface(surface);
-    return loaded;
-}
-
-static int32_t image_decode_frames(const char* name) {
-    IMG_Animation* animation = IMG_LoadAnimation(image_decode_path(name));
-    if(animation == NULL) return 0;
-    const int32_t frames = animation->count;
-    IMG_FreeAnimation(animation);
-    return frames;
+    images_frames_t frames;
+    m_string_t error;
+    m_string_init(error);
+    size_t count = 0;
+    if(images_decode(path, animated, &frames, error)) {
+        count = frames.count;
+        for(size_t i = 0; i < frames.count; i++) {
+            const SDL_Surface* frame = frames.frames[i];
+            if(frame->format != SDL_PIXELFORMAT_RGBA32 || frame->w != frames.width ||
+               frame->h != frames.height || frames.durations[i] <= 0.0f) {
+                count = 0;
+            }
+        }
+        images_frames_free(&frames);
+    }
+    m_string_clear(error);
+    return count;
 }
 
 TEST(formats) {
-    CHECK(image_decode_loads("sample.avif"));
-    CHECK(image_decode_loads("palette.gif"));
-    CHECK(image_decode_loads("sample.jpg"));
-    CHECK(image_decode_loads("sample.png"));
-    CHECK(image_decode_loads("sample.webp"));
+    CHECK_INT(image_decode_count("sample.avif", true), 1);
+    CHECK_INT(image_decode_count("palette.gif", true), 1);
+    CHECK_INT(image_decode_count("sample.jpg", true), 1);
+    CHECK_INT(image_decode_count("sample.png", true), 1);
+    CHECK_INT(image_decode_count("sample.webp", true), 1);
 }
 
 TEST(animations) {
-    CHECK(image_decode_frames("rgbrgb.avifs") > 1);
-    CHECK(image_decode_frames("rgbrgb.gif") > 1);
-    CHECK(image_decode_frames("rgbrgb.png") > 1);
-    CHECK(image_decode_frames("rgbrgb.webp") > 1);
+    CHECK(image_decode_count("rgbrgb.avifs", true) > 1);
+    CHECK(image_decode_count("rgbrgb.gif", true) > 1);
+    CHECK(image_decode_count("rgbrgb.png", true) > 1);
+    CHECK(image_decode_count("rgbrgb.webp", true) > 1);
+    CHECK_INT(image_decode_count("rgbrgb.gif", false), 1);
+}
+
+TEST(invalid) {
+    m_string_t error;
+    m_string_init(error);
+    images_frames_t frames;
+    const bool missing = images_decode(TEST_IMAGES_DIR "/missing.png", true, &frames, error);
+    const bool not_image = images_decode(TEST_IMAGES_DIR "/README.md", true, &frames, error);
+    CHECK(!missing);
+    CHECK(!not_image);
+    CHECK(!m_string_empty_p(error));
+    m_string_clear(error);
 }

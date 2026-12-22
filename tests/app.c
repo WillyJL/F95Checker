@@ -482,6 +482,30 @@ TEST(game_images) {
     fixture_free(&f);
 }
 
+TEST(game_set_cover) {
+    fixture_t f;
+    fixture_init(&f);
+    fixture_wait_jobs(&f);
+    game_t* game = app_game_create(f.app, 3);
+    CHECK(app_game_cover_path(f.app, 3) == NULL);
+    const uint32_t version = app_game_cover_version(f.app, 3);
+
+    CHECK(app_game_set_cover(f.app, game, "GIF89a..", 8));
+    CHECK(fixture_image_exists(&f, "3/3.gif"));
+    plat_path_t* path = app_game_cover_path(f.app, 3);
+    CHECK(path != NULL);
+    plat_path_free(path);
+    const uint32_t set_version = app_game_cover_version(f.app, 3);
+    CHECK(set_version != version);
+
+    app_game_set_cover(f.app, game, NULL, 0);
+    CHECK(!fixture_image_exists(&f, "3/3.gif"));
+    CHECK(app_game_cover_path(f.app, 3) == NULL);
+    CHECK(app_game_cover_version(f.app, 3) != set_version);
+
+    fixture_free(&f);
+}
+
 TEST(game_timeline_event) {
     fixture_t f;
     fixture_init(&f);

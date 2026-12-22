@@ -62,10 +62,13 @@ void app_images_init(app_t* app) {
     app->images_attachments_limit = net_limit_add(app->net, 0, 500);
     images_covers_init(app->images_covers);
     game_id_set_init(app->images_touched);
+    app_image_versions_init(app->images_versions);
+    app->images_next_version = 0;
     jobs_submit(app->jobs, app_images_load_work, app_images_load_done, app_images_job_init(app, 0));
 }
 
 void app_images_free(app_t* app) {
+    app_image_versions_clear(app->images_versions);
     game_id_set_clear(app->images_touched);
     images_covers_clear(app->images_covers);
     plat_path_free(app->images_dir);
@@ -76,6 +79,20 @@ static void app_images_touch(app_t* app, game_id_t id) {
     if(!app->images_loaded) {
         game_id_set_push(app->images_touched, id);
     }
+    app_image_versions_set_at(app->images_versions, id, ++app->images_next_version);
+}
+
+plat_path_t* app_game_cover_path(app_t* app, game_id_t id) {
+    const m_string_t* name = images_covers_get(app->images_covers, id);
+    if(name == NULL) return NULL;
+    plat_path_t* path = images_cover_dir(app->images_dir, id);
+    plat_path_join(path, m_string_get_cstr(*name));
+    return path;
+}
+
+uint32_t app_game_cover_version(app_t* app, game_id_t id) {
+    const uint32_t* version = app_image_versions_get(app->images_versions, id);
+    return version != NULL ? *version : 0;
 }
 
 void app_images_game_move(app_t* app, game_id_t old_id, game_id_t new_id) {
@@ -313,4 +330,18 @@ void app_image_download_cancel(app_image_download_t* download) {
     if(download->job != NULL) {
         job_cancel(download->job);
     }
+}
+
+bool app_game_set_cover(app_t* app, game_t* game, const void* data, size_t size) {
+    m_string_t cover;
+    m_string_init(cover);
+    const bool written = images_set_cover(app->images_dir, game->id, data, size, cover);
+    if(m_string_empty_p(cover)) {
+        images_covers_erase(app->images_covers, game->id);
+    } else {
+        images_covers_set_at(app->images_covers, game->id, cover);
+    }
+    app_images_touch(app, game->id);
+    m_string_clear(cover);
+    return written;
 }

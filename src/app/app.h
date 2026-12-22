@@ -14,6 +14,11 @@
 #include "types/msgbox.h"
 #include "types/tab.h"
 
+// Bumped when a game's cover changes, for reloading it
+M_DICT_DEF2(app_image_versions, game_id_t, M_OPL_game_id_t(), uint32_t, M_BASIC_OPLIST)
+#define M_OPL_app_image_versions_t() \
+    M_DICT_OPLIST(app_image_versions, M_OPL_game_id_t(), M_BASIC_OPLIST)
+
 typedef struct app_t {
     plat_path_t* data_dir;
     plat_path_t* images_dir;
@@ -23,6 +28,8 @@ typedef struct app_t {
     // Changed while loading
     game_id_set_t images_touched;
     net_limit_t* images_attachments_limit;
+    app_image_versions_t images_versions;
+    uint32_t images_next_version;
     browser_list_t browsers;
     db_t* db;
     jobs_t* jobs;
@@ -69,6 +76,12 @@ void app_refresh_cancel(app_t* app);
 
 // Like Python, false until the covers have been found
 bool app_game_image_missing(app_t* app, const game_t* game);
+// NULL without one, caller frees it
+plat_path_t* app_game_cover_path(app_t* app, game_id_t id);
+// Changes whenever the cover does
+uint32_t app_game_cover_version(app_t* app, game_id_t id);
+// Replaces it right away like Python's set_image_sync(), size 0 removes it
+bool app_game_set_cover(app_t* app, game_t* game, const void* data, size_t size);
 
 // Valid until its done function runs
 typedef struct app_image_download_t app_image_download_t;
