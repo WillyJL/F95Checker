@@ -8,6 +8,23 @@
 
 #define PFX "Gui"
 
+// Overrides the style settings without saving them, like Python
+static void gui_load_styles_toml(gui_t* gui) {
+    plat_path_t* path = plat_path_dup(gui->app->data_dir);
+    plat_path_join(path, "styles.toml");
+    m_string_t toml;
+    m_string_init(toml);
+    if(plat_path_is_file(path) && plat_path_read_text(path, toml)) {
+        if(settings_style_load_toml(gui->app->settings, m_string_get_cstr(toml))) {
+            PLAT_LOG_D(PFX, "Loaded styles from %s", plat_path_cstr(path));
+        } else {
+            PLAT_LOG_W(PFX, "Ignoring invalid %s", plat_path_cstr(path));
+        }
+    }
+    m_string_clear(toml);
+    plat_path_free(path);
+}
+
 gui_t* gui_init(app_t* app) {
     PLAT_LOG_D(PFX, "Initializing...");
     gui_t* gui = malloc(sizeof(gui_t));
@@ -39,6 +56,7 @@ gui_t* gui_init(app_t* app) {
 
     gui_ui_init(gui);
 
+    gui_load_styles_toml(gui);
     gui_ui_apply_styles(gui);
 
     PLAT_LOG_D(PFX, "Initialized%s", gui->background_mode ? " in background mode" : "");

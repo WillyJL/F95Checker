@@ -125,3 +125,7 @@ void settings_free(settings_t* settings);
 bool settings_color_parse(const char* hex, ImColor4* out);
 // Sets corner radius and colors to the defaults
 void settings_style_defaults(settings_t* settings);
+// Sets corner radius and colors from a styles.toml, missing ones to the defaults like Python. Only
+// a subset of TOML is understood. False if invalid, then nothing is changed, where Python could
+// have applied the values before the error.
+bool settings_style_load_toml(settings_t* settings, const char* toml);
