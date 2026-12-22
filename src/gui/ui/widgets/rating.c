@@ -1,14 +1,18 @@
 #include "../_ui.h"
 
+#include <dcimgui/dcimgui_internal.h>
+
 #define GUI_UI_RATING_STARS 5
 
 bool gui_ui_rating(gui_t* gui, const char* id, float32_t* value) {
     ImColor4 accent = gui->style->Colors[ImGuiCol_ButtonHovered];
     const float32_t star_width = ImGui_CalcTextSize(mdi_star).x;
     const ImVec2 pos = ImGui_GetCursorPos();
+    // Stars are lowered to the line's text baseline, like in table rows aligned to frame padding
+    const float32_t baseline = ImGui_GetCurrentWindowRead()->DC.CurrLineTextBaseOffset;
     ImGui_InvisibleButton(
         id,
-        (ImVec2){star_width * GUI_UI_RATING_STARS, ImGui_GetTextLineHeight()},
+        (ImVec2){star_width * GUI_UI_RATING_STARS, baseline + ImGui_GetTextLineHeight()},
         ImGuiButtonFlags_None);
     const bool active = ImGui_IsItemActive();
     const bool hovered = ImGui_IsItemHovered(ImGuiHoveredFlags_None);
@@ -31,7 +35,9 @@ bool gui_ui_rating(gui_t* gui, const char* id, float32_t* value) {
         }
     }
 
-    ImGui_SetCursorPos(pos);
+    // SameLine() brings back the baseline, setting the position alone would start a new line
+    ImGui_SameLineEx(0.0f, 0.0f);
+    ImGui_SetCursorPosX(pos.x);
     for(int32_t i = 1; i <= GUI_UI_RATING_STARS; i++) {
         const bool filled = show > i - 1;
         const char* icon = show >= i ? mdi_star : mdi_star_outline;

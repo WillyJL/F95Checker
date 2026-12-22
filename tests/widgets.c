@@ -265,3 +265,30 @@ TEST(small_labels_aligned) {
     CHECK_FLOAT(tops[1], tops[0]);
     CHECK_FLOAT(tops[2], tops[0]);
 }
+
+// Stars follow the text baseline of the line, like the frame padding aligned ones in list rows
+TEST(rating_baseline) {
+    gui_env_t env;
+    gui_env_init(&env, NULL);
+    const ImColor4 before = {1.0f, 0.0f, 0.0f, 1.0f};
+    const ImColor4 accent = env.gui.style->Colors[ImGuiCol_ButtonHovered];
+    float32_t value = 5.0f;
+
+    ImGui_NewFrame();
+    ImGui_SetNextWindowPos((ImVec2){0.0f, 0.0f}, ImGuiCond_Always);
+    ImGui_SetNextWindowSize(env.gui.io->DisplaySize, ImGuiCond_Always);
+    ImGui_Begin("main", NULL, ImGuiWindowFlags_NoTitleBar);
+    ImGui_AlignTextToFramePadding();
+    const int32_t vtx_start = ImGui_GetWindowDrawList()->VtxBuffer.Size;
+    ImGui_TextColored(before, "%s", mdi_star);
+    ImGui_SameLine();
+    gui_ui_rating(&env.gui, "###rating", &value);
+    const float32_t before_top = widgets_color_top(vtx_start, before);
+    const float32_t stars_top = widgets_color_top(vtx_start, accent);
+    ImGui_End();
+    ImGui_Render();
+    gui_env_free(&env);
+
+    CHECK(before_top < FLT_MAX);
+    CHECK_FLOAT(stars_top, before_top);
+}
