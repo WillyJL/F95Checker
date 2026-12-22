@@ -93,3 +93,20 @@ TEST(prune) {
     CHECK_STR(fixture_selected(&f), "3");
     fixture_free(&f);
 }
+
+TEST(toggle_all) {
+    fixture_t f;
+    fixture_init(&f);
+    game_selection_toggle_all(&f.selection, f.shown);
+    CHECK_STR(fixture_selected(&f), "1,2,3,4,5");
+    game_selection_toggle_all(&f.selection, f.shown);
+    CHECK_STR(fixture_selected(&f), "");
+
+    // Any shown one selected deselects them, hidden ones stay as they are
+    game_selection_set(&f.selection, 2, true);
+    game_selection_set(&f.selection, 99, true);
+    game_selection_toggle_all(&f.selection, f.shown);
+    CHECK_STR(fixture_selected(&f), "");
+    CHECK(game_selection_contains(&f.selection, 99));
+    fixture_free(&f);
+}

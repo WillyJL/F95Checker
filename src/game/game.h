@@ -143,5 +143,7 @@ void game_selection_set(game_selection_t* selection, game_id_t id, bool selected
 void game_selection_reset(game_selection_t* selection);
 // Selects the shown games from the last selected one to this one, or only this one without it
 void game_selection_range(game_selection_t* selection, game_ptr_array_ptr shown, game_id_t id);
+// Selects all shown games, or deselects them if any of them is selected
+void game_selection_toggle_all(game_selection_t* selection, game_ptr_array_ptr shown);
 // Deselects games that aren't shown anymore
 void game_selection_prune(game_selection_t* selection, game_ptr_array_ptr shown);

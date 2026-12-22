@@ -67,3 +67,13 @@ void game_selection_prune(game_selection_t* selection, game_ptr_array_ptr shown)
     }
     game_id_set_move(selection->ids, kept);
 }
+
+void game_selection_toggle_all(game_selection_t* selection, game_ptr_array_ptr shown) {
+    bool any = false;
+    for each(game_ptr*, game, game_ptr_array_t, shown) {
+        any = any || game_selection_contains(selection, (*game)->id);
+    }
+    for each(game_ptr*, game, game_ptr_array_t, shown) {
+        game_selection_set(selection, (*game)->id, !any);
+    }
+}
