@@ -14,6 +14,8 @@
 #include "types/msgbox.h"
 #include "types/tab.h"
 
+#define APP_IMAGES_DIR_NAME "temp.images" // TODO: change when its ready, together with the db
+
 // Bumped when a game's cover changes, for reloading it
 M_DICT_DEF2(app_image_versions, game_id_t, M_OPL_game_id_t(), uint32_t, M_BASIC_OPLIST)
 #define M_OPL_app_image_versions_t() \

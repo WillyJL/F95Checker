@@ -55,7 +55,7 @@ static void app_images_load_done(void* ctx, bool cancelled) {
 
 void app_images_init(app_t* app) {
     app->images_dir = plat_path_dup(app->data_dir);
-    plat_path_join(app->images_dir, "images");
+    plat_path_join(app->images_dir, APP_IMAGES_DIR_NAME);
     plat_path_mkdir(app->images_dir, true);
     app->images_loaded = false;
     // Like Python's limiter for F95zone attachments

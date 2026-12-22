@@ -108,7 +108,7 @@ static void env_init(env_t* env, api_mode_t mode) {
     // Covers already downloaded, so only changed games are full checked
     for(game_id_t id = 1; id <= 14; id++) {
         char name[32];
-        snprintf(name, sizeof(name), "images/%d/%d.gif", id, id);
+        snprintf(name, sizeof(name), APP_IMAGES_DIR_NAME "/%d/%d.gif", id, id);
         plat_path_t* path = plat_path_dup(env->dir);
         plat_path_join(path, name);
         plat_path_t* parent = plat_path_dup(path);

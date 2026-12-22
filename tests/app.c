@@ -459,7 +459,7 @@ TEST(game_images) {
     f.dir = test_temp_dir_init();
     // Python's layout, migrated at start
     plat_path_t* python_cover = plat_path_dup(f.dir);
-    plat_path_join(python_cover, "images");
+    plat_path_join(python_cover, APP_IMAGES_DIR_NAME);
     plat_path_mkdir(python_cover, false);
     plat_path_join(python_cover, "5.png");
     plat_path_write_raw(python_cover, "png", 3);
