@@ -238,13 +238,25 @@ void gui_ui_draw(gui_t* gui) {
 
     ImGui_EndChild();
 
+    // Status text, sized before the sidebar so it can leave room for it
+    // TODO: show image downloads, full checks, cached items, update check and ratelimit status
+    // TODO: drop " beta" and add " by WillyJL" in release builds, like Python
+    const char* status_text = "F95Checker " PLAT_APP_VERSION " beta";
+    const float32_t _3 = gui_ui_size(gui, 3.0f);
+    const float32_t _6 = gui_ui_size(gui, 6.0f);
+    const ImVec2 text_size = ImGui_CalcTextSize(status_text);
+    const ImVec2 window_pos = ImGui_GetWindowPos();
+    const ImVec2 window_size = ImGui_GetWindowSize();
+    const float32_t text_x = window_pos.x + window_size.x - text_size.x - _6;
+    const float32_t text_y = window_pos.y + window_size.y - text_size.y - _6;
+
     ImGui_SameLineEx(0.0f, gui->style->ItemSpacing.x);
 
     // Sidebar
 
     ImGui_BeginChild(
         "###sidebar_frame",
-        (ImVec2){sidebar_width - gui->style->ItemSpacing.x + 1.0f, 0.0f},
+        (ImVec2){sidebar_width - gui->style->ItemSpacing.x + 1.0f, -text_size.y},
         ImGuiChildFlags_None,
         ImGuiWindowFlags_None);
 
@@ -252,7 +264,14 @@ void gui_ui_draw(gui_t* gui) {
 
     ImGui_EndChild();
 
-    // FIXME: status/watermark text
+    ImGui_SetCursorScreenPos((ImVec2){text_x - _3, text_y});
+    if(ImGui_InvisibleButton("###status_text", (ImVec2){text_size.x + _6, text_size.y + _3}, 0)) {
+        // TODO: about popup
+    } else if(ImGui_IsItemClickedEx(ImGuiMouseButton_Middle)) {
+        // TODO: open the F95zone host
+    }
+    ImGui_SetCursorScreenPos((ImVec2){text_x, text_y});
+    ImGui_TextUnformatted(status_text);
 
     // TODO: when hidden, skip temporary errors and notify about others like Python
     msgbox_t* msgbox;
