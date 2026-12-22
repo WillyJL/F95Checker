@@ -387,6 +387,19 @@ TEST(game_custom_conversion) {
     fixture_free(&f);
 }
 
+TEST(game_create_custom) {
+    fixture_t f;
+    fixture_init(&f);
+    app_game_create(f.app, 3);
+    f.app->settings->mark_installed_after_add = true;
+    game_t* game = app_game_create_custom(f.app);
+    CHECK_INT(game->id, -1);
+    CHECK(game->custom);
+    CHECK(m_string_equal_p(game->installed, game->version));
+    CHECK(app_game_create_custom(f.app)->id == -2);
+    fixture_free(&f);
+}
+
 TEST(game_delete) {
     fixture_t f;
     fixture_init(&f);

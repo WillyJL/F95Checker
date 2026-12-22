@@ -52,6 +52,8 @@ void app_cookies_clear(app_t* app);
 game_t* app_game_create(app_t* app, game_id_t id);
 void app_game_changed(app_t* app, game_t* game, db_games_column_t column);
 void app_game_delete(app_t* app, game_t* game);
+// Applies the settings for added games, like adding threads does
+game_t* app_game_create_custom(app_t* app);
 // Gets a new custom id and drops the downloads, like Python
 void app_game_make_custom(app_t* app, game_t* game);
 // Takes the id from the thread in its url, returns why it can't or NULL if it worked

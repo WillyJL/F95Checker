@@ -119,6 +119,22 @@ void app_game_add_timeline_event(
     PLAT_LOG_T(PFX, "Game %d timeline event %s", game->id, game_timeline_event_type[type].name);
 }
 
+// Like Python, which does this before the first refresh, while the version is still empty
+static void app_game_added(app_t* app, game_t* game) {
+    if(app->settings->mark_installed_after_add &&
+       !m_string_equal_p(game->installed, game->version)) {
+        m_string_set(game->installed, game->version);
+        app_game_changed(app, game, DB_GAMES_COLUMN_installed);
+    }
+    // TODO: ask for the executable with select_executable_after_add
+}
+
+game_t* app_game_create_custom(app_t* app) {
+    game_t* game = app_game_create(app, -1);
+    app_game_added(app, game);
+    return game;
+}
+
 void app_games_add_threads(
     app_t* app,
     f95zone_thread_match_array_ptr threads,
@@ -143,13 +159,7 @@ void app_games_add_threads(
             app_game_changed(app, game, DB_GAMES_COLUMN_name);
         }
         m_string_list_push_back(added, game->name);
-        // Like Python, which does this before the first refresh, while the version is still empty
-        if(app->settings->mark_installed_after_add &&
-           !m_string_equal_p(game->installed, game->version)) {
-            m_string_set(game->installed, game->version);
-            app_game_changed(app, game, DB_GAMES_COLUMN_installed);
-        }
-        // TODO: ask for the executable with select_executable_after_add
+        app_game_added(app, game);
     }
     game_id_set_clear(done);
 }
