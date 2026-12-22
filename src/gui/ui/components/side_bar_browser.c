@@ -1,5 +1,17 @@
 #include "_side_bar.h"
 
+static void gui_ui_side_bar_custom_browser_picked(
+    gui_t* gui,
+    const char* path,
+    int32_t button,
+    void* ctx) {
+    UNUSED(button);
+    UNUSED(ctx);
+    if(path == NULL) return;
+    m_string_set_cstr(gui->app->settings->browser_custom_executable, path);
+    app_setting_changed(gui->app, DB_SETTINGS_COLUMN_browser_custom_executable);
+}
+
 static bool gui_ui_side_bar_custom_browser(gui_t* gui, void* ctx) {
     UNUSED(ctx);
     settings_t* settings = gui->app->settings;
@@ -24,10 +36,15 @@ static bool gui_ui_side_bar_custom_browser(gui_t* gui, void* ctx) {
         ImGui_EndPopup();
     }
     ImGui_SameLine();
-    // TODO: pick the executable with the file picker
-    ImGui_BeginDisabled(true);
-    ImGui_Button(mdi_folder_open_outline);
-    ImGui_EndDisabled();
+    if(ImGui_Button(mdi_folder_open_outline)) {
+        gui_ui_file_picker_open(
+            gui,
+            &(gui_file_picker_params_t){
+                .title = "Select or drop browser executable",
+                .start_dir = m_string_get_cstr(settings->browser_custom_executable),
+                .callback = gui_ui_side_bar_custom_browser_picked,
+            });
+    }
     ImGui_SameLineEx(0.0f, 0.0f);
     const float32_t args_width = ImGui_GetCursorPosX() - pos;
     ImGui_Dummy((ImVec2){0.0f, 0.0f});

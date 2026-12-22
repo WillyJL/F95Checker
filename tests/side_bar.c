@@ -164,3 +164,45 @@ TEST(no_id_conflicts) {
     gui_env_free(&env);
     CHECK_INT(conflict, 0);
 }
+
+static const side_bar_row_t* side_bar_find_row(
+    const side_bar_section_t* section,
+    const char* label) {
+    for(size_t i = 0; i < section->rows_count; i++) {
+        if(section->rows[i].label != NULL && strcmp(section->rows[i].label, label) == 0) {
+            return &section->rows[i];
+        }
+    }
+    return NULL;
+}
+
+static void side_bar_popups_draw(gui_env_t* env) {
+    gui_ui_popups(&env->gui);
+}
+
+TEST(downloads_dir_picker) {
+    gui_env_t env;
+    gui_env_init(&env, side_bar_popups_draw);
+    const side_bar_row_t* row = side_bar_find_row(&side_bar_files, "Downloads folder:");
+    plat_path_t* const* paths = env.app->settings->downloads_dir;
+
+    // Dropping a folder picks it
+    row->action(&env.gui);
+    gui_env_frames(&env, 2);
+    const bool opened = env.gui.ui_state.file_picker != NULL;
+    const bool took = gui_ui_file_picker_drop(&env.gui, plat_path_cstr(env.dir));
+    gui_env_frames(&env, 2);
+    const bool picked = strcmp(plat_path_cstr(paths[PLAT_OS]), plat_path_cstr(env.dir)) == 0;
+
+    // Cancelling unsets it, like Python
+    row->action(&env.gui);
+    gui_env_frames(&env, 2);
+    gui_env_key(&env, ImGuiKey_Escape);
+    const bool unset = plat_path_cstr(paths[PLAT_OS])[0] == '\0';
+
+    gui_env_free(&env);
+    CHECK(opened);
+    CHECK(took);
+    CHECK(picked);
+    CHECK(unset);
+}

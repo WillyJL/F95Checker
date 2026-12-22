@@ -20,9 +20,45 @@ static void gui_ui_side_bar_downloads_dir(gui_t* gui, m_string_ptr out) {
     plat_path_free(fallback);
 }
 
+// Cancelling unsets it, like Python, there is no other way to
+static void gui_ui_side_bar_dir_picked(gui_t* gui, const char* path, int32_t button, void* ctx) {
+    UNUSED(button);
+    const db_settings_column_t column = (db_settings_column_t)(uintptr_t)ctx;
+    settings_t* settings = gui->app->settings;
+    plat_path_t* const* paths = column == DB_SETTINGS_COLUMN_default_exe_dir ?
+                                    settings->default_exe_dir :
+                                    settings->downloads_dir;
+    plat_path_set(paths[PLAT_OS], path != NULL ? path : "");
+    app_setting_changed(gui->app, column);
+    // TODO: validate executables after changing the games folder, like Python
+}
+
+static void gui_ui_side_bar_exe_dir_choose(gui_t* gui) {
+    gui_ui_file_picker_open(
+        gui,
+        &(gui_file_picker_params_t){
+            .title = "Select or drop default exe dir",
+            .dir = true,
+            .start_dir = plat_path_cstr(gui->app->settings->default_exe_dir[PLAT_OS]),
+            .callback = gui_ui_side_bar_dir_picked,
+            .ctx = (void*)(uintptr_t)DB_SETTINGS_COLUMN_default_exe_dir,
+        });
+}
+
+static void gui_ui_side_bar_downloads_dir_choose(gui_t* gui) {
+    gui_ui_file_picker_open(
+        gui,
+        &(gui_file_picker_params_t){
+            .title = "Select or drop downloads dir",
+            .dir = true,
+            .start_dir = plat_path_cstr(gui->app->settings->downloads_dir[PLAT_OS]),
+            .callback = gui_ui_side_bar_dir_picked,
+            .ctx = (void*)(uintptr_t)DB_SETTINGS_COLUMN_downloads_dir,
+        });
+}
+
 static const side_bar_row_t rows[] = {
     SIDE_BAR_GROUP("Executables"),
-    // TODO: pick with the dir picker, then validate executables
     {
         .type = SIDE_BAR_ROW_BUTTON,
         .label = "Games folder:",
@@ -33,7 +69,7 @@ static const side_bar_row_t rows[] = {
                    "This setting is OS dependent, it has different values for different operating "
                    "systems you use F95Checker on.",
         .button = "Choose",
-        .disabled = gui_ui_side_bar_todo,
+        .action = gui_ui_side_bar_exe_dir_choose,
     },
     {
         .type = SIDE_BAR_ROW_INFO,
@@ -54,7 +90,6 @@ static const side_bar_row_t rows[] = {
     },
 
     SIDE_BAR_GROUP("Downloads"),
-    // TODO: pick with the dir picker
     {
         .type = SIDE_BAR_ROW_BUTTON,
         .label = "Downloads folder:",
@@ -68,7 +103,7 @@ static const side_bar_row_t rows[] = {
                    "to copy links and have them automatically download in your external download "
                    "manager.",
         .button = "Choose",
-        .disabled = gui_ui_side_bar_todo,
+        .action = gui_ui_side_bar_downloads_dir_choose,
     },
     {
         .type = SIDE_BAR_ROW_INFO,
