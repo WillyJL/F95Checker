@@ -43,6 +43,16 @@ void gui_ui_image_crop(
     ImVec2* max,
     ImVec2* uv_min,
     ImVec2* uv_max);
+// Shrinks the rect and uvs to the part inside the image, keeping only the outer corners of the
+// rounded ones in flags. False if none of it is.
+bool gui_ui_image_visible(
+    ImVec2* min,
+    ImVec2* max,
+    ImVec2* uv_min,
+    ImVec2* uv_max,
+    ImDrawFlags* flags);
+// Shift and the wheel zooms the magnifier, alt and the wheel resizes it
+void gui_ui_image_zoom_wheel(gui_t* gui, float32_t wheel, bool shift, bool alt);
 void gui_ui_game_launch_button(gui_t* gui, game_t* game, const char* label);
 void gui_ui_game_name(gui_t* gui, game_t* game);
 // Only the first line, width 0 fills the available space

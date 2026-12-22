@@ -171,3 +171,77 @@ TEST(crop) {
         &uv_max);
     CHECK(min.x == 25.0f && max.x == 75.0f && min.y == 0.0f && max.y == 100.0f);
 }
+
+TEST(visible) {
+    // Inside, unchanged
+    ImVec2 min = {0.0f, 0.0f};
+    ImVec2 max = {100.0f, 100.0f};
+    ImVec2 uv_min = {0.25f, 0.25f};
+    ImVec2 uv_max = {0.75f, 0.75f};
+    ImDrawFlags flags = ImDrawFlags_RoundCornersAll;
+    CHECK(gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags));
+    CHECK(min.x == 0.0f && max.x == 100.0f && uv_min.x == 0.25f && uv_max.y == 0.75f);
+    CHECK(flags == ImDrawFlags_RoundCornersAll);
+
+    // Past the top left, only the bottom right part is drawn and keeps that corner
+    min = (ImVec2){0.0f, 0.0f};
+    max = (ImVec2){100.0f, 100.0f};
+    uv_min = (ImVec2){-0.5f, -0.5f};
+    uv_max = (ImVec2){0.5f, 0.5f};
+    flags = ImDrawFlags_RoundCornersAll;
+    CHECK(gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags));
+    CHECK(min.x == 50.0f && min.y == 50.0f && max.x == 100.0f && max.y == 100.0f);
+    CHECK(uv_min.x == 0.0f && uv_min.y == 0.0f && uv_max.x == 0.5f && uv_max.y == 0.5f);
+    CHECK(flags == ImDrawFlags_RoundCornersBottomRight);
+
+    // Past every edge, no corner is rounded
+    min = (ImVec2){0.0f, 0.0f};
+    max = (ImVec2){100.0f, 100.0f};
+    uv_min = (ImVec2){-0.5f, -0.5f};
+    uv_max = (ImVec2){1.5f, 1.5f};
+    flags = ImDrawFlags_RoundCornersAll;
+    CHECK(gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags));
+    CHECK(min.x == 25.0f && max.x == 75.0f && uv_min.x == 0.0f && uv_max.x == 1.0f);
+    CHECK(flags == ImDrawFlags_RoundCornersNone);
+
+    // Fully outside
+    min = (ImVec2){0.0f, 0.0f};
+    max = (ImVec2){100.0f, 100.0f};
+    uv_min = (ImVec2){1.5f, 0.0f};
+    uv_max = (ImVec2){2.5f, 1.0f};
+    flags = ImDrawFlags_RoundCornersAll;
+    CHECK(!gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags));
+}
+
+static void images_env_draw_nothing(gui_env_t* env) {
+    UNUSED(env);
+}
+
+TEST(zoom_wheel) {
+    gui_env_t env;
+    gui_env_init(&env, images_env_draw_nothing);
+    settings_t* settings = env.app->settings;
+    settings->zoom_times = 4.0f;
+    settings->zoom_area = 50;
+
+    // Plain wheel and ctrl leave it alone
+    gui_ui_image_zoom_wheel(&env.gui, 1.0f, false, false);
+    const bool plain = settings->zoom_times == 4.0f && settings->zoom_area == 50;
+    // Shift zooms both ways
+    gui_ui_image_zoom_wheel(&env.gui, 1.0f, true, false);
+    const bool zoomed_in = settings->zoom_times > 4.0f && settings->zoom_area == 50;
+    gui_ui_image_zoom_wheel(&env.gui, -2.0f, true, false);
+    const bool zoomed_out = settings->zoom_times < 4.0f;
+    // Alt resizes both ways
+    gui_ui_image_zoom_wheel(&env.gui, 1.0f, false, true);
+    const bool bigger = settings->zoom_area == 53;
+    gui_ui_image_zoom_wheel(&env.gui, -2.0f, false, true);
+    const bool smaller = settings->zoom_area == 47;
+
+    gui_env_free(&env);
+    CHECK(plain);
+    CHECK(zoomed_in);
+    CHECK(zoomed_out);
+    CHECK(bigger);
+    CHECK(smaller);
+}

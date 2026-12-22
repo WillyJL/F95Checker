@@ -1170,7 +1170,7 @@ static float32_t gui_ui_map_range(
     return out_min + (value - in_min) * (out_max - out_min) / (in_max - in_min);
 }
 
-// Magnifier following the mouse, the wheel zooms and with alt resizes it, like Python
+// Magnifier following the mouse like Python, past the image's edges it's black
 static void gui_ui_game_info_image_zoom(
     gui_t* gui,
     game_t* game,
@@ -1178,20 +1178,18 @@ static void gui_ui_game_info_image_zoom(
     ImVec2 size,
     float32_t rounding) {
     settings_t* settings = gui->app->settings;
-    ImGui_SetItemKeyOwner(ImGuiKey_MouseWheelY);
-    const float32_t wheel = gui->io->MouseWheel * 3.0f;
-    if(wheel != 0.0f) {
-        if(ImGui_IsKeyDown(ImGuiKey_LeftAlt)) {
-            settings->zoom_area = CLAMP(settings->zoom_area + (int32_t)wheel, 1, 500);
-            app_setting_changed(gui->app, DB_SETTINGS_COLUMN_zoom_area);
-        } else {
-            settings->zoom_times = CLAMP(
-                settings->zoom_times * (wheel / 50.0f + 1.0f),
-                1.0f,
-                20.0f);
-            app_setting_changed(gui->app, DB_SETTINGS_COLUMN_zoom_times);
-        }
+    // Plain wheel still scrolls the popup
+    if(gui->io->KeyShift || gui->io->KeyAlt) {
+        ImGui_SetItemKeyOwner(ImGuiKey_MouseWheelY);
+        ImGui_SetItemKeyOwner(ImGuiKey_MouseWheelX);
+        // Some systems turn shift and the wheel into horizontal scrolling
+        const float32_t wheel = gui->io->MouseWheel != 0.0f ? gui->io->MouseWheel :
+                                                              gui->io->MouseWheelH;
+        gui_ui_image_zoom_wheel(gui, wheel, gui->io->KeyShift, gui->io->KeyAlt);
     }
+    ImVec2 image_size;
+    SDL_GPUTexture* texture = gui_images_texture(gui, game->id, &image_size);
+    if(texture == NULL) return;
     const ImVec2 display = gui->io->DisplaySize;
     const float32_t out_size = MIN(display.x, display.y) * (float32_t)settings->zoom_area / 100.0f;
     const float32_t in_size = out_size / settings->zoom_times;
@@ -1200,22 +1198,27 @@ static void gui_ui_game_info_image_zoom(
     const float32_t off_y = gui_ui_map_range(in_size, 0.0f, size.y, 0.0f, 1.0f) / 2.0f;
     const float32_t x = gui_ui_map_range(mouse.x, image_pos.x, image_pos.x + size.x, 0.0f, 1.0f);
     const float32_t y = gui_ui_map_range(mouse.y, image_pos.y, image_pos.y + size.y, 0.0f, 1.0f);
-    ImVec2 image_size;
-    SDL_GPUTexture* texture = gui_images_texture(gui, game->id, &image_size);
-    if(texture == NULL) return;
     ImGui_SetNextWindowPosEx(mouse, ImGuiCond_Always, (ImVec2){0.5f, 0.5f});
     ImGui_BeginTooltip();
-    const ImVec2 min = ImGui_GetCursorScreenPos();
-    ImDrawList_AddImageRounded(
-        ImGui_GetWindowDrawList(),
-        (ImTextureRef){._TexID = (ImTextureID)(uintptr_t)texture},
-        min,
-        (ImVec2){min.x + out_size, min.y + out_size},
-        (ImVec2){x - off_x, y - off_y},
-        (ImVec2){x + off_x, y + off_y},
-        IM_COL32_WHITE,
-        rounding,
-        ImDrawFlags_RoundCornersAll);
+    ImDrawList* draw_list = ImGui_GetWindowDrawList();
+    ImVec2 min = ImGui_GetCursorScreenPos();
+    ImVec2 max = {min.x + out_size, min.y + out_size};
+    ImDrawList_AddRectFilledEx(draw_list, min, max, IM_COL32_BLACK, rounding, ImDrawFlags_None);
+    ImVec2 uv_min = {x - off_x, y - off_y};
+    ImVec2 uv_max = {x + off_x, y + off_y};
+    ImDrawFlags flags = ImDrawFlags_RoundCornersAll;
+    if(gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags)) {
+        ImDrawList_AddImageRounded(
+            draw_list,
+            (ImTextureRef){._TexID = (ImTextureID)(uintptr_t)texture},
+            min,
+            max,
+            uv_min,
+            uv_max,
+            IM_COL32_WHITE,
+            rounding,
+            flags);
+    }
     ImGui_Dummy((ImVec2){out_size, out_size});
     ImGui_EndTooltip();
 }

@@ -1,6 +1,60 @@
 #include "../_ui.h"
 #include "gui/images.h"
 
+bool gui_ui_image_visible(
+    ImVec2* min,
+    ImVec2* max,
+    ImVec2* uv_min,
+    ImVec2* uv_max,
+    ImDrawFlags* flags) {
+    const ImVec2 uv_size = {uv_max->x - uv_min->x, uv_max->y - uv_min->y};
+    if(uv_size.x <= 0.0f || uv_size.y <= 0.0f) return false;
+    const ImVec2 visible_min = {MAX(uv_min->x, 0.0f), MAX(uv_min->y, 0.0f)};
+    const ImVec2 visible_max = {MIN(uv_max->x, 1.0f), MIN(uv_max->y, 1.0f)};
+    if(visible_min.x >= visible_max.x || visible_min.y >= visible_max.y) return false;
+
+    const bool left = visible_min.x == uv_min->x;
+    const bool top = visible_min.y == uv_min->y;
+    const bool right = visible_max.x == uv_max->x;
+    const bool bottom = visible_max.y == uv_max->y;
+    ImDrawFlags corners = ImDrawFlags_RoundCornersNone;
+    if(top && left) corners |= ImDrawFlags_RoundCornersTopLeft;
+    if(top && right) corners |= ImDrawFlags_RoundCornersTopRight;
+    if(bottom && left) corners |= ImDrawFlags_RoundCornersBottomLeft;
+    if(bottom && right) corners |= ImDrawFlags_RoundCornersBottomRight;
+    // No corner bits means all corners to ImGui
+    *flags &= corners;
+    if(*flags == ImDrawFlags_None) *flags = ImDrawFlags_RoundCornersNone;
+
+    const ImVec2 size = {max->x - min->x, max->y - min->y};
+    const ImVec2 out_min = {
+        min->x + (visible_min.x - uv_min->x) / uv_size.x * size.x,
+        min->y + (visible_min.y - uv_min->y) / uv_size.y * size.y,
+    };
+    const ImVec2 out_max = {
+        min->x + (visible_max.x - uv_min->x) / uv_size.x * size.x,
+        min->y + (visible_max.y - uv_min->y) / uv_size.y * size.y,
+    };
+    *min = out_min;
+    *max = out_max;
+    *uv_min = visible_min;
+    *uv_max = visible_max;
+    return true;
+}
+
+void gui_ui_image_zoom_wheel(gui_t* gui, float32_t wheel, bool shift, bool alt) {
+    settings_t* settings = gui->app->settings;
+    const float32_t diff = wheel * 3.0f;
+    if(diff == 0.0f) return;
+    if(alt) {
+        settings->zoom_area = CLAMP(settings->zoom_area + (int32_t)diff, 1, 500);
+        app_setting_changed(gui->app, DB_SETTINGS_COLUMN_zoom_area);
+    } else if(shift) {
+        settings->zoom_times = CLAMP(settings->zoom_times * (diff / 50.0f + 1.0f), 1.0f, 20.0f);
+        app_setting_changed(gui->app, DB_SETTINGS_COLUMN_zoom_times);
+    }
+}
+
 void gui_ui_image_crop(
     ImVec2 image,
     ImVec2 out,

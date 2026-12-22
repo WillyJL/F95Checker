@@ -90,7 +90,7 @@ static const side_bar_row_t rows[] = {
         .label = "Zoom on hover:",
         .tooltip = "Allow zooming cover images inside info popups.\n"
                    "Tip: hold shift and scroll while hovering the image to change the zoom "
-                   "amount, or hold shift and alt while scrolling to change the zoom area.",
+                   "amount, or hold alt while scrolling to change the zoom area.",
     },
     {
         SIDE_BAR_SETTING(SIDE_BAR_ROW_DRAG_INT, zoom_area),
