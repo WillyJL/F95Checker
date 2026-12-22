@@ -328,7 +328,7 @@ static bool gui_ui_games_list_begin(
 void gui_ui_games_list(gui_t* gui) {
     const float32_t bottom_bar_height = ImGui_GetFrameHeightWithSpacing();
     if(gui_ui_games_list_begin(gui, true, true, -bottom_bar_height)) {
-        // FIXME: sync scroll with other view modes
+        gui_ui_games_sync_scroll(gui);
 
         tab_id_t tab_id = gui->ui_state.current_tab == NULL ? TAB_ID_NULL :
                                                               gui->ui_state.current_tab->id;
@@ -368,6 +368,18 @@ void gui_ui_games_list(gui_t* gui) {
                 highlight->color);
         }
         ImDrawList_PopClipRect(draw_list);
+    }
+}
+
+void gui_ui_games_sync_scroll(gui_t* gui) {
+    // Waits for the new view to have something to scroll, like Python
+    const float32_t scroll_max = ImGui_GetScrollMaxY();
+    if(scroll_max <= 1.0f) return;
+    if(gui->ui_state.switched_display_mode) {
+        ImGui_SetScrollY(gui->ui_state.scroll_percent * scroll_max);
+        gui->ui_state.switched_display_mode = false;
+    } else {
+        gui->ui_state.scroll_percent = ImGui_GetScrollY() / scroll_max;
     }
 }
 

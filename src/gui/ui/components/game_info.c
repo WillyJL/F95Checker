@@ -241,7 +241,7 @@ static void gui_ui_game_info_details(gui_t* gui, game_t* game) {
     ImGui_TableNextColumn();
     ImGui_TextDisabled("Type:");
     ImGui_SameLine();
-    gui_ui_game_type(gui, game);
+    gui_ui_game_type(gui, game, true);
     ImGui_TableNextColumn();
     ImGui_TextDisabled("Personal Rating:");
     ImGui_SameLine();

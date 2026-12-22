@@ -11,7 +11,8 @@
   - Interface scaling scales the whole interface so it doesn't look cramped and behaves the same as scaling the desktop
   - Interface stays sharp with fractional desktop scaling on Wayland, as it's drawn at the screen's real resolution
   - Text is rendered with FreeType using light hinting
-- While games are selected, clicking a game in list view only changes the selection, so buttons and checkboxes can't be pressed by accident (by @WillyJL)
+- While games are selected, clicking a game only changes the selection, so buttons and checkboxes can't be pressed by accident (by @WillyJL)
+- In kanban view, shift click selects a range within the same column, and the arrows in the info popup go through that column's games (by @WillyJL)
 - Settings are reorganized into clearer sections with subheadings, and can be searched (by @WillyJL)
 
 ### Fixed:

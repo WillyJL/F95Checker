@@ -52,3 +52,47 @@ void gui_ui_game_versions_format(
     m_string_ptr out);
 
 void gui_ui_games_list_tick_columns(gui_t* gui, bool draw_header);
+
+// Sizes shared by all cells of a grid or kanban, depending on the enabled columns
+typedef struct {
+    float32_t side_indent;
+    uint8_t action_items;
+    float32_t cluster_pad;
+    ImU32 bg_color;
+    float32_t frame_height;
+    // Fits the icons of the action buttons and checkboxes, expanded also fits their names
+    float32_t min_width;
+    float32_t min_expand_width;
+} gui_game_cell_config_t;
+void gui_ui_game_cell_config(gui_t* gui, gui_game_cell_config_t* config);
+
+// Expand adds names to the action buttons. Shown are the games in the order they are drawn.
+void gui_ui_game_cell(
+    gui_t* gui,
+    game_t* game,
+    game_ptr_array_ptr shown,
+    bool drag_drop,
+    float32_t width,
+    bool expand,
+    float32_t image_height,
+    const gui_game_cell_config_t* config);
+
+// Most columns up to max_columns where cells are at least min_width wide, always at least 1
+int32_t gui_ui_games_grid_columns(
+    float32_t avail,
+    float32_t padding,
+    int32_t max_columns,
+    float32_t min_width,
+    float32_t* cell_width);
+
+// Most cells side by side in each column that still fit all columns in avail, at least 1
+int32_t gui_ui_games_kanban_cells_per_column(
+    float32_t avail,
+    float32_t padding,
+    float32_t cell_width,
+    float32_t spacing,
+    float32_t scrollbar,
+    int32_t column_count);
+
+// Keeps the same relative scroll when switching display modes, call inside the scrolling table
+void gui_ui_games_sync_scroll(gui_t* gui);

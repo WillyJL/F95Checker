@@ -1,6 +1,6 @@
 #include "../_ui.h"
 
-static float32_t gui_ui_game_type_width(gui_t* gui) {
+float32_t gui_ui_game_type_width(gui_t* gui) {
     const float32_t font_size = ImGui_GetFontSize();
     if(gui->ui_state.type_label_font_size != font_size) {
         float32_t width = 0.0f;
@@ -14,11 +14,18 @@ static float32_t gui_ui_game_type_width(gui_t* gui) {
     return gui->ui_state.type_label_width;
 }
 
-void gui_ui_game_type(gui_t* gui, game_t* game) {
+void gui_ui_game_type(gui_t* gui, game_t* game, bool wide) {
     const game_type_info_t* type = &game_type[game->type];
     const bool quick_filter = gui->app->settings->quick_filters;
 
     gui_ui_framed_text_begin(gui, type->color, quick_filter);
+    if(!wide) {
+        if(ImGui_SmallButton(type->name) && quick_filter) {
+            // TODO: add type filter
+        }
+        gui_ui_framed_text_end(gui, quick_filter);
+        return;
+    }
     // Without vertical padding, moved down by it to line up with the text in other columns
     const float32_t y_padding = gui->style->FramePadding.y;
     ImGui_PushStyleVarImVec2(ImGuiStyleVar_FramePadding, (ImVec2){gui_ui_size(gui, 4.0f), 0.0f});

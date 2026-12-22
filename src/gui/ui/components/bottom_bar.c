@@ -11,7 +11,7 @@ static void gui_ui_bottom_bar_display_modes(gui_t* gui) {
         if(ImGui_Button(display_mode[mode].icon) && !current) {
             gui->app->settings->display_mode = mode;
             app_setting_changed(gui->app, DB_SETTINGS_COLUMN_display_mode);
-            // TODO: keep the scroll position between display modes
+            gui->ui_state.switched_display_mode = true;
         }
         if(current) {
             ImGui_PopStyleColor();

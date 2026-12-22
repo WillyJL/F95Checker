@@ -158,7 +158,7 @@ void gui_ui_game_row(gui_t* gui, game_t* game, game_ptr_array_ptr shown) {
             gui_ui_game_launch_button(gui, game, mdi_play);
             break;
         case GAMES_LIST_COLUMN_TYPE:
-            gui_ui_game_type(gui, game);
+            gui_ui_game_type(gui, game, true);
             break;
         case GAMES_LIST_COLUMN_NAME:
             if(gui->app->settings->show_remove_btn) {
@@ -191,7 +191,7 @@ void gui_ui_game_row(gui_t* gui, game_t* game, game_ptr_array_ptr shown) {
             gui_ui_game_rating(gui, game);
             break;
         case GAMES_LIST_COLUMN_NOTES:
-            gui_ui_game_notes(gui, game);
+            gui_ui_game_notes(gui, game, 0.0f);
             break;
         case GAMES_LIST_COLUMN_OPEN_THREAD_BUTTON:
             gui_ui_game_open_url_button(gui, game, mdi_open_in_new);

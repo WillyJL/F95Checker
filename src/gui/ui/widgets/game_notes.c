@@ -1,7 +1,7 @@
 #include "../_ui.h"
 
 // Edits only the first line, the rest is kept as is
-void gui_ui_game_notes(gui_t* gui, game_t* game) {
+void gui_ui_game_notes(gui_t* gui, game_t* game, float32_t width) {
     const char* notes = m_string_get_cstr(game->notes);
     const char* newline = strchr(notes, '\n');
     m_string_t first_line;
@@ -11,7 +11,10 @@ void gui_ui_game_notes(gui_t* gui, game_t* game) {
         notes,
         newline != NULL ? (size_t)(newline - notes) : m_string_size(game->notes));
 
-    ImGui_SetNextItemWidth(ImGui_GetContentRegionAvail().x - 2 * gui->style->ItemSpacing.x);
+    if(width <= 0.0f) {
+        width = ImGui_GetContentRegionAvail().x - 2 * gui->style->ItemSpacing.x;
+    }
+    ImGui_SetNextItemWidth(width);
     if(gui_ui_input_text(gui, "###game_notes", NULL, first_line, ImGuiInputTextFlags_None)) {
         if(newline != NULL) {
             m_string_cat_cstr(first_line, newline);

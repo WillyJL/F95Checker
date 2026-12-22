@@ -7,6 +7,8 @@ bool gui_ui_checkbox(gui_t* gui, const char* label, bool* value);
 void gui_ui_framed_text_begin(gui_t* gui, ImColor4 color, bool interaction);
 void gui_ui_framed_text_end(gui_t* gui, bool interaction);
 void gui_ui_datestamp(gui_t* gui, datestamp_t datestamp, const char* alt);
+// Alt is used for 0 when not NULL
+void gui_ui_datestamp_format(gui_t* gui, datestamp_t datestamp, const char* alt, m_string_ptr out);
 void gui_ui_game_added_on(gui_t* gui, game_t* game);
 // Archiving also clears the updated flag, like Python
 void gui_ui_game_set_archived(gui_t* gui, game_t* game, bool archived);
@@ -25,7 +27,8 @@ void gui_ui_game_last_launched(gui_t* gui, game_t* game);
 void gui_ui_game_last_updated(gui_t* gui, game_t* game);
 void gui_ui_game_launch_button(gui_t* gui, game_t* game, const char* label);
 void gui_ui_game_name(gui_t* gui, game_t* game);
-void gui_ui_game_notes(gui_t* gui, game_t* game);
+// Only the first line, width 0 fills the available space
+void gui_ui_game_notes(gui_t* gui, game_t* game, float32_t width);
 void gui_ui_game_open_folder_button(gui_t* gui, game_t* game, const char* label);
 void gui_ui_game_open_url_button(gui_t* gui, game_t* game, const char* label);
 void gui_ui_game_playtime(gui_t* gui, game_t* game);
@@ -33,7 +36,9 @@ void gui_ui_game_rating(gui_t* gui, game_t* game);
 void gui_ui_game_remove_button(gui_t* gui, game_t* game, const char* label);
 void gui_ui_game_status(gui_t* gui, game_t* game);
 void gui_ui_game_score(gui_t* gui, game_t* game);
-void gui_ui_game_type(gui_t* gui, game_t* game);
+// Wide ones all have the same width and line up with text
+void gui_ui_game_type(gui_t* gui, game_t* game, bool wide);
+float32_t gui_ui_game_type_width(gui_t* gui);
 // Search box and list of icons, true when one was picked. Focuses the search when appearing.
 bool gui_ui_icon_picker(gui_t* gui, m_string_ptr search, const char** picked, bool keep_open);
 // By part of the name ignoring case, or by the icon itself
