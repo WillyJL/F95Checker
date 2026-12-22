@@ -73,6 +73,8 @@ typedef struct gui_t {
         gui_row_highlight_array_t row_highlights;
         // Clicked a game, acted on once released
         bool game_hitbox_click;
+        // The open one, if any
+        struct gui_file_picker_t* file_picker;
         // Of the list or grid, restored after switching display mode
         float32_t scroll_percent;
         bool switched_display_mode;

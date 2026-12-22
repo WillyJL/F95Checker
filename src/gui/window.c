@@ -2,6 +2,7 @@
 
 #include "fonts.h"
 #include "ini.h"
+#include "ui/ui.h"
 
 #include <dcimgui/backends/dcimgui_impl_sdl3.h>
 #include <dcimgui/backends/dcimgui_impl_sdlgpu3.h>
@@ -171,6 +172,12 @@ void gui_window_process_event(gui_t* gui, SDL_Event* event) {
        event->window.windowID == SDL_GetWindowID(gui->window) &&
        (SDL_GetWindowFlags(gui->window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) == 0) {
         gui->window_state.screen_pos = (SDL_Point){event->window.data1, event->window.data2};
+    }
+
+    if(event->type == SDL_EVENT_DROP_FILE &&
+       event->drop.windowID == SDL_GetWindowID(gui->window) && event->drop.data != NULL) {
+        gui_ui_drop(gui, event->drop.data);
+        return;
     }
 
     ImGui_ImplSDL3_ProcessEvent(event);

@@ -2,6 +2,8 @@
 
 #include "_ui.h"
 
+#include <dcimgui/dcimgui_internal.h>
+
 void gui_ui_init(gui_t* gui) {
     gui->ui_state.current_tab = NULL;
     gui->ui_state.dragging_tab = NULL;
@@ -13,6 +15,9 @@ void gui_ui_init(gui_t* gui) {
     gui->ui_state.prev_manual_sort = false;
     game_selection_init(&gui->ui_state.selection);
     gui_row_highlight_array_init(gui->ui_state.row_highlights);
+    gui->ui_state.file_picker = NULL;
+    gui->ui_state.scroll_percent = 0.0f;
+    gui->ui_state.switched_display_mode = false;
     m_string_init(gui->ui_state.add_box_text);
     m_string_init(gui->ui_state.settings_search);
     m_string_init(gui->ui_state.icon_search);
@@ -46,6 +51,46 @@ ImColor4 gui_ui_color_text(gui_t* gui, ImColor4 background_color) {
                            0.0722f * powf(background_color.z, gamma);
     return luma > threshold ? (ImColor4){0.04f, 0.04f, 0.04f, 1.0f} :
                               (ImColor4){1.0f, 1.0f, 1.0f, 1.0f};
+}
+
+static void gui_ui_backspace(m_string_ptr text) {
+    size_t size = m_string_size(text);
+    while(size > 0 && (m_string_get_char(text, size - 1) & 0xC0) == 0x80) {
+        size--;
+    }
+    if(size > 0) {
+        size--;
+    }
+    m_string_left(text, size);
+}
+
+bool gui_ui_capture_typing(gui_t* gui, m_string_ptr text) {
+    bool changed = false;
+
+    // SDL only sends characters while text input is on, which Dear ImGui does for active fields
+    ImGuiPlatformImeData* ime_data = &ImGui_GetCurrentContext()->PlatformImeData;
+    ime_data->WantTextInput = true;
+    ime_data->ViewportId = ImGui_GetMainViewport()->ID;
+
+    if(ImGui_IsKeyPressed(ImGuiKey_Backspace) && !m_string_empty_p(text)) {
+        gui_ui_backspace(text);
+        changed = true;
+    }
+    const ImVector_ImWchar* chars = &gui->io->InputQueueCharacters;
+    if(chars->Size > 0) {
+        // The box only gets focused next frame, so the characters are typed again then
+        for(int32_t i = 0; i < chars->Size; i++) {
+            ImGuiIO_AddInputCharacter(gui->io, chars->Data[i]);
+        }
+        ImGui_SetKeyboardFocusHere();
+    }
+    return changed;
+}
+
+void gui_ui_drop(gui_t* gui, const char* path) {
+    PLAT_LOG_D(PFX, "Dropped '%s'", path);
+    if(gui_ui_file_picker_drop(gui, path)) return;
+    // TODO: import .html browser bookmarks and .url shortcuts like Python
 }
 
 game_ptr_array_t* gui_ui_shown_games(gui_t* gui) {

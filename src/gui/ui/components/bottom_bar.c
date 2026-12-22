@@ -1,7 +1,5 @@
 #include "../_ui.h"
 
-#include <dcimgui/dcimgui_internal.h>
-
 static void gui_ui_bottom_bar_display_modes(gui_t* gui) {
     for(display_mode_t mode = DISPLAY_MODE_LIST; mode <= DISPLAY_MODE_KANBAN; mode++) {
         const bool current = gui->app->settings->display_mode == mode;
@@ -20,46 +18,15 @@ static void gui_ui_bottom_bar_display_modes(gui_t* gui) {
     }
 }
 
-static void gui_ui_bottom_bar_backspace(m_string_ptr text) {
-    size_t size = m_string_size(text);
-    while(size > 0 && (m_string_get_char(text, size - 1) & 0xC0) == 0x80) {
-        size--;
-    }
-    if(size > 0) {
-        size--;
-    }
-    m_string_left(text, size);
-}
-
 // Typing while nothing else has the keyboard goes to the add box, returns true if it changed
 static bool gui_ui_bottom_bar_capture_keys(gui_t* gui) {
-    m_string_ptr text = gui->ui_state.add_box_text;
-    bool changed = false;
-
-    // SDL only sends characters while text input is on, which Dear ImGui does for active fields
-    ImGuiPlatformImeData* ime_data = &ImGui_GetCurrentContext()->PlatformImeData;
-    ime_data->WantTextInput = true;
-    ime_data->ViewportId = ImGui_GetMainViewport()->ID;
-
-    if(ImGui_IsKeyPressed(ImGuiKey_Backspace) && !m_string_empty_p(text)) {
-        gui_ui_bottom_bar_backspace(text);
-        changed = true;
-    }
     if(ImGui_IsKeyDown(ImGuiKey_LeftCtrl) && ImGui_IsKeyPressed(ImGuiKey_A)) {
         game_ptr_array_t* shown = gui_ui_shown_games(gui);
         if(shown != NULL) {
             game_selection_toggle_all(&gui->ui_state.selection, *shown);
         }
     }
-    const ImVector_ImWchar* chars = &gui->io->InputQueueCharacters;
-    if(chars->Size > 0) {
-        // The box only gets focused next frame, so the characters are typed again then
-        for(int32_t i = 0; i < chars->Size; i++) {
-            ImGuiIO_AddInputCharacter(gui->io, chars->Data[i]);
-        }
-        ImGui_SetKeyboardFocusHere();
-    }
-    return changed;
+    return gui_ui_capture_typing(gui, gui->ui_state.add_box_text);
 }
 
 static void gui_ui_bottom_bar_context(gui_t* gui, bool* changed) {

@@ -21,6 +21,26 @@ void gui_ui_game_notes_icon(gui_t* gui, game_t* game);
 void gui_ui_game_row(gui_t* gui, game_t* game, game_ptr_array_ptr shown);
 // For the item drawn last, drag_drop allows dropping other games on it for manual sorting
 void gui_ui_game_hitbox_events(gui_t* gui, game_t* game, game_ptr_array_ptr shown, bool drag_drop);
+typedef struct {
+    const char* title;
+    // Picks a folder instead of a file
+    bool dir;
+    // NULL or empty for the working dir, files start in their folder
+    const char* start_dir;
+    // Called once when the picker is closed by the user, not when replaced or quitting. Path is
+    // NULL when cancelled or for a custom button, button is its index or -1.
+    void (*callback)(gui_t* gui, const char* path, int32_t button, void* ctx);
+    void* ctx;
+    // Can be NULL, called once the picker is gone
+    void (*ctx_free)(void* ctx);
+    // Extra buttons that close the picker
+    const char* const* buttons;
+    size_t buttons_count;
+} gui_file_picker_params_t;
+// Only one at a time, opening another replaces it
+void gui_ui_file_picker_open(gui_t* gui, const gui_file_picker_params_t* params);
+// For paths dropped on the window, true if the picker on top took it
+bool gui_ui_file_picker_drop(gui_t* gui, const char* path);
 void gui_ui_games_grid(gui_t* gui);
 void gui_ui_games_kanban(gui_t* gui);
 void gui_ui_games_list(gui_t* gui);
