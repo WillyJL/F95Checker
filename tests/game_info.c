@@ -136,3 +136,39 @@ TEST(no_id_conflicts) {
 TEST(no_id_conflicts_custom) {
     game_info_sweep(true);
 }
+
+// Right clicking the tab of the game opens the menu to move it to another one
+TEST(tab_context_menu) {
+    gui_env_t env;
+    gui_env_init(&env, game_info_draw);
+    game_t* game = game_info_game(&env, 1, "Game");
+    tab_ptr tab = app_tab_create(env.app);
+    const ImColor4 color = {1.0f, 0.0f, 1.0f, 1.0f};
+    tab->color = color;
+    app_games_move_to_tab(env.app, &game, 1, tab);
+    gui_ui_game_info_open(&env.gui, game, NULL);
+    gui_env_frames(&env, 3);
+
+    // Found by its color, drawn only by the tab widget
+    ImGuiContext* ctx = ImGui_GetCurrentContext();
+    const ImU32 col = ImGui_GetColorU32ImVec4(color);
+    const ImVector_ImDrawVert* vtx = &ctx->OpenPopupStack.Data[0].Window->DrawList->VtxBuffer;
+    ImVec2 min = {FLT_MAX, FLT_MAX};
+    ImVec2 max = {-FLT_MAX, -FLT_MAX};
+    for(int32_t i = 0; i < vtx->Size; i++) {
+        if(vtx->Data[i].col != col) continue;
+        min = (ImVec2){MIN(min.x, vtx->Data[i].pos.x), MIN(min.y, vtx->Data[i].pos.y)};
+        max = (ImVec2){MAX(max.x, vtx->Data[i].pos.x), MAX(max.y, vtx->Data[i].pos.y)};
+    }
+    const bool found = min.x < max.x;
+    ImGuiIO_AddMousePosEvent(env.gui.io, (min.x + max.x) / 2.0f, (min.y + max.y) / 2.0f);
+    gui_env_frame(&env);
+    ImGuiIO_AddMouseButtonEvent(env.gui.io, ImGuiMouseButton_Right, true);
+    gui_env_frame(&env);
+    ImGuiIO_AddMouseButtonEvent(env.gui.io, ImGuiMouseButton_Right, false);
+    gui_env_frames(&env, 2);
+    const int32_t open = ctx->OpenPopupStack.Size;
+    gui_env_free(&env);
+    CHECK(found);
+    CHECK_INT(open, 2);
+}

@@ -251,9 +251,12 @@ static void gui_ui_game_info_details(gui_t* gui, game_t* game) {
     ImGui_TableNextColumn();
     gui_ui_game_info_launch_wrapper(gui, game);
     ImGui_TableNextColumn();
+    // Grouped like the labels, the tab alone is disabled and never hovered
+    ImGui_BeginGroup();
     ImGui_TextDisabled("Tab:");
     ImGui_SameLine();
     gui_ui_tab(gui, game->tab);
+    ImGui_EndGroup();
     if(ImGui_BeginPopupContextItemEx("###tab_context", ImGuiPopupFlags_MouseButtonRight)) {
         ImGui_TextUnformatted("Move To:");
         ImGui_Separator();
