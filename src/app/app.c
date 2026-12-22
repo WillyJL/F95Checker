@@ -73,6 +73,7 @@ app_t* app_init(plat_path_t* data_dir) {
     app->net = net_init();
     app_net_configure(app);
     app_refresh_init(app);
+    app_images_init(app);
     return app;
 }
 
@@ -82,6 +83,7 @@ void app_free(app_t* app) {
     net_free(app->net);
     jobs_free(app->jobs);
     app_refresh_free(app);
+    app_images_free(app);
 
     for each(msgbox_t**, msgbox, msgbox_ptr_list_t, app->msgboxes) {
         msgbox_free(*msgbox);

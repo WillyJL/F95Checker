@@ -438,6 +438,50 @@ TEST(game_delete) {
     fixture_free(&f);
 }
 
+static bool fixture_image_exists(fixture_t* f, const char* name) {
+    plat_path_t* path = plat_path_dup(f->app->images_dir);
+    plat_path_join(path, name);
+    const bool exists = plat_path_is_file(path);
+    plat_path_free(path);
+    return exists;
+}
+
+static void fixture_wait_jobs(fixture_t* f) {
+    for(int32_t i = 0; i < 5000 && jobs_pending(f->app->jobs) > 0; i++) {
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    plat_run_tick();
+}
+
+TEST(game_images) {
+    fixture_t f;
+    f.dir = test_temp_dir_init();
+    // Python's layout, migrated at start
+    plat_path_t* python_cover = plat_path_dup(f.dir);
+    plat_path_join(python_cover, "images");
+    plat_path_mkdir(python_cover, false);
+    plat_path_join(python_cover, "5.png");
+    plat_path_write_raw(python_cover, "png", 3);
+    plat_path_free(python_cover);
+    f.app = app_init(f.dir);
+    fixture_wait_jobs(&f);
+    CHECK(f.app->images_migrated);
+    CHECK(fixture_image_exists(&f, "5/5.png"));
+
+    // Follows the id
+    game_t* game = app_game_create(f.app, 5);
+    app_game_make_custom(f.app, game);
+    CHECK(!fixture_image_exists(&f, "5/5.png"));
+    CHECK(fixture_image_exists(&f, "-1/-1.png"));
+
+    app_game_delete(f.app, game);
+    fixture_wait_jobs(&f);
+    CHECK(!fixture_image_exists(&f, "-1/-1.png"));
+
+    fixture_free(&f);
+}
+
 TEST(game_timeline_event) {
     fixture_t f;
     fixture_init(&f);

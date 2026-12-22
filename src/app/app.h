@@ -15,6 +15,9 @@
 
 typedef struct app_t {
     plat_path_t* data_dir;
+    plat_path_t* images_dir;
+    // Covers moved from Python's layout
+    bool images_migrated;
     browser_list_t browsers;
     db_t* db;
     jobs_t* jobs;

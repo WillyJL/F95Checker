@@ -8,3 +8,11 @@ void app_net_configure(app_t* app);
 void app_refresh_init(app_t* app);
 // After the requests are done
 void app_refresh_free(app_t* app);
+
+void app_images_init(app_t* app);
+// After the jobs are done
+void app_images_free(app_t* app);
+// Renames are quick, so it's done right away to keep the files in step with the game
+void app_images_game_move(app_t* app, game_id_t old_id, game_id_t new_id);
+// With its previews, on a worker
+void app_images_game_delete(app_t* app, game_id_t id);

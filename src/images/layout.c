@@ -1,0 +1,223 @@
+#include "layout.h"
+
+#include <SDL3/SDL.h>
+
+#define PFX "Images"
+
+#define IMAGES_PYTHON_CACHE_SUFFIX ".ktx.zst"
+
+plat_path_t* images_cover_dir(plat_path_t* images_dir, game_id_t id) {
+    char name[16];
+    snprintf(name, sizeof(name), "%d", id);
+    plat_path_t* path = plat_path_dup(images_dir);
+    plat_path_join(path, name);
+    return path;
+}
+
+plat_path_t* images_previews_dir(plat_path_t* images_dir, game_id_t id) {
+    char name[16];
+    snprintf(name, sizeof(name), "%d", id);
+    plat_path_t* path = plat_path_dup(images_dir);
+    plat_path_join(path, "previews");
+    plat_path_join(path, name);
+    return path;
+}
+
+typedef struct {
+    const char* dir;
+    m_string_list_ptr names;
+} images_listing_t;
+
+static SDL_EnumerationResult images_list_files_add(void* ctx, const char* dir, const char* name) {
+    images_listing_t* listing = ctx;
+    m_string_t path;
+    m_string_init_printf(path, "%s%s", dir, name);
+    SDL_PathInfo info;
+    if(SDL_GetPathInfo(m_string_get_cstr(path), &info) && info.type == SDL_PATHTYPE_FILE) {
+        m_string_list_push_back_new(listing->names);
+        m_string_set_cstr(*m_string_list_back(listing->names), name);
+    }
+    m_string_clear(path);
+    return SDL_ENUM_CONTINUE;
+}
+
+// Names of the files in a dir, none if it doesn't exist
+static void images_list_files(plat_path_t* dir, m_string_list_ptr names) {
+    if(!plat_path_is_dir(dir)) return;
+    images_listing_t listing = {.dir = plat_path_cstr(dir), .names = names};
+    if(!SDL_EnumerateDirectory(plat_path_cstr(dir), images_list_files_add, &listing)) {
+        PLAT_LOG_W(PFX, "Can't list %s: %s", plat_path_cstr(dir), SDL_GetError());
+    }
+}
+
+// Names like <id>.<ext>, rest points to the dot
+static bool images_parse_name(const char* name, game_id_t* id, const char** rest) {
+    const char* digits = name[0] == '-' ? name + 1 : name;
+    size_t count = 0;
+    while(digits[count] >= '0' && digits[count] <= '9') {
+        count++;
+    }
+    if(count == 0 || count > 10 || digits[count] != '.') return false;
+    const long long value = strtoll(name, NULL, 10);
+    if(value < INT32_MIN || value > INT32_MAX) return false;
+    *id = (game_id_t)value;
+    *rest = digits + count;
+    return true;
+}
+
+static bool images_is_python_cache(const char* name) {
+    const size_t size = strlen(name);
+    const size_t suffix = strlen(IMAGES_PYTHON_CACHE_SUFFIX);
+    return size > suffix && strcmp(name + size - suffix, IMAGES_PYTHON_CACHE_SUFFIX) == 0;
+}
+
+static void images_remove(plat_path_t* path) {
+    if(!SDL_RemovePath(plat_path_cstr(path))) {
+        PLAT_LOG_W(PFX, "Can't remove %s: %s", plat_path_cstr(path), SDL_GetError());
+    }
+}
+
+static bool images_rename(plat_path_t* from, plat_path_t* to) {
+    if(!SDL_RenamePath(plat_path_cstr(from), plat_path_cstr(to))) {
+        PLAT_LOG_W(
+            PFX,
+            "Can't move %s to %s: %s",
+            plat_path_cstr(from),
+            plat_path_cstr(to),
+            SDL_GetError());
+        return false;
+    }
+    return true;
+}
+
+// Every file in the dir, then the dir
+static void images_remove_dir(plat_path_t* dir) {
+    m_string_list_t names;
+    m_string_list_init(names);
+    images_list_files(dir, names);
+    for each(m_string_t*, name, m_string_list_t, names) {
+        plat_path_t* path = plat_path_dup(dir);
+        plat_path_join(path, m_string_get_cstr(*name));
+        images_remove(path);
+        plat_path_free(path);
+    }
+    m_string_list_clear(names);
+    if(plat_path_is_dir(dir)) {
+        images_remove(dir);
+    }
+}
+
+size_t images_migrate(plat_path_t* images_dir) {
+    m_string_list_t names;
+    m_string_list_init(names);
+    images_list_files(images_dir, names);
+
+    game_id_set_t has_cover;
+    game_id_set_init(has_cover);
+    for each(m_string_t*, name, m_string_list_t, names) {
+        game_id_t id;
+        const char* rest;
+        if(images_parse_name(m_string_get_cstr(*name), &id, &rest) &&
+           !images_is_python_cache(m_string_get_cstr(*name))) {
+            game_id_set_push(has_cover, id);
+        }
+    }
+
+    // Covers first, so a cache is only deleted once its image is safe in the new place
+    size_t moved = 0;
+    game_id_set_t cleared;
+    game_id_set_init(cleared);
+    for each(m_string_t*, name, m_string_list_t, names) {
+        game_id_t id;
+        const char* rest;
+        if(!images_parse_name(m_string_get_cstr(*name), &id, &rest) ||
+           images_is_python_cache(m_string_get_cstr(*name))) {
+            continue;
+        }
+        plat_path_t* dir = images_cover_dir(images_dir, id);
+        // Python only writes there when going back to it after migrating, so it's the newest cover
+        if(game_id_set_get(cleared, id) == NULL) {
+            images_remove_dir(dir);
+            game_id_set_push(cleared, id);
+        }
+        plat_path_mkdir(dir, false);
+        plat_path_t* from = plat_path_dup(images_dir);
+        plat_path_join(from, m_string_get_cstr(*name));
+        plat_path_join(dir, m_string_get_cstr(*name));
+        if(images_rename(from, dir)) {
+            moved++;
+        }
+        plat_path_free(from);
+        plat_path_free(dir);
+    }
+    for each(m_string_t*, name, m_string_list_t, names) {
+        game_id_t id;
+        const char* rest;
+        if(images_parse_name(m_string_get_cstr(*name), &id, &rest) &&
+           images_is_python_cache(m_string_get_cstr(*name)) &&
+           game_id_set_get(has_cover, id) != NULL) {
+            plat_path_t* path = plat_path_dup(images_dir);
+            plat_path_join(path, m_string_get_cstr(*name));
+            images_remove(path);
+            plat_path_free(path);
+        }
+    }
+
+    game_id_set_clear(cleared);
+    game_id_set_clear(has_cover);
+    m_string_list_clear(names);
+    if(moved > 0) {
+        PLAT_LOG_I(PFX, "Moved %zu covers to the new layout", moved);
+    }
+    return moved;
+}
+
+void images_game_move(plat_path_t* images_dir, game_id_t old_id, game_id_t new_id) {
+    // Leftovers of a removed game that had the same id
+    images_game_delete(images_dir, new_id, false);
+
+    plat_path_t* old_dir = images_cover_dir(images_dir, old_id);
+    plat_path_t* new_dir = images_cover_dir(images_dir, new_id);
+    if(plat_path_is_dir(old_dir) && images_rename(old_dir, new_dir)) {
+        m_string_list_t names;
+        m_string_list_init(names);
+        images_list_files(new_dir, names);
+        for each(m_string_t*, name, m_string_list_t, names) {
+            game_id_t id;
+            const char* rest;
+            if(!images_parse_name(m_string_get_cstr(*name), &id, &rest) || id != old_id) continue;
+            m_string_t new_name;
+            m_string_init_printf(new_name, "%d%s", new_id, rest);
+            plat_path_t* from = plat_path_dup(new_dir);
+            plat_path_join(from, m_string_get_cstr(*name));
+            plat_path_t* to = plat_path_dup(new_dir);
+            plat_path_join(to, m_string_get_cstr(new_name));
+            images_rename(from, to);
+            plat_path_free(to);
+            plat_path_free(from);
+            m_string_clear(new_name);
+        }
+        m_string_list_clear(names);
+    }
+    plat_path_free(new_dir);
+    plat_path_free(old_dir);
+
+    old_dir = images_previews_dir(images_dir, old_id);
+    new_dir = images_previews_dir(images_dir, new_id);
+    if(plat_path_is_dir(old_dir)) {
+        images_rename(old_dir, new_dir);
+    }
+    plat_path_free(new_dir);
+    plat_path_free(old_dir);
+}
+
+void images_game_delete(plat_path_t* images_dir, game_id_t id, bool cover_only) {
+    plat_path_t* dir = images_cover_dir(images_dir, id);
+    images_remove_dir(dir);
+    plat_path_free(dir);
+    if(!cover_only) {
+        dir = images_previews_dir(images_dir, id);
+        images_remove_dir(dir);
+        plat_path_free(dir);
+    }
+}

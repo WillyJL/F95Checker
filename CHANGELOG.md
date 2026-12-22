@@ -13,6 +13,7 @@
   - Text is rendered with FreeType using light hinting
   - The file picker lists folders in the background, so slow or network drives don't freeze the interface
   - Updates found by a refresh are listed by name within each type category
+  - Covers are stored in a folder for each game, so finding them stays fast with large libraries. Going back to the Python version after this downloads covers again, and custom covers set by hand would need to be set again
 - While games are selected, clicking a game only changes the selection, so buttons and checkboxes can't be pressed by accident (by @WillyJL)
 - In kanban view, shift click selects a range within the same column, and the arrows in the info popup go through that column's games (by @WillyJL)
 - Settings are reorganized into clearer sections with subheadings, and can be searched (by @WillyJL)

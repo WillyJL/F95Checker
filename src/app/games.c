@@ -1,4 +1,4 @@
-#include "app.h"
+#include "_app.h"
 
 #define PFX "App"
 
@@ -43,6 +43,7 @@ void app_game_delete(app_t* app, game_t* game) {
 
     PLAT_LOG_D(PFX, "Deleting game %d '%s'", game->id, m_string_get_cstr(game->name));
     db_delete_game(app->db, game->id);
+    app_images_game_delete(app, game->id);
     const bool removed = game_ptr_dict_erase(app->games, game->id);
     plat_assert(removed);
     game_free(game);
@@ -52,8 +53,8 @@ void app_game_delete(app_t* app, game_t* game) {
 static void app_game_change_id(app_t* app, game_t* game, game_id_t new_id) {
     plat_assert(game_ptr_dict_get(app->games, new_id) == NULL);
     PLAT_LOG_D(PFX, "Changing game %d id to %d", game->id, new_id);
-    // TODO: move the game's images too, once they are ported
     db_change_game_id(app->db, game->id, new_id);
+    app_images_game_move(app, game->id, new_id);
     const bool removed = game_ptr_dict_erase(app->games, game->id);
     plat_assert(removed);
     game->id = new_id;
