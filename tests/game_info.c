@@ -53,7 +53,7 @@ TEST(carousel) {
 }
 
 // Every tab with all kinds of data, hovering everything finds no two items with the same id
-TEST(no_id_conflicts) {
+static void game_info_sweep(bool custom) {
     gui_env_t env;
     gui_env_init(&env, game_info_draw);
     env.gui.io->DisplaySize = (ImVec2){1600.0f, 2400.0f};
@@ -91,6 +91,9 @@ TEST(no_id_conflicts) {
     }
     app_game_add_timeline_event(env.app, game, GAME_TIMELINE_EVENT_LAUNCHED, NULL);
     app_game_add_timeline_event(env.app, game, GAME_TIMELINE_EVENT_LAUNCHED, NULL);
+    if(custom) {
+        app_game_make_custom(env.app, game);
+    }
     gui_ui_game_info_open(&env.gui, game, NULL);
     gui_env_frames(&env, 3);
 
@@ -118,9 +121,18 @@ TEST(no_id_conflicts) {
     }
     const bool open = !gui_popup_ptr_list_empty_p(env.gui.ui_state.popups);
     gui_env_free(&env);
-    CHECK_INT(tabs, 8);
+    // Custom games have no downloads and reviews
+    CHECK_INT(tabs, custom ? 6 : 8);
     CHECK_INT(selected, tabs);
     CHECK(hovered > 100);
     CHECK(open);
     CHECK_INT(conflict, 0);
+}
+
+TEST(no_id_conflicts) {
+    game_info_sweep(false);
+}
+
+TEST(no_id_conflicts_custom) {
+    game_info_sweep(true);
 }

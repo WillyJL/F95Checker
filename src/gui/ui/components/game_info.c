@@ -728,17 +728,267 @@ static void gui_ui_game_info_tags(gui_t* gui, game_t* game) {
     ImGui_TreePop();
 }
 
+static void gui_ui_game_info_make_f95zone(gui_t* gui, game_t* game) {
+    const char* error = app_game_make_f95zone(gui->app, game);
+    if(error != NULL) {
+        gui_ui_msgbox_push(
+            gui,
+            msgbox_init(MSGBOX_LEVEL_WARN, "Invalid URL", error),
+            NULL,
+            0,
+            NULL,
+            NULL);
+    }
+}
+
+// Right aligned to the end of the widest label, like Python
+static void gui_ui_game_info_custom_label(float32_t end_x, const char* label) {
+    ImGui_SetCursorPosX(end_x - ImGui_CalcTextSize(label).x);
+    ImGui_AlignTextToFramePadding();
+    ImGui_TextUnformatted(label);
+    ImGui_SameLine();
+}
+
+static void gui_ui_game_info_custom_text(
+    gui_t* gui,
+    game_t* game,
+    const char* id,
+    m_string_ptr value,
+    db_games_column_t column,
+    bool icons) {
+    ImGui_PushID(id);
+    bool changed = gui_ui_input_text(gui, id, NULL, value, ImGuiInputTextFlags_None);
+    if(ImGui_BeginPopupContextItemEx("###context", ImGuiPopupFlags_MouseButtonRight)) {
+        changed = gui_ui_text_context_ex(gui, value, true, icons) || changed;
+        ImGui_EndPopup();
+    }
+    ImGui_PopID();
+    if(changed) {
+        app_game_changed(gui->app, game, column);
+    }
+}
+
+static void gui_ui_game_info_custom_text_multiline(
+    gui_t* gui,
+    game_t* game,
+    const char* id,
+    m_string_ptr value,
+    db_games_column_t column) {
+    ImGui_PushID(id);
+    bool changed = gui_ui_input_text_multiline(
+        gui,
+        id,
+        value,
+        (ImVec2){-FLT_MIN, 0.0f},
+        ImGuiInputTextFlags_None);
+    if(ImGui_BeginPopupContextItemEx("###context", ImGuiPopupFlags_MouseButtonRight)) {
+        changed = gui_ui_text_context(gui, value, true) || changed;
+        ImGui_EndPopup();
+    }
+    ImGui_PopID();
+    if(changed) {
+        app_game_changed(gui->app, game, column);
+    }
+}
+
+static void gui_ui_game_info_custom_status(gui_t* gui, game_t* game) {
+    if(!ImGui_BeginCombo("###status", game_status[game->status].name, ImGuiComboFlags_None))
+        return;
+    for(game_status_t status = 1; status < _GAME_STATUS_MAX; status++) {
+        const bool selected = status == game->status;
+        char id[32];
+        snprintf(id, sizeof(id), "###status_%d", status);
+        const ImVec2 pos = ImGui_GetCursorPos();
+        if(ImGui_SelectableEx(id, selected, ImGuiSelectableFlags_None, (ImVec2){})) {
+            game->status = status;
+            app_game_changed(gui->app, game, DB_GAMES_COLUMN_status);
+        }
+        if(selected) {
+            ImGui_SetItemDefaultFocus();
+        }
+        ImGui_SetCursorPos(pos);
+        ImGui_TextColored(game_status[status].color, "%s", game_status[status].icon);
+        ImGui_SameLine();
+        ImGui_TextUnformatted(game_status[status].name);
+    }
+    ImGui_EndCombo();
+}
+
+static void gui_ui_game_info_custom_type(gui_t* gui, game_t* game) {
+    if(!ImGui_BeginCombo("###type", game_type[game->type].name, ImGuiComboFlags_None)) return;
+    game_category_t category = 0;
+    for(size_t i = 0; i < game_types_ordered_count; i++) {
+        const game_type_t type = game_types_ordered[i];
+        if(game_type[type].category != category) {
+            category = game_type[type].category;
+            ImGui_TextUnformatted(game_category_name[category]);
+        }
+        const bool selected = type == game->type;
+        char id[32];
+        snprintf(id, sizeof(id), "###type_%d", type);
+        const ImVec2 pos = ImGui_GetCursorPos();
+        if(ImGui_SelectableEx(id, selected, ImGuiSelectableFlags_None, (ImVec2){})) {
+            game->type = type;
+            app_game_changed(gui->app, game, DB_GAMES_COLUMN_type);
+        }
+        if(selected) {
+            ImGui_SetItemDefaultFocus();
+        }
+        ImGui_SetCursorPos(pos);
+        gui_ui_framed_text_begin(gui, game_type[type].color, false);
+        ImGui_SmallButton(game_type[type].name);
+        gui_ui_framed_text_end(gui, false);
+    }
+    ImGui_EndCombo();
+}
+
+static void gui_ui_game_info_custom_tags(gui_t* gui, game_t* game) {
+    const game_tag_t* tags;
+    const size_t count = game_tags_sorted(&tags);
+    for(size_t i = 0; i < count; i++) {
+        ImGui_PushIDInt(tags[i]);
+        bool value = m_bitset_get(game->tags, tags[i]);
+        if(gui_ui_checkbox(gui, "###tag_set", &value)) {
+            m_bitset_set_at(game->tags, tags[i], value);
+            app_game_changed(gui->app, game, DB_GAMES_COLUMN_tags);
+        }
+        ImGui_SameLine();
+        gui_ui_tag(gui, tags[i], false, false);
+        ImGui_PopID();
+    }
+}
+
+static void gui_ui_game_info_custom_last_updated(gui_t* gui, game_t* game) {
+    const time_t current = game->last_updated;
+    struct tm date = *localtime(&current);
+    int32_t day = date.tm_mday;
+    int32_t month = date.tm_mon + 1;
+    int32_t year = date.tm_year + 1900;
+    const float32_t frame_height = ImGui_GetFrameHeight();
+    ImGui_SetNextItemWidth(1.5f * frame_height);
+    ImGui_DragIntEx("###last_updated_day", &day, 0.05f, 1, 31, "%d", ImGuiSliderFlags_None);
+    ImGui_SameLine();
+    ImGui_SetNextItemWidth(1.5f * frame_height);
+    ImGui_DragIntEx("###last_updated_month", &month, 0.03f, 1, 12, "%d", ImGuiSliderFlags_None);
+    ImGui_SameLine();
+    ImGui_SetNextItemWidth(2.0f * frame_height);
+    ImGui_DragIntEx("###last_updated_year", &year, 0.05f, 1970, 9999, "%d", ImGuiSliderFlags_None);
+    day = CLAMP(day, 1, 31);
+    month = CLAMP(month, 1, 12);
+    year = CLAMP(year, 1970, 9999);
+    if(day == date.tm_mday && month == date.tm_mon + 1 && year == date.tm_year + 1900) return;
+    const datestamp_t changed = datestamp_with_date(game->last_updated, day, month, year);
+    if(changed != 0) {
+        game->last_updated = changed;
+        app_game_changed(gui->app, game, DB_GAMES_COLUMN_last_updated);
+    }
+}
+
+static void gui_ui_game_info_custom_fields(gui_t* gui, game_t* game) {
+    const float32_t spacing = gui->style->ItemSpacing.x * 2.0f;
+    ImGui_PushItemWidth(-FLT_MIN);
+    const float32_t end_x = ImGui_GetCursorPosX() + ImGui_CalcTextSize("Description:").x;
+
+    gui_ui_game_info_custom_label(end_x, "URL:");
+    gui_ui_game_info_custom_text(gui, game, "###url", game->url, DB_GAMES_COLUMN_url, false);
+
+    gui_ui_game_info_custom_label(end_x, "Name:");
+    ImGui_SetNextItemWidth(ImGui_GetContentRegionAvail().x - gui_ui_size(gui, 120.0f));
+    gui_ui_game_info_custom_text(gui, game, "###name", game->name, DB_GAMES_COLUMN_name, false);
+    ImGui_SameLineEx(0.0f, spacing);
+    ImGui_TextUnformatted("Score:");
+    ImGui_SameLine();
+    if(ImGui_DragFloatEx(
+           "###score",
+           &game->score,
+           0.01f,
+           0.0f,
+           5.0f,
+           "%.1f/5",
+           ImGuiSliderFlags_AlwaysClamp)) {
+        app_game_changed(gui->app, game, DB_GAMES_COLUMN_score);
+    }
+
+    gui_ui_game_info_custom_label(end_x, "Version:");
+    ImGui_SetNextItemWidth(ImGui_GetContentRegionAvail().x / 3.5f);
+    gui_ui_game_info_custom_text(
+        gui,
+        game,
+        "###version",
+        game->version,
+        DB_GAMES_COLUMN_version,
+        false);
+    if(m_string_empty_p(game->version)) {
+        m_string_set(game->version, "N/A");
+        app_game_changed(gui->app, game, DB_GAMES_COLUMN_version);
+    }
+    ImGui_SameLineEx(0.0f, spacing);
+    ImGui_TextUnformatted("Developer:");
+    ImGui_SameLine();
+    ImGui_SetNextItemWidth(ImGui_GetContentRegionAvail().x / 2.1f);
+    gui_ui_game_info_custom_text(
+        gui,
+        game,
+        "###developer",
+        game->developer,
+        DB_GAMES_COLUMN_developer,
+        false);
+    ImGui_SameLineEx(0.0f, spacing);
+    ImGui_TextUnformatted("Status:");
+    ImGui_SameLine();
+    gui_ui_game_info_custom_status(gui, game);
+
+    gui_ui_game_info_custom_label(end_x, "Tags:");
+    ImGui_Button("Right click");
+    if(ImGui_BeginPopupContextItemEx("###tags_context", ImGuiPopupFlags_MouseButtonRight)) {
+        gui_ui_game_info_custom_tags(gui, game);
+        ImGui_EndPopup();
+    }
+    ImGui_SameLineEx(0.0f, spacing);
+    ImGui_TextUnformatted("Updated:");
+    ImGui_SameLine();
+    if(gui_ui_checkbox(gui, "###updated", &game->updated)) {
+        app_game_changed(gui->app, game, DB_GAMES_COLUMN_updated);
+    }
+    ImGui_SameLineEx(0.0f, spacing);
+    ImGui_TextUnformatted("Last Updated:");
+    ImGui_SameLine();
+    gui_ui_game_info_custom_last_updated(gui, game);
+    ImGui_SameLineEx(0.0f, spacing);
+    ImGui_TextUnformatted("Type:");
+    ImGui_SameLine();
+    gui_ui_game_info_custom_type(gui, game);
+
+    gui_ui_game_info_custom_label(end_x, "Description:");
+    gui_ui_game_info_custom_text_multiline(
+        gui,
+        game,
+        "###description",
+        game->description,
+        DB_GAMES_COLUMN_description);
+
+    gui_ui_game_info_custom_label(end_x, "Changelog:");
+    gui_ui_game_info_custom_text_multiline(
+        gui,
+        game,
+        "###changelog",
+        game->changelog,
+        DB_GAMES_COLUMN_changelog);
+
+    ImGui_PopItemWidth();
+}
+
 static void gui_ui_game_info_custom(gui_t* gui, game_t* game) {
-    // TODO: editing custom games and converting between custom and F95zone games
-    UNUSED(gui);
     if(game->custom) {
         ImGui_TextUnformatted(
             "This is a custom game. You can edit all its details below (except downloads). If you "
             "wish to convert it back to a F95zone game, then make sure to fill the game url with a "
             "valid F95zone thread url before pressing the button below.");
-        ImGui_BeginDisabled(true);
-        ImGui_Button(mdi_puzzle_remove " Convert to F95zone game");
-        ImGui_EndDisabled();
+        if(ImGui_Button(mdi_puzzle_remove " Convert to F95zone game")) {
+            gui_ui_game_info_make_f95zone(gui, game);
+        }
+        ImGui_TextUnformatted("");
+        gui_ui_game_info_custom_fields(gui, game);
     } else {
         ImGui_TextUnformatted(
             "Here you have the option to convert this game to a custom game. Custom games are not "
@@ -746,9 +996,9 @@ static void gui_ui_game_info_custom(gui_t* gui, game_t* game) {
             "have been removed for breaking forum rules, or for adding games from other platforms "
             "to your library. Custom games allow you to edit all their details (except downloads) "
             "that would normally be fetched from F95zone.");
-        ImGui_BeginDisabled(true);
-        ImGui_Button(mdi_puzzle_check " Convert to custom game");
-        ImGui_EndDisabled();
+        if(ImGui_Button(mdi_puzzle_check " Convert to custom game")) {
+            app_game_make_custom(gui->app, game);
+        }
     }
 }
 
@@ -904,6 +1154,8 @@ static bool gui_ui_game_info_content(gui_t* gui, void* ctx) {
     ImGui_PopTextWrapPos();
     ImGui_PopID();
 
+    // Converting between custom and F95zone changes the id
+    info->id = game->id;
     // Switched in place, so the popup doesn't close and reopen
     info->id = gui_ui_game_info_carousel(gui, info);
     return false;
