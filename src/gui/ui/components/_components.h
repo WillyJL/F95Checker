@@ -23,3 +23,5 @@ void gui_ui_games_add(
 void gui_ui_games_remove(gui_t* gui, game_t* const* games, size_t count);
 void gui_ui_side_bar(gui_t* gui);
 void gui_ui_tab_bar(gui_t* gui);
+// Inside the tab's context popup
+void gui_ui_tab_context_menu(gui_t* gui, tab_ptr tab);

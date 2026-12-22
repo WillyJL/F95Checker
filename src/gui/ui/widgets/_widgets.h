@@ -32,6 +32,10 @@ void gui_ui_game_remove_button(gui_t* gui, game_t* game);
 void gui_ui_game_status(gui_t* gui, game_t* game);
 void gui_ui_game_score(gui_t* gui, game_t* game);
 void gui_ui_game_type(gui_t* gui, game_t* game);
+// Search box and list of icons, true when one was picked. Focuses the search when appearing.
+bool gui_ui_icon_picker(gui_t* gui, m_string_ptr search, const char** picked);
+// By part of the name ignoring case, or by the icon itself
+bool gui_ui_icon_picker_match(const mdi_name_t* entry, const char* search);
 // Short shows the initials, and the full name when hovered
 void gui_ui_label(gui_t* gui, label_ptr label, bool short_name);
 // Change highlight cycles through the highlights with right click

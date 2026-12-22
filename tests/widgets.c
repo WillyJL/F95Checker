@@ -203,3 +203,13 @@ TEST(tab_name) {
     CHECK(unnamed);
     CHECK(named);
 }
+
+TEST(icon_picker_match) {
+    const mdi_name_t heart = {"heart-box", mdi_heart_box};
+    CHECK(gui_ui_icon_picker_match(&heart, ""));
+    CHECK(gui_ui_icon_picker_match(&heart, "heart"));
+    CHECK(gui_ui_icon_picker_match(&heart, "Box"));
+    CHECK(gui_ui_icon_picker_match(&heart, mdi_heart_box));
+    CHECK(!gui_ui_icon_picker_match(&heart, "hearts"));
+    CHECK(!gui_ui_icon_picker_match(&heart, mdi_heart));
+}

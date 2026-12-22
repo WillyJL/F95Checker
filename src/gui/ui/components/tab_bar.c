@@ -114,15 +114,11 @@ void gui_ui_tab_bar(gui_t* gui) {
                 }
             }
 
-            // Context menu
-            bool set_name_focus = ImGui_IsPopupOpen(m_string_get_cstr(str), ImGuiPopupFlags_None);
-            if(ImGui_BeginPopupContextItem()) {
-                // FIXME: tab context menu
-                // ImGui_SetNextItemWidth(ImGui_GetContentRegionAvail().x);
-                if(set_name_focus) {
-                    ImGui_SetKeyboardFocusHere();
-                }
-                gui_ui_input_text(gui, "###fixme", NULL, (*tab)->name, ImGuiInputTextFlags_None);
+            m_string_printf(str, "###tab_%d_context", (*tab)->id);
+            if(ImGui_BeginPopupContextItemEx(
+                   m_string_get_cstr(str),
+                   ImGuiPopupFlags_MouseButtonRight)) {
+                gui_ui_tab_context_menu(gui, *tab);
                 ImGui_EndPopup();
             }
 

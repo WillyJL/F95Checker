@@ -65,6 +65,8 @@ typedef struct gui_t {
         game_selection_t selection;
         m_string_t add_box_text;
         m_string_t settings_search;
+        m_string_t icon_search;
+        m_string_t tag_search;
         // Has thread links to add
         bool add_box_valid;
         // Drawn after the list, over the widgets in the rows
