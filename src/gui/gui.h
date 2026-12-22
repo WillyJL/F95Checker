@@ -88,6 +88,9 @@ typedef struct gui_t {
         uint32_t refresh_results_generation;
         // Eased towards the progress of the running refresh
         float32_t refresh_ratio_smooth;
+        // Stays after a successful refresh until the bar fills up, in place of Python's half second
+        // wait, so short refreshes don't cut the animation
+        bool refresh_bar_shown;
         // Of the list or grid, restored after switching display mode
         float32_t scroll_percent;
         bool switched_display_mode;

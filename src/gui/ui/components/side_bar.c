@@ -380,14 +380,16 @@ static void gui_ui_side_bar_refresh_context(gui_t* gui) {
 static void gui_ui_side_bar_refresh_progress(gui_t* gui, float32_t width, float32_t height) {
     const app_refresh_t* refresh = &gui->app->refresh;
     // The start counts as a step like Python, so it's never 0 of 0
-    const float32_t ratio = (float32_t)(refresh->progress + 1) / (float32_t)(refresh->total + 1);
+    const float32_t ratio = refresh->active ? (float32_t)(refresh->progress + 1) /
+                                                  (float32_t)(refresh->total + 1) :
+                                              1.0f;
     gui->ui_state.refresh_ratio_smooth += (ratio - gui->ui_state.refresh_ratio_smooth) *
                                           gui->io->DeltaTime * 8.0f;
     ImGui_ProgressBar(gui->ui_state.refresh_ratio_smooth, (ImVec2){width, height}, "");
     if(ImGui_IsItemClicked()) {
         app_refresh_cancel(gui->app);
     }
-    if(ImGui_IsItemHovered(ImGuiHoveredFlags_None)) {
+    if(refresh->active && ImGui_IsItemHovered(ImGuiHoveredFlags_None)) {
         gui_ui_side_bar_overlay_text(
             gui,
             "Click to cancel!",
@@ -408,7 +410,13 @@ static void gui_ui_side_bar_refresh(gui_t* gui) {
     const float32_t width = ImGui_GetContentRegionAvail().x;
     const float32_t height = gui_ui_size(gui, 100.0f);
     // TODO: hovered game image
-    if(gui->app->refresh.active) {
+    const app_refresh_t* refresh = &gui->app->refresh;
+    if(refresh->active) {
+        gui->ui_state.refresh_bar_shown = true;
+    } else if(refresh->failed || gui->ui_state.refresh_ratio_smooth >= 0.99f) {
+        gui->ui_state.refresh_bar_shown = false;
+    }
+    if(gui->ui_state.refresh_bar_shown) {
         gui_ui_side_bar_refresh_progress(gui, width, height);
         return;
     }

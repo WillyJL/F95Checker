@@ -8,6 +8,7 @@ bool gui_refresh(gui_t* gui, game_t* const* games, size_t count, app_refresh_fla
     }
     gui->bg_state.refresh_time = 0;
     gui->ui_state.refresh_ratio_smooth = 0.0f;
+    gui->ui_state.refresh_bar_shown = true;
     return true;
 }
 

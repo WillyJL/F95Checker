@@ -18,6 +18,7 @@ void gui_ui_init(gui_t* gui) {
     gui->ui_state.file_picker = NULL;
     gui->ui_state.refresh_results_generation = gui->app->refresh.results_generation;
     gui->ui_state.refresh_ratio_smooth = 0.0f;
+    gui->ui_state.refresh_bar_shown = false;
     gui->ui_state.scroll_percent = 0.0f;
     gui->ui_state.switched_display_mode = false;
     m_string_init(gui->ui_state.add_box_text);

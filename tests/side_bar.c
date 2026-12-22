@@ -225,15 +225,24 @@ TEST(refresh_button) {
     side_bar_click(&env, (ImVec2){50.0f, 50.0f});
     const uint32_t generation = env.app->refresh.results_generation;
     const timestamp_t refresh_time = env.gui.bg_state.refresh_time;
+    // The bar fills up before going away
+    const bool filling = env.gui.ui_state.refresh_bar_shown;
+    gui_env_frames(&env, 60);
+    const bool filled = !env.gui.ui_state.refresh_bar_shown;
 
-    // Clicking the progress bar cancels
+    // Clicking the progress bar cancels, and it goes away right after
     env.app->refresh.active = true;
     side_bar_click(&env, (ImVec2){50.0f, 50.0f});
     const bool cancelled = env.app->refresh.failed;
     env.app->refresh.active = false;
+    gui_env_frame(&env);
+    const bool hidden = !env.gui.ui_state.refresh_bar_shown;
 
     gui_env_free(&env);
     CHECK_INT(generation, 1);
     CHECK_INT(refresh_time, 0);
+    CHECK(filling);
+    CHECK(filled);
     CHECK(cancelled);
+    CHECK(hidden);
 }
