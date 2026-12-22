@@ -17,11 +17,16 @@ f95indexer_result_t f95indexer_classify(const m_bstring_t body);
 // Message for the user about a result that is not OK
 msgbox_t* f95indexer_result_msgbox(f95indexer_result_t result);
 
-#include "game/types.h"
+#include "game/game.h"
 #include "types/datetime.h"
 
 #define F95INDEXER_FAST_CHECK_MAX_IDS         (10)
 #define F95INDEXER_INDEX_ERROR_THREAD_MISSING ("THREAD_MISSING")
+
+// The F95Checker Cache API, F95INDEXER_URL overrides it like Python
+const char* f95indexer_host(void);
+void f95indexer_fast_check_url(const game_id_t* ids, size_t count, m_string_ptr out);
+void f95indexer_full_check_url(game_id_t id, timestamp_t last_changed, m_string_ptr out);
 
 M_DICT_DEF2(f95indexer_last_changes, int32_t, M_BASIC_OPLIST, timestamp_t, M_BASIC_OPLIST)
 #define M_OPL_f95indexer_last_changes_t() \

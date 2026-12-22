@@ -6,6 +6,7 @@
 #include "game/game.h"
 #include "jobs/jobs.h"
 #include "net/net.h"
+#include "refresh.h"
 #include "settings/settings.h"
 #include "types/cookie.h"
 #include "types/label.h"
@@ -25,6 +26,7 @@ typedef struct app_t {
     tab_list_t tabs;
     // Waiting for the gui to show them
     msgbox_ptr_list_t msgboxes;
+    app_refresh_t refresh;
 
     // Bumped whenever games change in a way that views built from them need to know about
     uint32_t games_generation;
@@ -44,6 +46,12 @@ void app_msgbox_push(app_t* app, msgbox_t* msgbox);
 msgbox_t* app_msgbox_pop(app_t* app);
 
 void app_setting_changed(app_t* app, db_settings_column_t column);
+
+// Checks the games with the F95Checker Cache API, or the whole library without the ones the
+// settings leave out when count is 0. Full checks every game instead of only changed ones. False if
+// a refresh is already running.
+bool app_refresh(app_t* app, game_t* const* games, size_t count, bool full);
+void app_refresh_cancel(app_t* app);
 
 // Logs out of F95zone
 void app_cookies_clear(app_t* app);

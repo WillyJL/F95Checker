@@ -19,6 +19,22 @@ static json_object* f95indexer_parse_json(const m_bstring_t body) {
     return json;
 }
 
+const char* f95indexer_host(void) {
+    const char* host = getenv("F95INDEXER_URL");
+    return host != NULL && host[0] != '\0' ? host : "https://api.f95checker.dev";
+}
+
+void f95indexer_fast_check_url(const game_id_t* ids, size_t count, m_string_ptr out) {
+    m_string_printf(out, "%s/fast?ids=", f95indexer_host());
+    for(size_t i = 0; i < count; i++) {
+        m_string_cat_printf(out, "%s%d", i > 0 ? "," : "", ids[i]);
+    }
+}
+
+void f95indexer_full_check_url(game_id_t id, timestamp_t last_changed, m_string_ptr out) {
+    m_string_printf(out, "%s/full/%d?ts=%" PRId64, f95indexer_host(), id, (int64_t)last_changed);
+}
+
 static const char f95indexer_downtime_marker[] = "<div id=\"cf-error-details\" class=\"p-0\">";
 
 f95indexer_result_t f95indexer_classify(const m_bstring_t body) {
