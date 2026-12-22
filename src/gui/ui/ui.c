@@ -13,6 +13,8 @@ void gui_ui_init(gui_t* gui) {
     gui->ui_state.prev_manual_sort = false;
     game_selection_init(&gui->ui_state.selection);
     gui_row_highlight_array_init(gui->ui_state.row_highlights);
+    m_string_init(gui->ui_state.add_box_text);
+    gui->ui_state.add_box_valid = false;
     gui->ui_state.game_hitbox_click = false;
     gui->ui_state.default_style = *gui->style;
     gui_ui_popups_init(gui);
@@ -41,6 +43,12 @@ ImColor4 gui_ui_color_text(gui_t* gui, ImColor4 background_color) {
                            0.0722f * powf(background_color.z, gamma);
     return luma > threshold ? (ImColor4){0.04f, 0.04f, 0.04f, 1.0f} :
                               (ImColor4){1.0f, 1.0f, 1.0f, 1.0f};
+}
+
+game_ptr_array_t* gui_ui_shown_games(gui_t* gui) {
+    return game_index_get(
+        gui->ui_state.game_index,
+        gui->ui_state.current_tab == NULL ? TAB_ID_NULL : gui->ui_state.current_tab->id);
 }
 
 bool gui_ui_is_topmost(gui_t* gui) {
@@ -259,4 +267,5 @@ void gui_ui_free(gui_t* gui) {
     game_index_clear(gui->ui_state.game_index);
     game_selection_clear(&gui->ui_state.selection);
     gui_row_highlight_array_clear(gui->ui_state.row_highlights);
+    m_string_clear(gui->ui_state.add_box_text);
 }

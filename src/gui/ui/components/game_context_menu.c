@@ -2,9 +2,7 @@
 
 // Selected games of the current tab, in the order they are shown
 static void gui_ui_game_context_menu_selected(gui_t* gui, game_ptr_array_ptr out) {
-    game_ptr_array_t* shown = game_index_get(
-        gui->ui_state.game_index,
-        gui->ui_state.current_tab == NULL ? TAB_ID_NULL : gui->ui_state.current_tab->id);
+    game_ptr_array_t* shown = gui_ui_shown_games(gui);
     if(shown == NULL) return;
     for each(game_ptr*, game, game_ptr_array_t, *shown) {
         if(game_selection_contains(&gui->ui_state.selection, (*game)->id)) {

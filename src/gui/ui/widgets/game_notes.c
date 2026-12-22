@@ -12,7 +12,7 @@ void gui_ui_game_notes(gui_t* gui, game_t* game) {
         newline != NULL ? (size_t)(newline - notes) : m_string_size(game->notes));
 
     ImGui_SetNextItemWidth(ImGui_GetContentRegionAvail().x - 2 * gui->style->ItemSpacing.x);
-    if(gui_ui_input_text(gui, "###game_notes", first_line, ImGuiInputTextFlags_None)) {
+    if(gui_ui_input_text(gui, "###game_notes", NULL, first_line, ImGuiInputTextFlags_None)) {
         if(newline != NULL) {
             m_string_cat_cstr(first_line, newline);
         }

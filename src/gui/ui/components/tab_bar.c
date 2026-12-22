@@ -131,7 +131,7 @@ void gui_ui_tab_bar(gui_t* gui) {
                 if(set_name_focus) {
                     ImGui_SetKeyboardFocusHere();
                 }
-                gui_ui_input_text(gui, "###fixme", (*tab)->name, ImGuiInputTextFlags_None);
+                gui_ui_input_text(gui, "###fixme", NULL, (*tab)->name, ImGuiInputTextFlags_None);
                 ImGui_EndPopup();
             }
 

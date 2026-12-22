@@ -12,15 +12,43 @@ static int32_t gui_ui_input_text_resize_callback(ImGuiInputTextCallbackData* dat
     return 0;
 }
 
-bool gui_ui_input_text(gui_t* gui, const char* label, m_string_ptr str, ImGuiInputTextFlags flags) {
+bool gui_ui_input_text(
+    gui_t* gui,
+    const char* label,
+    const char* hint,
+    m_string_ptr str,
+    ImGuiInputTextFlags flags) {
     UNUSED(gui);
 
     // FIXME: add right click actions and icon support
-    return ImGui_InputTextEx(
+    return ImGui_InputTextWithHintEx(
         label,
+        hint,
         (char*)m_string_get_cstr(str),
         m_string_capacity(str),
         flags | ImGuiInputTextFlags_CallbackResize,
         gui_ui_input_text_resize_callback,
         str);
+}
+
+bool gui_ui_text_context(gui_t* gui, m_string_ptr str) {
+    UNUSED(gui);
+
+    bool changed = false;
+    if(ImGui_Selectable(mdi_content_copy " Copy")) {
+        ImGui_SetClipboardText(m_string_get_cstr(str));
+    }
+    if(ImGui_Selectable(mdi_content_paste " Paste")) {
+        const char* clipboard = ImGui_GetClipboardText();
+        if(clipboard != NULL) {
+            m_string_cat_cstr(str, clipboard);
+            changed = true;
+        }
+    }
+    if(ImGui_Selectable(mdi_trash_can_outline " Clear")) {
+        m_string_reset(str);
+        changed = true;
+    }
+    // TODO: icons picker
+    return changed;
 }

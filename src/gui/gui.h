@@ -63,6 +63,9 @@ typedef struct gui_t {
         bool columns_enabled[23];
         bool prev_manual_sort;
         game_selection_t selection;
+        m_string_t add_box_text;
+        // Has thread links to add
+        bool add_box_valid;
         // Drawn after the list, over the widgets in the rows
         gui_row_highlight_array_t row_highlights;
         // Clicked a game, acted on once released

@@ -13,6 +13,12 @@ void gui_ui_game_hitbox_events(gui_t* gui, game_t* game, game_ptr_array_ptr show
 void gui_ui_games_grid(gui_t* gui);
 void gui_ui_games_kanban(gui_t* gui);
 void gui_ui_games_list(gui_t* gui);
+// Adds the threads that aren't in the library yet and tells about it like Python does
+void gui_ui_games_add(
+    gui_t* gui,
+    f95zone_thread_match_array_ptr threads,
+    bool force_summary,
+    bool open_duplicate);
 // Asks for confirmation if the settings or the count want it
 void gui_ui_games_remove(gui_t* gui, game_t* const* games, size_t count);
 void gui_ui_side_bar(gui_t* gui);

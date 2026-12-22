@@ -32,4 +32,12 @@ void gui_ui_game_type(gui_t* gui, game_t* game);
 // Updates value while clicking or dragging, true once let go so it can be saved. Negative shows
 // no stars, for setting many at once.
 bool gui_ui_rating(gui_t* gui, const char* id, float32_t* value);
-bool gui_ui_input_text(gui_t* gui, const char* label, m_string_ptr str, ImGuiInputTextFlags flags);
+// Hint can be NULL
+bool gui_ui_input_text(
+    gui_t* gui,
+    const char* label,
+    const char* hint,
+    m_string_ptr str,
+    ImGuiInputTextFlags flags);
+// Right click menu for text, true if it changed
+bool gui_ui_text_context(gui_t* gui, m_string_ptr str);
