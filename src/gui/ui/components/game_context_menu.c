@@ -75,6 +75,101 @@ static void gui_ui_game_context_menu_archive(gui_t* gui, game_t* game, bool arch
     }
 }
 
+// Checkboxes for a single game, set and unset buttons for many
+static void gui_ui_game_context_menu_labels(gui_t* gui, game_t* game, game_ptr_array_ptr games) {
+    if(label_list_empty_p(gui->app->labels)) {
+        ImGui_TextDisabled("Make some labels first!");
+        return;
+    }
+    for each(label_t*, label, label_list_t, gui->app->labels) {
+        ImGui_PushIDInt((*label)->id);
+        if(game != NULL) {
+            bool value = app_game_label_has(game, *label);
+            if(gui_ui_checkbox(gui, "###label_set", &value)) {
+                if(value) {
+                    app_game_label_add(gui->app, game, *label);
+                } else {
+                    app_game_label_remove(gui->app, game, *label);
+                }
+            }
+        } else {
+            if(ImGui_SmallButton(mdi_check "###label_add")) {
+                for each(game_ptr*, it, game_ptr_array_t, games) {
+                    app_game_label_add(gui->app, *it, *label);
+                }
+            }
+            ImGui_SameLine();
+            if(ImGui_SmallButton(mdi_close "###label_remove")) {
+                for each(game_ptr*, it, game_ptr_array_t, games) {
+                    app_game_label_remove(gui->app, *it, *label);
+                }
+            }
+        }
+        ImGui_SameLine();
+        gui_ui_label(gui, *label, false);
+        ImGui_PopID();
+    }
+}
+
+// Selectable colored like the tab when hovered, true if clicked
+static bool gui_ui_game_context_menu_tab_item(gui_t* gui, tab_ptr tab, bool current) {
+    const ImColor4 color = (tab != NULL && tab->color.w != 0.0f) ?
+                               tab->color :
+                               gui->app->settings->style_accent;
+    m_string_t name;
+    m_string_init(name);
+    gui_ui_tab_name(gui, tab, name);
+    char id[32];
+    snprintf(id, sizeof(id), "###move_tab_%d", tab != NULL ? tab->id : TAB_ID_NULL);
+
+    ImGui_BeginDisabled(current);
+    ImGui_PushStyleColor4(ImGuiCol_HeaderHovered, color);
+    const ImVec2 pos = ImGui_GetCursorPos();
+    const bool clicked = ImGui_Selectable(id);
+    const bool hovered = ImGui_IsItemHovered(ImGuiHoveredFlags_None);
+    ImGui_PopStyleColor();
+    ImGui_SetCursorPos(pos);
+    if(hovered) {
+        ImGui_PushStyleColor4(ImGuiCol_Text, gui_ui_color_text(gui, color));
+    }
+    ImGui_TextUnformatted(m_string_get_cstr(name));
+    if(hovered) {
+        ImGui_PopStyleColor();
+    }
+    ImGui_EndDisabled();
+    m_string_clear(name);
+    return clicked;
+}
+
+// For many games the current tab is the one being shown
+static void gui_ui_game_context_menu_tab(gui_t* gui, game_t* game, game_ptr_array_ptr games) {
+    const tab_ptr current = game != NULL ? game->tab : gui->ui_state.current_tab;
+    tab_ptr move_to = current;
+    if(gui_ui_game_context_menu_tab_item(gui, NULL, current == NULL)) {
+        move_to = NULL;
+    }
+    for each(tab_t*, tab, tab_list_t, gui->app->tabs) {
+        if(gui_ui_game_context_menu_tab_item(gui, *tab, current == *tab)) {
+            move_to = *tab;
+        }
+    }
+    if(ImGui_Selectable(mdi_tab_plus " New Tab###move_tab_new")) {
+        move_to = app_tab_create(gui->app);
+        gui->app->settings->display_tab = move_to;
+        app_setting_changed(gui->app, DB_SETTINGS_COLUMN_display_tab);
+    }
+
+    if(move_to == current) return;
+    ImGui_CloseCurrentPopup();
+    if(!game_ptr_array_empty_p(games)) {
+        app_games_move_to_tab(
+            gui->app,
+            game_ptr_array_get(games, 0),
+            game_ptr_array_size(games),
+            move_to);
+    }
+}
+
 void gui_ui_game_context_menu(gui_t* gui, game_t* game) {
     game_ptr_array_t games;
     game_ptr_array_init(games);
@@ -163,9 +258,14 @@ void gui_ui_game_context_menu(gui_t* gui, game_t* game) {
     } else {
         gui_ui_game_context_menu_rating(gui, games);
     }
-    // TODO: labels and tabs
-    ImGui_BeginMenuEx(mdi_label_multiple_outline " Labels", false);
-    ImGui_BeginMenuEx(mdi_tab " Move to Tab", false);
+    if(ImGui_BeginMenu(mdi_label_multiple_outline " Labels")) {
+        gui_ui_game_context_menu_labels(gui, game, games);
+        ImGui_EndMenu();
+    }
+    if(ImGui_BeginMenu(mdi_tab " Move to Tab")) {
+        gui_ui_game_context_menu_tab(gui, game, games);
+        ImGui_EndMenu();
+    }
     ImGui_Separator();
 
     if(game != NULL) {
