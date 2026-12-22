@@ -31,6 +31,8 @@ typedef struct app_t {
 } app_t;
 
 plat_path_t* app_default_data_dir();
+// Used when the downloads dir setting is unset
+plat_path_t* app_default_downloads_dir();
 
 // NULL if the app can't start
 app_t* app_init(plat_path_t* data_dir);

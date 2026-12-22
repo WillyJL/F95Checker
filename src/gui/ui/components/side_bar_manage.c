@@ -283,8 +283,7 @@ void gui_ui_side_bar_manage(gui_t* gui) {
     ImGui_ButtonEx("Configure", right_size);
     ImGui_EndDisabled();
 
-    char downloads[512];
-    snprintf(downloads, sizeof(downloads), "%s/Downloads", getenv("HOME") ?: "~");
+    plat_path_t* downloads = app_default_downloads_dir();
     snprintf(
         tooltip,
         sizeof(tooltip),
@@ -296,7 +295,8 @@ void gui_ui_side_bar_manage(gui_t* gui) {
         "For other download types, you may want to consider a download manager like JDownloader2, "
         "and configure it to monitor the clipboard: then you will be able to copy links and have "
         "them automatically download in your external download manager.",
-        gui_ui_side_bar_os_path(settings->downloads_dir, downloads));
+        gui_ui_side_bar_os_path(settings->downloads_dir, plat_path_cstr(downloads)));
+    plat_path_free(downloads);
     gui_ui_side_bar_label(gui, "Downloads dir:", tooltip);
     // TODO: pick with the dir picker
     ImGui_BeginDisabled(true);

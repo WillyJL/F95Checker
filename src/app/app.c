@@ -4,17 +4,31 @@
 
 #define APP_JOBS_THREADS (4)
 
-plat_path_t* app_default_data_dir() {
+// Like Python's Path.home()
+static plat_path_t* app_home_dir() {
 #if PLAT_OS == PLAT_OS_WINDOWS
-    plat_path_t* path = plat_path_init(getenv("USERPROFILE"));
+    const char* home = getenv("USERPROFILE");
+#else
+    const char* home = getenv("HOME");
+#endif
+    return plat_path_init(home != NULL ? home : "");
+}
+
+plat_path_t* app_default_data_dir() {
+    plat_path_t* path = app_home_dir();
+#if PLAT_OS == PLAT_OS_WINDOWS
     plat_path_join(path, "AppData/Roaming/f95checker");
 #elif PLAT_OS == PLAT_OS_LINUX
-    plat_path_t* path = plat_path_init(getenv("HOME"));
     plat_path_join(path, ".config/f95checker");
 #elif PLAT_OS == PLAT_OS_MACOS
-    plat_path_t* path = plat_path_init(getenv("HOME"));
     plat_path_join(path, "Library/Application Support/f95checker");
 #endif
+    return path;
+}
+
+plat_path_t* app_default_downloads_dir() {
+    plat_path_t* path = app_home_dir();
+    plat_path_join(path, "Downloads");
     return path;
 }
 

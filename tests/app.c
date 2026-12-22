@@ -149,6 +149,28 @@ static const char* fixture_label_ids(fixture_t* f) {
     return buf;
 }
 
+TEST(default_downloads_dir) {
+#if PLAT_OS == PLAT_OS_WINDOWS
+    const char* var = "USERPROFILE";
+#else
+    const char* var = "HOME";
+#endif
+    char* old = getenv(var) != NULL ? strdup(getenv(var)) : NULL;
+    setenv(var, "/some/home", 1);
+    plat_path_t* path = app_default_downloads_dir();
+    m_string_t downloads;
+    m_string_init_set(downloads, plat_path_cstr(path));
+    plat_path_free(path);
+    if(old != NULL) {
+        setenv(var, old, 1);
+        free(old);
+    } else {
+        unsetenv(var);
+    }
+    CHECK_MSTR(downloads, "/some/home/Downloads");
+    m_string_clear(downloads);
+}
+
 TEST(cookies_clear) {
     fixture_t f;
     fixture_init(&f);
