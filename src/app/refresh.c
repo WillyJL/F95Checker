@@ -106,10 +106,8 @@ static void app_refresh_finish(app_t* app) {
     app_api_errors_init(refresh->pending_api_errors);
     game_id_set_move(refresh->missing_threads, refresh->pending_missing_threads);
     game_id_set_init(refresh->pending_missing_threads);
-    if(!app_updates_empty_p(refresh->updates) || !app_api_errors_empty_p(refresh->api_errors) ||
-       !game_id_set_empty_p(refresh->missing_threads)) {
-        refresh->results_generation++;
-    }
+    // Even without results, so the popups from the last refresh are replaced
+    refresh->results_generation++;
     PLAT_LOG_D(
         PFX,
         "Done, %zu updates, %zu api errors, %zu missing threads",
@@ -382,4 +380,8 @@ void app_refresh_cancel(app_t* app) {
         net_cancel(*request);
     }
     app->refresh.failed = app->refresh.active;
+}
+
+void app_refresh_updates_clear(app_t* app) {
+    app_updates_reset(app->refresh.updates);
 }

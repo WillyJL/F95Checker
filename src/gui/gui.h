@@ -75,6 +75,8 @@ typedef struct gui_t {
         bool game_hitbox_click;
         // The open one, if any
         struct gui_file_picker_t* file_picker;
+        // Last refresh results shown
+        uint32_t refresh_results_generation;
         // Of the list or grid, restored after switching display mode
         float32_t scroll_percent;
         bool switched_display_mode;

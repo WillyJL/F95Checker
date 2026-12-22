@@ -43,6 +43,6 @@ typedef struct {
     app_updates_t updates;
     app_api_errors_t api_errors;
     game_id_set_t missing_threads;
-    // Bumped when a refresh finishes with results to show
+    // Bumped when a refresh finishes, with or without results
     uint32_t results_generation;
 } app_refresh_t;

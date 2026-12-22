@@ -52,6 +52,8 @@ void app_setting_changed(app_t* app, db_settings_column_t column);
 // a refresh is already running.
 bool app_refresh(app_t* app, game_t* const* games, size_t count, bool full);
 void app_refresh_cancel(app_t* app);
+// Once the user has seen them
+void app_refresh_updates_clear(app_t* app);
 
 // Logs out of F95zone
 void app_cookies_clear(app_t* app);

@@ -16,6 +16,7 @@ void gui_ui_init(gui_t* gui) {
     game_selection_init(&gui->ui_state.selection);
     gui_row_highlight_array_init(gui->ui_state.row_highlights);
     gui->ui_state.file_picker = NULL;
+    gui->ui_state.refresh_results_generation = gui->app->refresh.results_generation;
     gui->ui_state.scroll_percent = 0.0f;
     gui->ui_state.switched_display_mode = false;
     m_string_init(gui->ui_state.add_box_text);
@@ -326,6 +327,7 @@ void gui_ui_draw(gui_t* gui) {
     ImGui_SetCursorScreenPos((ImVec2){text_x, text_y});
     ImGui_TextUnformatted(status_text);
 
+    gui_ui_refresh_results(gui);
     // TODO: when hidden, skip temporary errors and notify about others like Python
     msgbox_t* msgbox;
     while((msgbox = app_msgbox_pop(gui->app)) != NULL) {

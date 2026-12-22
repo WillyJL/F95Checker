@@ -56,6 +56,10 @@ void gui_ui_games_add(
     bool open_duplicate);
 // Asks for confirmation if the settings or the count want it
 void gui_ui_games_remove(gui_t* gui, game_t* const* games, size_t count);
+// Opens the updates, API errors and missing threads popups after a refresh
+void gui_ui_refresh_results(gui_t* gui);
+// Updated games that still exist, in the order the updates popup shows them
+void gui_ui_updates_sorted(gui_t* gui, game_ptr_array_ptr out);
 void gui_ui_side_bar(gui_t* gui);
 void gui_ui_tab_bar(gui_t* gui);
 void gui_ui_tag_highlights_open(gui_t* gui);
