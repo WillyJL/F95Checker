@@ -39,6 +39,8 @@ typedef struct {
     bool weak;
     // As tall as popups can be, so content doesn't shift when it changes
     bool full_height;
+    // Can be NULL to fit the content, otherwise the window's width
+    float32_t (*width)(gui_t* gui);
 } gui_popup_params_t;
 
 typedef struct {
@@ -52,6 +54,7 @@ typedef struct {
     bool closable;
     bool weak;
     bool full_height;
+    float32_t (*width)(gui_t* gui);
     // Freed only after drawing all popups, they can be closed from their own or another's callbacks
     bool closed;
 } gui_popup_t;

@@ -28,6 +28,18 @@ static void gui_ui_game_info_date(gui_t* gui, datestamp_t datestamp, const char*
     m_string_clear(text);
 }
 
+static float32_t gui_ui_game_info_width(gui_t* gui) {
+    return gui_ui_size(gui, 790.0f);
+}
+
+// Like Python, the content is indented by the scrollbar's width on the left and keeps room for
+// it on the right even without one. Fixed, since items filling the available width would keep
+// an auto resizing window from shrinking back after a scrollbar shows up.
+static float32_t gui_ui_game_info_window_width(gui_t* gui) {
+    return gui_ui_game_info_width(gui) + 2.0f * gui->style->ScrollbarSize +
+           2.0f * gui->style->WindowPadding.x;
+}
+
 static void gui_ui_game_info_buttons(gui_t* gui, game_t* game) {
     gui_ui_game_launch_button(gui, game, mdi_play " Play");
     ImGui_SameLine();
@@ -63,7 +75,7 @@ static void gui_ui_game_info_buttons(gui_t* gui, game_t* game) {
     gui_ui_game_remove_button(gui, game, mdi_trash_can_outline " Remove");
 
     // Minimum width, so content doesn't shift around and clip, like Archive/Unarchive
-    ImGui_Dummy((ImVec2){gui_ui_size(gui, 790.0f), 0.0f});
+    ImGui_Dummy((ImVec2){gui_ui_game_info_width(gui), 0.0f});
 }
 
 static void gui_ui_game_info_launch_wrapper(gui_t* gui, game_t* game) {
@@ -1230,7 +1242,7 @@ static void gui_ui_game_info_image(gui_t* gui, game_t* game) {
     const float32_t out_height = MAX(
         MIN(avail.y, gui_ui_size(gui, 690.0f)) * gui_ui_size(gui, 0.4f),
         1.0f);
-    const float32_t out_width = MAX(avail.x, 1.0f);
+    const float32_t out_width = gui_ui_game_info_width(gui);
     ImVec2 size = {out_width, out_height};
     ImVec2 image_size;
     if(gui_ui_game_image_size(gui, game, &image_size)) {
@@ -1262,9 +1274,10 @@ static bool gui_ui_game_info_content(gui_t* gui, void* ctx) {
     gui_ui_popup_set_title(gui, GAME_INFO_POPUP_ID, m_string_get_cstr(game->name));
     ImGui_PushIDInt(game->id);
 
+    ImGui_IndentEx(gui->style->ScrollbarSize);
     // TODO: previews and the fullscreen viewer
     gui_ui_game_info_image(gui, game);
-    ImGui_PushTextWrapPos(0.0f);
+    ImGui_PushTextWrapPos(ImGui_GetCursorPosX() + gui_ui_game_info_width(gui));
 
     ImGui_PushFont(gui->fonts.big);
     gui_ui_game_name(gui, game);
@@ -1277,6 +1290,7 @@ static bool gui_ui_game_info_content(gui_t* gui, void* ctx) {
     gui_ui_game_info_tabs(gui, game);
 
     ImGui_PopTextWrapPos();
+    ImGui_UnindentEx(gui->style->ScrollbarSize);
     ImGui_PopID();
 
     // Converting between custom and F95zone changes the id
@@ -1307,5 +1321,6 @@ void gui_ui_game_info_open(gui_t* gui, game_t* game, game_ptr_array_ptr carousel
             .weak = true,
             // Like Python, also keeps the cover the same height
             .full_height = true,
+            .width = gui_ui_game_info_window_width,
         });
 }
