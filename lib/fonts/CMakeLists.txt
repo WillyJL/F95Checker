@@ -36,12 +36,12 @@ list(APPEND sources "${CMAKE_CURRENT_BINARY_DIR}/fonts.h")
 file(GLOB mdi_font CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/resources/fonts/materialdesignicons-webfont.*.?tf")
 get_filename_component(mdi_name "${mdi_font}" NAME_WE)
 add_custom_command(
-    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/mdi.h"
-    COMMAND "${Python_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/mdi.py" "${mdi_font}" "${CMAKE_CURRENT_BINARY_DIR}/mdi.h"
-    DEPENDS "${mdi_font}"
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/mdi.h" "${CMAKE_CURRENT_BINARY_DIR}/mdi.c"
+    COMMAND "${Python_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/mdi.py" "${mdi_font}" "${CMAKE_CURRENT_BINARY_DIR}/mdi.h" "${CMAKE_CURRENT_BINARY_DIR}/mdi.c"
+    DEPENDS "${mdi_font}" "${CMAKE_CURRENT_SOURCE_DIR}/mdi.py"
     COMMENT "Generating icon mapping for ${mdi_name}"
 )
-list(APPEND sources "${CMAKE_CURRENT_BINARY_DIR}/mdi.h")
+list(APPEND sources "${CMAKE_CURRENT_BINARY_DIR}/mdi.h" "${CMAKE_CURRENT_BINARY_DIR}/mdi.c")
 
 # Build as static library
 add_library(fonts STATIC "${sources}")

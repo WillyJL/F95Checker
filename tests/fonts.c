@@ -168,3 +168,17 @@ TEST(ignorables_invisible) {
     fonts_env_free(&env);
     CHECK(invisible);
 }
+
+TEST(mdi_names) {
+    CHECK(mdi_names_count > 1000);
+    bool found = false;
+    for(size_t i = 0; i < mdi_names_count; i++) {
+        if(i > 0) {
+            CHECK(strcmp(mdi_names[i - 1].name, mdi_names[i].name) < 0);
+        }
+        if(strcmp(mdi_names[i].name, "heart-box") == 0) {
+            found = strcmp(mdi_names[i].icon, mdi_heart_box) == 0;
+        }
+    }
+    CHECK(found);
+}

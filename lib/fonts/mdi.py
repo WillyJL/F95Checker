@@ -3,7 +3,7 @@ import struct
 import sys
 
 
-def mdi_generate_header(font_path: pathlib.Path, header_path: pathlib.Path):
+def mdi_generate(font_path: pathlib.Path, header_path: pathlib.Path, source_path: pathlib.Path):
     font = font_path.read_bytes()
 
     def unpack(fmt: str, size: int, offset: int):
@@ -66,22 +66,35 @@ def mdi_generate_header(font_path: pathlib.Path, header_path: pathlib.Path):
 
     header = (
         "#pragma once\n\n"
+        "#include <stddef.h>\n\n"
         f"#define mdi_char_min {hex(min_char)}\n"
         f"#define mdi_char_max {hex(max_char)}\n\n"
+        "typedef struct {\n"
+        "    const char* name;\n"
+        "    const char* icon;\n"
+        "} mdi_name_t;\n"
+        "// Sorted by name, which uses dashes like the upstream names\n"
+        "extern const mdi_name_t mdi_names[];\n"
+        "extern const size_t mdi_names_count;\n\n"
     )
+    source = f'#include "{header_path.name}"\n\nconst mdi_name_t mdi_names[] = {{\n'
     for name in sorted(names_chars):
         char = names_chars[name]
+        source += f'    {{"{name}", "{char}"}},\n'
         name = name.replace("-", "_")
         header += f'#define mdi_{name} "{char}"\n'
+    source += "};\nconst size_t mdi_names_count = sizeof(mdi_names) / sizeof(mdi_names[0]);\n"
     header_path.write_text(header)
+    source_path.write_text(source)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        print("Generate mapping header for MaterialDesignIcons font files")
-        print("Usage: mdi.py <font path> <header path>")
+    if len(sys.argv) != 4:
+        print("Generate mapping header and names table for MaterialDesignIcons font files")
+        print("Usage: mdi.py <font path> <header path> <source path>")
         sys.exit(1)
 
     font_path = pathlib.Path(sys.argv[1])
     header_path = pathlib.Path(sys.argv[2])
-    mdi_generate_header(font_path, header_path)
+    source_path = pathlib.Path(sys.argv[3])
+    mdi_generate(font_path, header_path, source_path)
