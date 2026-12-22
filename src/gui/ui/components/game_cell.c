@@ -134,7 +134,10 @@ static void gui_ui_game_cell_overlays(
             bottom_y,
         });
         gui_ui_framed_text_begin(gui, (ImColor4){0.3f, 0.3f, 0.3f, 1.0f}, true);
+        // Can be the same text as the type, like Unchecked
+        ImGui_PushID("version");
         ImGui_SmallButton(m_string_get_cstr(text));
+        ImGui_PopID();
         if(cut != size) {
             ImGui_SetItemTooltip("%s", version);
         }

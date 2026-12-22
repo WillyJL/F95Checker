@@ -163,7 +163,12 @@ static void views_env_sweep_mode(display_mode_t mode) {
     m_string_set(label->name, "Some Label");
     for each(const game_ptr_dict_itref_t*, pair, game_ptr_dict_t, env.app->games) {
         game_t* game = pair->value;
-        if(game->id % 2 == 0) continue;
+        if(game->id % 2 == 0) {
+            // Same text in the type and version pills
+            game->type = GAME_TYPE_UNCHECKED;
+            m_string_set(game->version, "Unchecked");
+            continue;
+        }
         app_game_label_add(env.app, game, label);
         game->archived = true;
         game->updated = true;
