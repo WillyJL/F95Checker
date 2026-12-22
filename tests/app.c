@@ -252,6 +252,41 @@ TEST(label_delete) {
     fixture_free(&f);
 }
 
+TEST(game_label_add_remove) {
+    fixture_t f;
+    fixture_init(&f);
+    const label_id_t a = app_label_create(f.app)->id;
+    const label_id_t b = app_label_create(f.app)->id;
+    const label_id_t c = app_label_create(f.app)->id;
+    game_t* game = app_game_create(f.app, 1);
+    const uint32_t generation = f.app->games_generation;
+
+    // Added out of order, kept in position order, adding twice does nothing
+    app_game_label_add(f.app, game, fixture_label(&f, c));
+    app_game_label_add(f.app, game, fixture_label(&f, a));
+    app_game_label_add(f.app, game, fixture_label(&f, c));
+    CHECK(f.app->games_generation != generation);
+    CHECK_INT(label_ptr_list_size(game->labels), 2);
+    CHECK(*label_ptr_list_front(game->labels) == fixture_label(&f, a));
+    CHECK(*label_ptr_list_back(game->labels) == fixture_label(&f, c));
+    CHECK(app_game_label_has(game, fixture_label(&f, a)));
+    CHECK(!app_game_label_has(game, fixture_label(&f, b)));
+
+    app_game_label_add(f.app, game, fixture_label(&f, b));
+    app_game_label_remove(f.app, game, fixture_label(&f, a));
+    app_game_label_remove(f.app, game, fixture_label(&f, a));
+    CHECK_INT(label_ptr_list_size(game->labels), 2);
+    CHECK(*label_ptr_list_front(game->labels) == fixture_label(&f, b));
+
+    fixture_reopen(&f);
+    game = fixture_game(&f, 1);
+    CHECK_INT(label_ptr_list_size(game->labels), 2);
+    CHECK(*label_ptr_list_front(game->labels) == fixture_label(&f, b));
+    CHECK(*label_ptr_list_back(game->labels) == fixture_label(&f, c));
+
+    fixture_free(&f);
+}
+
 TEST(game_create) {
     fixture_t f;
     fixture_init(&f);

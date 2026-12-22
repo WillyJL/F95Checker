@@ -78,4 +78,8 @@ label_ptr app_label_create(app_t* app);
 void app_label_changed(app_t* app, label_ptr label, db_labels_column_t column);
 void app_label_move_after(app_t* app, label_ptr label, label_ptr after);
 void app_label_delete(app_t* app, label_ptr label);
+// Keeps the game's labels in position order, does nothing if it already has it
+void app_game_label_add(app_t* app, game_t* game, label_ptr label);
+void app_game_label_remove(app_t* app, game_t* game, label_ptr label);
+bool app_game_label_has(game_t* game, label_ptr label);
 void app_labels_update_positions(app_t* app);
