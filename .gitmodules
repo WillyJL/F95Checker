@@ -40,3 +40,15 @@
 [submodule "lib/libpng"]
 	path = lib/libpng
 	url = https://github.com/pnggroup/libpng.git
+[submodule "lib/sdl3_image"]
+	path = lib/sdl3_image
+	url = https://github.com/libsdl-org/SDL_image.git
+[submodule "lib/libwebp"]
+	path = lib/libwebp
+	url = https://github.com/webmproject/libwebp.git
+[submodule "lib/libavif"]
+	path = lib/libavif
+	url = https://github.com/AOMediaCodec/libavif.git
+[submodule "lib/dav1d"]
+	path = lib/dav1d
+	url = https://github.com/videolan/dav1d.git

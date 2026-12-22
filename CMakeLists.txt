@@ -45,6 +45,8 @@ file(GLOB test_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.c"
 add_executable(${TESTS} EXCLUDE_FROM_ALL "${test_sources}")
 target_link_libraries(${TESTS} ${CORE})
 target_compile_definitions(${TESTS} PRIVATE TEST_FONTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts")
+# Sample of each format and animated ones
+target_compile_definitions(${TESTS} PRIVATE TEST_IMAGES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/lib/sdl3_image/test")
 add_subdirectory(tests)
 add_custom_target(test
     COMMAND "${CMAKE_CTEST_COMMAND}" --output-on-failure
@@ -221,6 +223,87 @@ set(SDL_UNINSTALL OFF)
 add_subdirectory(lib/sdl3 EXCLUDE_FROM_ALL)
 target_compile_options(SDL3-static PRIVATE "-Wno-unused-but-set-global")
 target_link_libraries(${CORE} SDL3-static)
+
+# libwebp (for SDL_image)
+set(WEBP_BUILD_ANIM_UTILS OFF)
+set(WEBP_BUILD_CWEBP OFF)
+set(WEBP_BUILD_DWEBP OFF)
+set(WEBP_BUILD_EXTRAS OFF)
+set(WEBP_BUILD_GIF2WEBP OFF)
+set(WEBP_BUILD_IMG2WEBP OFF)
+set(WEBP_BUILD_VWEBP OFF)
+set(WEBP_BUILD_WEBPINFO OFF)
+set(WEBP_BUILD_WEBPMUX OFF)
+add_subdirectory(lib/libwebp EXCLUDE_FROM_ALL)
+
+# dav1d (for libavif), it only builds with meson
+find_program(MESON_EXECUTABLE meson REQUIRED)
+find_program(NINJA_EXECUTABLE ninja REQUIRED)
+set(dav1d_source_dir "${CMAKE_CURRENT_SOURCE_DIR}/lib/dav1d")
+set(dav1d_binary_dir "${CMAKE_CURRENT_BINARY_DIR}/lib/dav1d")
+set(dav1d_library "${dav1d_binary_dir}/src/${CMAKE_STATIC_LIBRARY_PREFIX}dav1d${CMAKE_STATIC_LIBRARY_SUFFIX}")
+include(ExternalProject)
+ExternalProject_Add(dav1d_meson
+    SOURCE_DIR "${dav1d_source_dir}"
+    BINARY_DIR "${dav1d_binary_dir}"
+    # Always optimized, decoding is slow otherwise
+    CONFIGURE_COMMAND ${CMAKE_COMMAND} -E env "CC=${CMAKE_C_COMPILER}"
+        ${MESON_EXECUTABLE} setup --buildtype=release --default-library=static
+        -Denable_tools=false -Denable_examples=false -Denable_tests=false -Denable_docs=false
+        -Dlogging=false
+        "${dav1d_binary_dir}" "${dav1d_source_dir}"
+    BUILD_COMMAND ${NINJA_EXECUTABLE} -C "${dav1d_binary_dir}"
+    INSTALL_COMMAND ""
+    BUILD_BYPRODUCTS "${dav1d_library}"
+    USES_TERMINAL_CONFIGURE ON
+    USES_TERMINAL_BUILD ON
+)
+# The generated version header is in the build dir, which must exist for the include path
+file(MAKE_DIRECTORY "${dav1d_binary_dir}/include")
+find_package(Threads REQUIRED)
+add_library(dav1d INTERFACE)
+add_dependencies(dav1d dav1d_meson)
+target_link_libraries(dav1d INTERFACE "${dav1d_library}" Threads::Threads ${CMAKE_DL_LIBS})
+target_include_directories(dav1d INTERFACE "${dav1d_source_dir}/include" "${dav1d_binary_dir}/include")
+add_library(dav1d::dav1d ALIAS dav1d)
+
+# libavif (for SDL_image)
+set(AVIF_CODEC_AOM OFF)
+set(AVIF_CODEC_DAV1D SYSTEM)
+set(AVIF_JPEG OFF)
+set(AVIF_LIBSHARPYUV OFF)
+set(AVIF_LIBXML2 OFF)
+set(AVIF_LIBYUV OFF)
+set(AVIF_ZLIBPNG OFF)
+set(BUILD_SHARED_LIBS OFF)
+add_subdirectory(lib/libavif EXCLUDE_FROM_ALL)
+unset(BUILD_SHARED_LIBS)
+
+# SDL_image
+set(SDLIMAGE_DEPS_SHARED OFF)
+set(SDLIMAGE_INSTALL OFF)
+set(SDLIMAGE_SAMPLES OFF)
+set(SDLIMAGE_TESTS OFF)
+set(SDLIMAGE_VENDORED OFF)
+set(SDLIMAGE_BACKEND_STB ON)
+set(SDLIMAGE_AVIF ON)
+set(SDLIMAGE_GIF ON)
+set(SDLIMAGE_JPG ON)
+set(SDLIMAGE_PNG ON)
+set(SDLIMAGE_PNG_LIBPNG ON)
+set(SDLIMAGE_WEBP ON)
+foreach(format ANI BMP JXL LBM PCX PNM QOI SVG TGA TIF XCF XPM XV)
+    set(SDLIMAGE_${format} OFF)
+endforeach()
+foreach(format ANI AVIF BMP GIF JPG PNG TGA WEBP)
+    set(SDLIMAGE_${format}_SAVE OFF)
+endforeach()
+set(BUILD_SHARED_LIBS OFF)
+add_subdirectory(lib/sdl3_image EXCLUDE_FROM_ALL)
+unset(BUILD_SHARED_LIBS)
+# Save support is disabled, leaving its helpers unused
+target_compile_options(SDL3_image-static PRIVATE "-Wno-unused-function")
+target_link_libraries(${CORE} SDL3_image::SDL3_image-static)
 
 # shlex (port from Python to C++ and wrapped to C)
 add_subdirectory(lib/shlex EXCLUDE_FROM_ALL)
