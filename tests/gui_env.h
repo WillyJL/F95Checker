@@ -2,6 +2,7 @@
 
 #include "test.h"
 
+#include "gui/images.h"
 #include "gui/ui/_ui.h"
 #include "gui/ui/ui.h"
 
@@ -83,6 +84,7 @@ static inline void gui_env_init(gui_env_t* env, void (*draw)(gui_env_t* env)) {
         env->gui.io->Fonts,
         NULL);
     gui_ui_init(&env->gui);
+    gui_images_init(&env->gui);
     gui_ui_apply_styles(&env->gui);
 }
 
@@ -91,6 +93,7 @@ static inline void gui_env_free(gui_env_t* env) {
     for(int32_t i = 0; i < textures->Size; i++) {
         ImTextureData_SetStatus(textures->Data[i], ImTextureStatus_Destroyed);
     }
+    gui_images_free(&env->gui);
     gui_ui_free(&env->gui);
     ImGui_DestroyContext(NULL);
     app_free(env->app);

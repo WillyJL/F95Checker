@@ -66,30 +66,6 @@ void gui_ui_game_cell_config(gui_t* gui, gui_game_cell_config_t* config) {
     m_string_clear(names);
 }
 
-// TODO: draw the cover image once images are loaded, cropped to the ratio and fit like Python
-static bool gui_ui_game_cell_image(float32_t width, float32_t height, float32_t rounding) {
-    const ImVec2 size = {width, height};
-    const bool visible = ImGui_IsRectVisibleBySize(size);
-    if(visible) {
-        const ImVec2 min = ImGui_GetCursorScreenPos();
-        ImDrawList_AddRectFilledEx(
-            ImGui_GetWindowDrawList(),
-            min,
-            (ImVec2){min.x + width, min.y + height},
-            ImGui_GetColorU32(ImGuiCol_FrameBg),
-            rounding,
-            ImDrawFlags_RoundCornersTop);
-        const ImVec2 icon_size = ImGui_CalcTextSize(mdi_image_outline);
-        const ImVec2 pos = ImGui_GetCursorPos();
-        ImGui_SetCursorPos(
-            (ImVec2){pos.x + (width - icon_size.x) / 2, pos.y + (height - icon_size.y) / 2});
-        ImGui_TextDisabled(mdi_image_outline);
-        ImGui_SetCursorPos(pos);
-    }
-    ImGui_Dummy(size);
-    return visible;
-}
-
 // Longest start of the version that fits half the cell, by whole characters
 static size_t gui_ui_game_cell_version_cut(const char* version, size_t size, float32_t max_width) {
     while(size > 0 && ImGui_CalcTextSizeEx(version, version + size, false, -1.0f).x > max_width) {
@@ -423,7 +399,12 @@ void gui_ui_game_cell(
     ImDrawList_ChannelsSetCurrent(draw_list, 1);
     ImGui_BeginGroup();
 
-    const bool image_visible = gui_ui_game_cell_image(width, image_height, rounding);
+    const bool image_visible = gui_ui_game_image(
+        gui,
+        game,
+        (ImVec2){width, image_height},
+        rounding,
+        ImDrawFlags_RoundCornersTop);
     ImGui_IndentEx(config->side_indent);
     const float32_t wrap_pos = pos.x + width - config->side_indent;
     ImGui_PushTextWrapPos(wrap_pos);

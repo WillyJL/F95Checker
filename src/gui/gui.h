@@ -113,6 +113,8 @@ typedef struct gui_t {
         sysfont_fallbacks_t fallbacks;
     } fonts;
 
+    struct gui_images_t* images;
+
     struct {
         SDL_Surface* icon;
         SDL_Surface* logo;

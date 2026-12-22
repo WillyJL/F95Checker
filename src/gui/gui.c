@@ -3,6 +3,7 @@
 #include "backend.h"
 #include "background.h"
 #include "icons.h"
+#include "images.h"
 #include "tray.h"
 #include "ui/ui.h"
 #include "window.h"
@@ -58,6 +59,7 @@ gui_t* gui_init(app_t* app) {
     }
 
     gui_ui_init(gui);
+    gui_images_init(gui);
 
     gui_load_styles_toml(gui);
     gui_ui_apply_styles(gui);
@@ -83,16 +85,19 @@ void gui_tick(gui_t* gui) {
     gui_background_tick(gui, time(NULL));
     gui_tray_update(gui);
     if(!gui_window_should_draw(gui)) {
+        gui_images_unload_all(gui);
         gui_backend_wait_idle_time(gui);
         return;
     }
     gui_window_new_frame(gui);
     gui_ui_draw(gui);
     gui_window_render(gui);
+    gui_images_tick(gui);
 }
 
 void gui_free(gui_t* gui) {
     PLAT_LOG_D(PFX, "Freeing...");
+    gui_images_free(gui);
     gui_ui_free(gui);
     gui_window_free(gui);
     gui_tray_free(gui);

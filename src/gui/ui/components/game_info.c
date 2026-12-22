@@ -1,4 +1,5 @@
 #include "../_ui.h"
+#include "gui/images.h"
 
 #define GAME_INFO_POPUP_ID "game_info"
 
@@ -1119,6 +1120,137 @@ static game_id_t gui_ui_game_info_carousel(gui_t* gui, gui_game_info_t* info) {
     return *game_id_array_get(info->carousel, index);
 }
 
+static void gui_ui_game_info_image_picked(gui_t* gui, const char* path, int32_t button, void* ctx) {
+    UNUSED(button);
+    game_t* const* game = game_ptr_dict_get(gui->app->games, (game_id_t)(intptr_t)ctx);
+    if(path == NULL || game == NULL) return;
+    plat_path_t* file = plat_path_init(path);
+    m_bstring_t data;
+    m_bstring_init(data);
+    if(plat_path_read_bytes(file, data) && m_bstring_size(data) > 0) {
+        m_string_set_cstr((*game)->image_url, "custom");
+        app_game_changed(gui->app, *game, DB_GAMES_COLUMN_image_url);
+        app_game_set_cover(
+            gui->app,
+            *game,
+            m_bstring_view(data, 0, m_bstring_size(data)),
+            m_bstring_size(data));
+    }
+    m_bstring_clear(data);
+    plat_path_free(file);
+}
+
+static void gui_ui_game_info_image_context(gui_t* gui, game_t* game) {
+    if(!ImGui_BeginPopupContextItemEx("###image_context", ImGuiPopupFlags_MouseButtonRight))
+        return;
+    if(ImGui_Selectable(mdi_folder_open_outline " Set custom image")) {
+        m_string_t title;
+        m_string_init_printf(title, "Select or drop image for %s", m_string_get_cstr(game->name));
+        gui_ui_file_picker_open(
+            gui,
+            &(gui_file_picker_params_t){
+                .title = m_string_get_cstr(title),
+                .callback = gui_ui_game_info_image_picked,
+                .ctx = (void*)(intptr_t)game->id,
+            });
+        m_string_clear(title);
+    }
+    if(ImGui_Selectable(mdi_trash_can_outline " Reset image")) {
+        app_game_set_cover(gui->app, game, NULL, 0);
+    }
+    ImGui_EndPopup();
+}
+
+static float32_t gui_ui_map_range(
+    float32_t value,
+    float32_t in_min,
+    float32_t in_max,
+    float32_t out_min,
+    float32_t out_max) {
+    return out_min + (value - in_min) * (out_max - out_min) / (in_max - in_min);
+}
+
+// Magnifier following the mouse, the wheel zooms and with alt resizes it, like Python
+static void gui_ui_game_info_image_zoom(
+    gui_t* gui,
+    game_t* game,
+    ImVec2 image_pos,
+    ImVec2 size,
+    float32_t rounding) {
+    settings_t* settings = gui->app->settings;
+    ImGui_SetItemKeyOwner(ImGuiKey_MouseWheelY);
+    const float32_t wheel = gui->io->MouseWheel * 3.0f;
+    if(wheel != 0.0f) {
+        if(ImGui_IsKeyDown(ImGuiKey_LeftAlt)) {
+            settings->zoom_area = CLAMP(settings->zoom_area + (int32_t)wheel, 1, 500);
+            app_setting_changed(gui->app, DB_SETTINGS_COLUMN_zoom_area);
+        } else {
+            settings->zoom_times = CLAMP(
+                settings->zoom_times * (wheel / 50.0f + 1.0f),
+                1.0f,
+                20.0f);
+            app_setting_changed(gui->app, DB_SETTINGS_COLUMN_zoom_times);
+        }
+    }
+    const ImVec2 display = gui->io->DisplaySize;
+    const float32_t out_size = MIN(display.x, display.y) * (float32_t)settings->zoom_area / 100.0f;
+    const float32_t in_size = out_size / settings->zoom_times;
+    const ImVec2 mouse = gui->io->MousePos;
+    const float32_t off_x = gui_ui_map_range(in_size, 0.0f, size.x, 0.0f, 1.0f) / 2.0f;
+    const float32_t off_y = gui_ui_map_range(in_size, 0.0f, size.y, 0.0f, 1.0f) / 2.0f;
+    const float32_t x = gui_ui_map_range(mouse.x, image_pos.x, image_pos.x + size.x, 0.0f, 1.0f);
+    const float32_t y = gui_ui_map_range(mouse.y, image_pos.y, image_pos.y + size.y, 0.0f, 1.0f);
+    ImVec2 image_size;
+    SDL_GPUTexture* texture = gui_images_texture(gui, game->id, &image_size);
+    if(texture == NULL) return;
+    ImGui_SetNextWindowPosEx(mouse, ImGuiCond_Always, (ImVec2){0.5f, 0.5f});
+    ImGui_BeginTooltip();
+    const ImVec2 min = ImGui_GetCursorScreenPos();
+    ImDrawList_AddImageRounded(
+        ImGui_GetWindowDrawList(),
+        (ImTextureRef){._TexID = (ImTextureID)(uintptr_t)texture},
+        min,
+        (ImVec2){min.x + out_size, min.y + out_size},
+        (ImVec2){x - off_x, y - off_y},
+        (ImVec2){x + off_x, y + off_y},
+        IM_COL32_WHITE,
+        rounding,
+        ImDrawFlags_RoundCornersAll);
+    ImGui_Dummy((ImVec2){out_size, out_size});
+    ImGui_EndTooltip();
+}
+
+// Whole cover at its aspect ratio, up to a part of the popup's height
+static void gui_ui_game_info_image(gui_t* gui, game_t* game) {
+    const ImVec2 avail = ImGui_GetContentRegionAvail();
+    const float32_t rounding = gui_ui_size(gui, gui->app->settings->style_corner_radius);
+    const float32_t out_height = MAX(
+        MIN(avail.y, gui_ui_size(gui, 690.0f)) * gui_ui_size(gui, 0.4f),
+        1.0f);
+    const float32_t out_width = MAX(avail.x, 1.0f);
+    ImVec2 size = {out_width, out_height};
+    ImVec2 image_size;
+    if(gui_ui_game_image_size(gui, game, &image_size)) {
+        const float32_t aspect = image_size.y / image_size.x;
+        if(aspect > out_height / out_width) {
+            size = (ImVec2){out_height / aspect, out_height};
+        } else {
+            size = (ImVec2){out_width, out_width * aspect};
+        }
+    }
+    const ImVec2 pos = ImGui_GetCursorPos();
+    ImGui_SetCursorPos(
+        (ImVec2){pos.x + (out_width - size.x) / 2.0f, pos.y + (out_height - size.y) / 2.0f});
+    const ImVec2 image_pos = ImGui_GetCursorScreenPos();
+    gui_ui_game_image(gui, game, size, rounding, ImDrawFlags_RoundCornersAll);
+    if(ImGui_IsItemHovered(ImGuiHoveredFlags_None) && gui->app->settings->zoom_enabled) {
+        gui_ui_game_info_image_zoom(gui, game, image_pos, size, rounding);
+    }
+    gui_ui_game_info_image_context(gui, game);
+    ImGui_SetCursorPos((ImVec2){pos.x, pos.y + out_height});
+    ImGui_Spacing();
+}
+
 static bool gui_ui_game_info_content(gui_t* gui, void* ctx) {
     gui_game_info_t* info = ctx;
     game_t* const* found = game_ptr_dict_get(gui->app->games, info->id);
@@ -1127,7 +1259,8 @@ static bool gui_ui_game_info_content(gui_t* gui, void* ctx) {
     gui_ui_popup_set_title(gui, GAME_INFO_POPUP_ID, m_string_get_cstr(game->name));
     ImGui_PushIDInt(game->id);
 
-    // TODO: cover image, previews and the fullscreen viewer, once images are loaded
+    // TODO: previews and the fullscreen viewer
+    gui_ui_game_info_image(gui, game);
     ImGui_PushTextWrapPos(0.0f);
 
     ImGui_PushFont(gui->fonts.big);

@@ -78,18 +78,14 @@ static void gui_ui_updates_status(
     ImGui_TextColored(game_status[status].color, "%s", game_status[status].icon);
 }
 
-// TODO: draw the game's image once images are loaded, cropped to fit
-static void gui_ui_updates_image(gui_t* gui, ImVec2 pos, ImVec2 size) {
+static void gui_ui_updates_image(gui_t* gui, game_t* game, ImVec2 pos, ImVec2 size) {
     ImGui_SetCursorPos(pos);
-    const ImVec2 min = ImGui_GetCursorScreenPos();
-    ImDrawList_AddRectFilledEx(
-        ImGui_GetWindowDrawList(),
-        min,
-        (ImVec2){min.x + size.x, min.y + size.y},
-        ImGui_GetColorU32(ImGuiCol_FrameBg),
+    gui_ui_game_image(
+        gui,
+        game,
+        size,
         gui_ui_size(gui, gui->app->settings->style_corner_radius),
         ImDrawFlags_RoundCornersAll);
-    ImGui_Dummy(size);
 }
 
 static void gui_ui_updates_game(
@@ -140,7 +136,7 @@ static void gui_ui_updates_game(
 
     ImGui_EndGroup();
     const float32_t height = ImGui_GetItemRectSize().y + gui->style->ItemSpacing.y;
-    gui_ui_updates_image(gui, (ImVec2){image_x, image_y}, (ImVec2){image_width, height});
+    gui_ui_updates_image(gui, game, (ImVec2){image_x, image_y}, (ImVec2){image_width, height});
     ImGui_PopID();
 }
 

@@ -29,6 +29,20 @@ void gui_ui_game_tags(gui_t* gui, game_t* game);
 void gui_ui_game_tab(gui_t* gui, game_t* game);
 void gui_ui_game_last_launched(gui_t* gui, game_t* game);
 void gui_ui_game_last_updated(gui_t* gui, game_t* game);
+// Cover filling size, cropped to it unless fit images is on, like Python. Shows why if it's
+// missing. False when not drawn because it's offscreen.
+bool gui_ui_game_image(gui_t* gui, game_t* game, ImVec2 size, float32_t rounding, ImDrawFlags flags);
+// Of the loaded cover in pixels, false until it is
+bool gui_ui_game_image_size(gui_t* gui, game_t* game, ImVec2* size);
+// Rect and uvs to draw an image of a size in out, from min to max
+void gui_ui_image_crop(
+    ImVec2 image,
+    ImVec2 out,
+    bool fit,
+    ImVec2* min,
+    ImVec2* max,
+    ImVec2* uv_min,
+    ImVec2* uv_max);
 void gui_ui_game_launch_button(gui_t* gui, game_t* game, const char* label);
 void gui_ui_game_name(gui_t* gui, game_t* game);
 // Only the first line, width 0 fills the available space
