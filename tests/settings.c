@@ -28,3 +28,38 @@ TEST(manual_sort_list_resolve) {
     game_free(b);
     game_ptr_dict_clear(games);
 }
+
+TEST(color_parse) {
+    ImColor4 color = {0};
+    CHECK(settings_color_parse("#ff8000", &color));
+    CHECK_FLOAT(color.x, 1.0f);
+    CHECK_FLOAT(color.y, 128.0f / 255.0f);
+    CHECK_FLOAT(color.z, 0.0f);
+    CHECK_FLOAT(color.w, 1.0f);
+    CHECK(settings_color_parse("#FFFFFF80", &color));
+    CHECK_FLOAT(color.x, 1.0f);
+    CHECK_FLOAT(color.w, 128.0f / 255.0f);
+
+    // Left alone when invalid
+    CHECK(!settings_color_parse("#fff", &color));
+    CHECK(!settings_color_parse("ff8000", &color));
+    CHECK(!settings_color_parse("#ff80zz", &color));
+    CHECK(!settings_color_parse("", &color));
+    CHECK_FLOAT(color.x, 1.0f);
+}
+
+TEST(style_defaults) {
+    settings_t* settings = settings_init();
+    settings->style_corner_radius = 0;
+    settings->style_accent = (ImColor4){0};
+    settings_style_defaults(settings);
+    const int32_t corners = settings->style_corner_radius;
+    const ImColor4 accent = settings->style_accent;
+    const ImColor4 text_dim = settings->style_text_dim;
+    settings_free(settings);
+    CHECK_INT(corners, 6);
+    CHECK_FLOAT(accent.x, 0xd4 / 255.0f);
+    CHECK_FLOAT(accent.y, 0x20 / 255.0f);
+    CHECK_FLOAT(accent.z, 0x2e / 255.0f);
+    CHECK_FLOAT(text_dim.x, 0x80 / 255.0f);
+}

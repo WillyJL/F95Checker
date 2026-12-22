@@ -120,3 +120,8 @@ settings_t* settings_init();
 void settings_after_games_load(settings_t* settings, game_ptr_dict_ptr games);
 
 void settings_free(settings_t* settings);
+
+// Like "#rrggbb" or "#rrggbbaa", false if invalid
+bool settings_color_parse(const char* hex, ImColor4* out);
+// Sets corner radius and colors to the defaults
+void settings_style_defaults(settings_t* settings);
