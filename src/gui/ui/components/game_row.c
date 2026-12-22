@@ -56,7 +56,10 @@ static void gui_ui_game_name_extras(gui_t* gui, game_t* game) {
     }
     if(enabled[GAMES_LIST_COLUMN_STATUS_AFTER_NAME] && game->status != GAME_STATUS_NORMAL) {
         ImGui_SameLine();
+        // Can also be in its own column of the same row
+        ImGui_PushID("after_name");
         gui_ui_game_status(gui, game);
+        ImGui_PopID();
     }
 
     const bool version = enabled[GAMES_LIST_COLUMN_VERSION];

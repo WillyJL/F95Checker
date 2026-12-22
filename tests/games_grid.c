@@ -200,6 +200,10 @@ static void views_env_sweep_mode(display_mode_t mode) {
     CHECK_INT(conflict, 0);
 }
 
+TEST(list_no_id_conflicts) {
+    views_env_sweep_mode(DISPLAY_MODE_LIST);
+}
+
 TEST(grid_no_id_conflicts) {
     views_env_sweep_mode(DISPLAY_MODE_GRID);
 }
