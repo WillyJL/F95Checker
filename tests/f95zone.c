@@ -235,3 +235,22 @@ TEST(thread_matches) {
     CHECK_STR(thread_matches("threads/title.99999999999/"), "");
     CHECK_STR(thread_matches("Threads/title.1/"), "");
 }
+
+TEST(urls) {
+    m_string_t domain;
+    m_string_init(domain);
+    f95zone_url_domain("https://attachments.f95zone.to/2024/01/a.png", domain);
+    CHECK_STR(m_string_get_cstr(domain), "attachments.f95zone.to");
+    f95zone_url_domain("http://i.imgur.com", domain);
+    CHECK_STR(m_string_get_cstr(domain), "i.imgur.com");
+    f95zone_url_domain("ftp://example.com/a", domain);
+    CHECK_STR(m_string_get_cstr(domain), "");
+    m_string_clear(domain);
+
+    CHECK(f95zone_is_url("https://f95zone.to/threads/1/"));
+    CHECK(f95zone_is_url("https://attachments.f95zone.ninja/a.png"));
+    CHECK(f95zone_is_url("http://f95zone.com/"));
+    CHECK(!f95zone_is_url("https://f95zone.to"));
+    CHECK(!f95zone_is_url("https://i.imgur.com/f95zone.to/a.png"));
+    CHECK(!f95zone_is_url("https://f95zone.to.example.com/a"));
+}

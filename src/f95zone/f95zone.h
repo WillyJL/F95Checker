@@ -5,6 +5,8 @@
 
 #include "types/msgbox.h"
 
+#define F95ZONE_DOMAIN "f95zone.to"
+
 typedef enum : uint8_t {
     F95ZONE_RESULT_OK,
     // Error page of the forum, with a message
@@ -38,3 +40,8 @@ M_ARRAY_DEF(f95zone_thread_match_array, f95zone_thread_match_t)
 
 // Thread links in text, like threads/title.123/ or threads/123/, the title is empty without one
 void f95zone_extract_thread_matches(const char* text, f95zone_thread_match_array_ptr out);
+
+// Host of an http(s) url, empty if it isn't one
+void f95zone_url_domain(const char* url, m_string_ptr out);
+// On any F95zone domain or subdomain, with a path, like Python
+bool f95zone_is_url(const char* url);

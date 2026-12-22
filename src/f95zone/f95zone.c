@@ -241,3 +241,42 @@ void f95zone_extract_thread_matches(const char* text, f95zone_thread_match_array
         (*match)->id = (int32_t)id;
     }
 }
+
+static const char* const f95zone_domains[] = {
+    F95ZONE_DOMAIN,
+    "f95zone.com",
+    "f95zone.ninja",
+};
+
+// Length of the host, 0 if it isn't an http(s) url
+static size_t f95zone_url_host(const char* url, const char** host) {
+    if(strncmp(url, "https://", 8) == 0) {
+        *host = url + 8;
+    } else if(strncmp(url, "http://", 7) == 0) {
+        *host = url + 7;
+    } else {
+        return 0;
+    }
+    return strcspn(*host, "/");
+}
+
+void f95zone_url_domain(const char* url, m_string_ptr out) {
+    const char* host;
+    const size_t size = f95zone_url_host(url, &host);
+    m_string_set_cstrn(out, size > 0 ? host : "", size);
+}
+
+// Python's regex also matches hosts that only end with a domain, like notf95zone.to
+bool f95zone_is_url(const char* url) {
+    const char* host;
+    const size_t size = f95zone_url_host(url, &host);
+    if(size == 0 || host[size] != '/') return false;
+    for(size_t i = 0; i < ARRAY_LEN(f95zone_domains); i++) {
+        const size_t domain_size = strlen(f95zone_domains[i]);
+        if(size >= domain_size &&
+           strncmp(host + size - domain_size, f95zone_domains[i], domain_size) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
