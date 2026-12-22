@@ -5,7 +5,12 @@
 void gui_ui_bottom_bar(gui_t* gui);
 // NULL for the selected games
 void gui_ui_game_context_menu(gui_t* gui, game_t* game);
+// Each one followed by SameLine(), only the ones that apply
 void gui_ui_game_icons(gui_t* gui, game_t* game);
+void gui_ui_game_archived_icon(gui_t* gui, game_t* game);
+void gui_ui_game_updated_icon(gui_t* gui, game_t* game);
+void gui_ui_game_unknown_tags_icon(gui_t* gui, game_t* game);
+void gui_ui_game_notes_icon(gui_t* gui, game_t* game);
 // Shown are the games in the order they are drawn
 void gui_ui_game_row(gui_t* gui, game_t* game, game_ptr_array_ptr shown);
 // For the item drawn last, drag_drop allows dropping other games on it for manual sorting

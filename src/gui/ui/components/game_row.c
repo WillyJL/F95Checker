@@ -155,14 +155,14 @@ void gui_ui_game_row(gui_t* gui, game_t* game, game_ptr_array_ptr shown) {
             // Ghost columns
             break;
         case GAMES_LIST_COLUMN_PLAY_BUTTON:
-            gui_ui_game_launch_button(gui, game);
+            gui_ui_game_launch_button(gui, game, mdi_play);
             break;
         case GAMES_LIST_COLUMN_TYPE:
             gui_ui_game_type(gui, game);
             break;
         case GAMES_LIST_COLUMN_NAME:
             if(gui->app->settings->show_remove_btn) {
-                gui_ui_game_remove_button(gui, game);
+                gui_ui_game_remove_button(gui, game, mdi_trash_can_outline);
                 ImGui_SameLine();
             }
             gui_ui_game_icons(gui, game);
@@ -194,13 +194,13 @@ void gui_ui_game_row(gui_t* gui, game_t* game, game_ptr_array_ptr shown) {
             gui_ui_game_notes(gui, game);
             break;
         case GAMES_LIST_COLUMN_OPEN_THREAD_BUTTON:
-            gui_ui_game_open_url_button(gui, game);
+            gui_ui_game_open_url_button(gui, game, mdi_open_in_new);
             break;
         case GAMES_LIST_COLUMN_COPY_LINK_BUTTON:
-            gui_ui_game_copy_url_button(gui, game);
+            gui_ui_game_copy_url_button(gui, game, mdi_content_copy);
             break;
         case GAMES_LIST_COLUMN_OPEN_FOLDER_BUTTON:
-            gui_ui_game_open_folder_button(gui, game);
+            gui_ui_game_open_folder_button(gui, game, mdi_folder_open_outline);
             break;
         case GAMES_LIST_COLUMN_STATUS_OWN_COLUMN:
             gui_ui_game_status(gui, game);

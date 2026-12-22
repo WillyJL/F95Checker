@@ -8,7 +8,9 @@ void gui_ui_framed_text_begin(gui_t* gui, ImColor4 color, bool interaction);
 void gui_ui_framed_text_end(gui_t* gui, bool interaction);
 void gui_ui_datestamp(gui_t* gui, datestamp_t datestamp, const char* alt);
 void gui_ui_game_added_on(gui_t* gui, game_t* game);
-void gui_ui_game_copy_url_button(gui_t* gui, game_t* game);
+// Archiving also clears the updated flag, like Python
+void gui_ui_game_set_archived(gui_t* gui, game_t* game, bool archived);
+void gui_ui_game_copy_url_button(gui_t* gui, game_t* game, const char* label);
 void gui_ui_game_developer(gui_t* gui, game_t* game);
 // Adds the timeline event and saves, if it changed
 void gui_ui_game_set_finished(gui_t* gui, game_t* game, bool finished);
@@ -21,14 +23,14 @@ void gui_ui_game_labels(gui_t* gui, game_t* game, bool wrap, bool small, bool sh
 void gui_ui_game_tags(gui_t* gui, game_t* game);
 void gui_ui_game_last_launched(gui_t* gui, game_t* game);
 void gui_ui_game_last_updated(gui_t* gui, game_t* game);
-void gui_ui_game_launch_button(gui_t* gui, game_t* game);
+void gui_ui_game_launch_button(gui_t* gui, game_t* game, const char* label);
 void gui_ui_game_name(gui_t* gui, game_t* game);
 void gui_ui_game_notes(gui_t* gui, game_t* game);
-void gui_ui_game_open_folder_button(gui_t* gui, game_t* game);
-void gui_ui_game_open_url_button(gui_t* gui, game_t* game);
+void gui_ui_game_open_folder_button(gui_t* gui, game_t* game, const char* label);
+void gui_ui_game_open_url_button(gui_t* gui, game_t* game, const char* label);
 void gui_ui_game_playtime(gui_t* gui, game_t* game);
 void gui_ui_game_rating(gui_t* gui, game_t* game);
-void gui_ui_game_remove_button(gui_t* gui, game_t* game);
+void gui_ui_game_remove_button(gui_t* gui, game_t* game, const char* label);
 void gui_ui_game_status(gui_t* gui, game_t* game);
 void gui_ui_game_score(gui_t* gui, game_t* game);
 void gui_ui_game_type(gui_t* gui, game_t* game);

@@ -65,16 +65,6 @@ static void gui_ui_game_context_menu_rating(gui_t* gui, game_ptr_array_ptr games
     }
 }
 
-static void gui_ui_game_context_menu_archive(gui_t* gui, game_t* game, bool archived) {
-    if(game->archived == archived) return;
-    game->archived = archived;
-    app_game_changed(gui->app, game, DB_GAMES_COLUMN_archived);
-    if(archived && game->updated) {
-        game->updated = false;
-        app_game_changed(gui->app, game, DB_GAMES_COLUMN_updated);
-    }
-}
-
 // Checkboxes for a single game, set and unset buttons for many
 static void gui_ui_game_context_menu_labels(gui_t* gui, game_t* game, game_ptr_array_ptr games) {
     if(label_list_empty_p(gui->app->labels)) {
@@ -272,14 +262,14 @@ void gui_ui_game_context_menu(gui_t* gui, game_t* game) {
         if(ImGui_Selectable(
                game->archived ? mdi_archive_off_outline " Unarchive" :
                                 mdi_archive_outline " Archive")) {
-            gui_ui_game_context_menu_archive(gui, game, !game->archived);
+            gui_ui_game_set_archived(gui, game, !game->archived);
         }
     } else {
         bool value;
         ImGui_PushID("archived");
         if(gui_ui_game_context_menu_set_buttons(mdi_archive_outline " Archive", &value)) {
             for each(game_ptr*, it, game_ptr_array_t, games) {
-                gui_ui_game_context_menu_archive(gui, *it, value);
+                gui_ui_game_set_archived(gui, *it, value);
             }
         }
         ImGui_PopID();
