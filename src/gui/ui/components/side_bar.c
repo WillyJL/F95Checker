@@ -232,7 +232,7 @@ static bool gui_ui_side_bar_section(
     if(!open) return true;
 
     ImGui_PushID(section->name);
-    ImGui_Indent();
+    ImGui_IndentEx(gui->style->IndentSpacing * 0.5f);
     bool table = false;
     for(size_t i = 0; i < section->rows_count; i++) {
         if(!shown[i]) continue;
@@ -269,7 +269,7 @@ static bool gui_ui_side_bar_section(
     if(table) {
         gui_ui_side_bar_table_end();
     }
-    ImGui_Unindent();
+    ImGui_UnindentEx(gui->style->IndentSpacing * 0.5f);
     ImGui_PopID();
     ImGui_Spacing();
     return true;
