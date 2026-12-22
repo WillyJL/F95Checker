@@ -39,6 +39,8 @@ static const side_bar_row_t rows[] = {
     {
         SIDE_BAR_SETTING(SIDE_BAR_ROW_CHECKBOX, confirm_on_remove),
         .label = "Ask to confirm:",
+        .tooltip = "Asks for confirmation before removing a game, removing a label or closing a "
+                   "tab. Removing multiple games at once always asks.",
     },
 
     SIDE_BAR_GROUP("Tabs"),

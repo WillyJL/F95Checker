@@ -210,7 +210,7 @@ void gui_ui_apply_styles(gui_t* gui) {
 }
 
 void gui_ui_draw(gui_t* gui) {
-    const float32_t sidebar_width = gui_ui_size(gui, 250.0f);
+    const float32_t sidebar_width = gui_ui_size(gui, 250.0f) + gui->style->IndentSpacing;
 
     // Main pane
 

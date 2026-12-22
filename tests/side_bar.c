@@ -76,6 +76,17 @@ TEST(search_opens_matches) {
     CHECK(still_collapsed);
 }
 
+// Info rows are drawn outside the label column so they wrap at the full width
+TEST(info_rows_outside_tables) {
+    gui_env_t env;
+    gui_env_init(&env, side_bar_draw);
+    m_string_set(env.gui.ui_state.settings_search, "last refresh:");
+    gui_env_frames(&env, 2);
+    const int32_t tables = ImGui_GetCurrentContext()->Tables.Buf.Size;
+    gui_env_free(&env);
+    CHECK_INT(tables, 0);
+}
+
 TEST(timestamp_format) {
     gui_env_t env;
     gui_env_init(&env, side_bar_draw);

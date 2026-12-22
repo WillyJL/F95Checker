@@ -9,7 +9,6 @@ const side_bar_section_t* const side_bar_sections[] = {
     &side_bar_library,
     &side_bar_labels,
     &side_bar_interface,
-    &side_bar_style,
     &side_bar_images,
     &side_bar_refresh,
     &side_bar_background,
@@ -164,17 +163,6 @@ static void gui_ui_side_bar_row(gui_t* gui, const side_bar_row_t* row) {
     ImGui_TableNextRow();
     ImGui_TableNextColumn();
     ImGui_BeginDisabled(disabled);
-
-    if(row->type == SIDE_BAR_ROW_INFO) {
-        m_string_t info;
-        m_string_init(info);
-        row->info(gui, info);
-        ImGui_TextWrapped("%s %s", row->label, m_string_get_cstr(info));
-        m_string_clear(info);
-        ImGui_EndDisabled();
-        return;
-    }
-
     ImGui_AlignTextToFramePadding();
     ImGui_TextUnformatted(row->label);
     if(row->tooltip != NULL) {
@@ -188,6 +176,18 @@ static void gui_ui_side_bar_row(gui_t* gui, const side_bar_row_t* row) {
             row->action(gui);
         }
     }
+    ImGui_EndDisabled();
+}
+
+// Drawn outside the table so it wraps at the full width
+static void gui_ui_side_bar_info(gui_t* gui, const side_bar_row_t* row) {
+    const bool disabled = row->disabled != NULL && row->disabled(gui);
+    ImGui_BeginDisabled(disabled);
+    m_string_t info;
+    m_string_init(info);
+    row->info(gui, info);
+    ImGui_TextWrapped("%s %s", row->label, m_string_get_cstr(info));
+    m_string_clear(info);
     ImGui_EndDisabled();
 }
 
@@ -232,20 +232,28 @@ static bool gui_ui_side_bar_section(
     if(!open) return true;
 
     ImGui_PushID(section->name);
+    ImGui_Indent();
     bool table = false;
     for(size_t i = 0; i < section->rows_count; i++) {
         if(!shown[i]) continue;
         const side_bar_row_t* row = &section->rows[i];
-        if(row->type == SIDE_BAR_ROW_GROUP || row->type == SIDE_BAR_ROW_WIDE) {
+        if(row->type == SIDE_BAR_ROW_GROUP || row->type == SIDE_BAR_ROW_WIDE ||
+           row->type == SIDE_BAR_ROW_INFO) {
             if(table) {
                 gui_ui_side_bar_table_end();
                 table = false;
             }
             if(row->type == SIDE_BAR_ROW_GROUP) {
+                ImGui_Spacing();
                 ImGui_SeparatorText(row->label);
+                ImGui_SetCursorPosY(ImGui_GetCursorPosY() - gui->style->ItemSpacing.y);
             } else {
                 ImGui_PushIDInt((int32_t)i);
-                row->draw(gui);
+                if(row->type == SIDE_BAR_ROW_INFO) {
+                    gui_ui_side_bar_info(gui, row);
+                } else {
+                    row->draw(gui);
+                }
                 ImGui_PopID();
             }
             continue;
@@ -261,6 +269,7 @@ static bool gui_ui_side_bar_section(
     if(table) {
         gui_ui_side_bar_table_end();
     }
+    ImGui_Unindent();
     ImGui_PopID();
     ImGui_Spacing();
     return true;

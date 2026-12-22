@@ -49,7 +49,7 @@ static const side_bar_row_t rows[] = {
     },
     {
         SIDE_BAR_SETTING(SIDE_BAR_ROW_DRAG_INT, bg_notifs_interval),
-        .label = "Check notifs every:",
+        .label = "Notifs every:",
         .tooltip = "When F95Checker is in background mode it automatically checks your "
                    "notifications periodically. This controls how often (in minutes) this "
                    "happens.",

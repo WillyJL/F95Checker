@@ -73,7 +73,6 @@ extern const size_t side_bar_sections_count;
 extern const side_bar_section_t side_bar_library;
 extern const side_bar_section_t side_bar_labels;
 extern const side_bar_section_t side_bar_interface;
-extern const side_bar_section_t side_bar_style;
 extern const side_bar_section_t side_bar_images;
 extern const side_bar_section_t side_bar_refresh;
 extern const side_bar_section_t side_bar_background;
