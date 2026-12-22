@@ -123,6 +123,36 @@ TEST(set_finished_installed_events) {
     CHECK(empty);
 }
 
+TEST(recheck) {
+    // Closed port, the request is cancelled when the app is freed
+    setenv("F95INDEXER_URL", "http://127.0.0.1:1", true);
+    gui_env_t env;
+    gui_env_init(&env, NULL);
+    game_t* games[] = {app_game_create(env.app, 1), app_game_create(env.app, 2)};
+    app_game_make_custom(env.app, games[1]);
+
+    // None picked doesn't fall back to the whole library
+    gui_ui_games_recheck(&env.gui, games, 0);
+    const bool none = !env.app->refresh.active;
+    gui_ui_games_recheck(&env.gui, games, ARRAY_LEN(games));
+    const bool started = env.app->refresh.active && env.app->refresh.full &&
+                         env.app->refresh.total == 1;
+    // Already running
+    gui_ui_games_recheck(&env.gui, games, 1);
+    const size_t events = game_timeline_event_list_size(games[0]->timeline_events);
+    const game_timeline_event_type_t
+        type = (*game_timeline_event_list_back(games[0]->timeline_events))->type;
+    const size_t custom_events = game_timeline_event_list_size(games[1]->timeline_events);
+
+    gui_env_free(&env);
+    unsetenv("F95INDEXER_URL");
+    CHECK(none);
+    CHECK(started);
+    CHECK_INT(events, 1);
+    CHECK_INT(type, GAME_TIMELINE_EVENT_RECHECK_USER_REQ);
+    CHECK_INT(custom_events, 0);
+}
+
 typedef struct {
     gui_env_t env;
     ImVec2 center;

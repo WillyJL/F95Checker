@@ -47,9 +47,10 @@ static void gui_ui_game_info_buttons(gui_t* gui, game_t* game) {
     ImGui_SameLineEx(0.0f, spacing);
     gui_ui_game_installed_checkbox(gui, game, mdi_download " Installed");
     ImGui_SameLineEx(0.0f, spacing);
-    // TODO: full recheck
-    ImGui_BeginDisabled(true);
-    ImGui_Button(mdi_reload_alert " Recheck");
+    ImGui_BeginDisabled(game->custom);
+    if(ImGui_Button(mdi_reload_alert " Recheck")) {
+        gui_ui_games_recheck(gui, &game, 1);
+    }
     ImGui_EndDisabled();
     ImGui_SameLine();
     if(ImGui_Button(

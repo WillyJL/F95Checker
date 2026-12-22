@@ -12,6 +12,8 @@ void gui_ui_datestamp_format(gui_t* gui, datestamp_t datestamp, const char* alt,
 void gui_ui_game_added_on(gui_t* gui, game_t* game);
 // Archiving also clears the updated flag, like Python
 void gui_ui_game_set_archived(gui_t* gui, game_t* game, bool archived);
+// Full refresh of the games, unless a refresh is already running
+void gui_ui_games_recheck(gui_t* gui, game_t* const* games, size_t count);
 void gui_ui_game_copy_url_button(gui_t* gui, game_t* game, const char* label);
 void gui_ui_game_developer(gui_t* gui, game_t* game);
 // Adds the timeline event and saves, if it changed

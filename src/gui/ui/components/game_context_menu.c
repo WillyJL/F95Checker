@@ -182,12 +182,15 @@ void gui_ui_game_context_menu(gui_t* gui, game_t* game) {
         }
         gui_ui_game_info_open(gui, *game_ptr_array_get(games, 0), carousel);
     }
-    // TODO: full recheck
-    ImGui_SelectableEx(
-        mdi_reload_alert " Full Recheck",
-        false,
-        ImGuiSelectableFlags_Disabled,
-        (ImVec2){});
+    if(ImGui_SelectableEx(
+           mdi_reload_alert " Full Recheck",
+           false,
+           game_ptr_array_empty_p(games) || (game != NULL && game->custom) ?
+               ImGuiSelectableFlags_Disabled :
+               ImGuiSelectableFlags_None,
+           (ImVec2){})) {
+        gui_ui_games_recheck(gui, game_ptr_array_get(games, 0), game_ptr_array_size(games));
+    }
     ImGui_Separator();
 
     // TODO: launch games and open threads
