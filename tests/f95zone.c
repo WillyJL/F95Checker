@@ -197,3 +197,41 @@ TEST(json_msgbox) {
     CHECK_MSTR(msgbox->message, "The F95zone API returned an 'error' status.");
     msgbox_free(msgbox);
 }
+
+// Matches as "title:id" joined by commas
+static const char* thread_matches(const char* text) {
+    static char buf[256];
+    buf[0] = '\0';
+    f95zone_thread_match_array_t matches;
+    f95zone_thread_match_array_init(matches);
+    f95zone_extract_thread_matches(text, matches);
+    for each(f95zone_thread_match_t*, match, f95zone_thread_match_array_t, matches) {
+        const size_t len = strlen(buf);
+        snprintf(
+            &buf[len],
+            sizeof(buf) - len,
+            "%s%s:%d",
+            len ? "," : "",
+            m_string_get_cstr((*match)->title),
+            (*match)->id);
+    }
+    f95zone_thread_match_array_clear(matches);
+    return buf;
+}
+
+TEST(thread_matches) {
+    CHECK_STR(thread_matches(""), "");
+    CHECK_STR(thread_matches("some game name"), "");
+    CHECK_STR(
+        thread_matches("https://f95zone.to/threads/sky-resort-3.12345/"),
+        "sky-resort-3:12345");
+    CHECK_STR(thread_matches("https://f95zone.to/threads/12345/"), ":12345");
+    CHECK_STR(thread_matches("f95zone.to/threads/title.123/post-456"), "title:123");
+    // A dot without digits after it isn't a title, but any digits after one are an id
+    CHECK_STR(thread_matches("threads/v1.0/threads/7"), "v1:0,:7");
+    CHECK_STR(thread_matches("threads/v.x/threads/7"), ":7");
+    CHECK_STR(thread_matches("threads/1.2"), "1:2");
+    CHECK_STR(thread_matches("threads/a.1 threads/b.2\nthreads/3"), "a:1,b:2,:3");
+    CHECK_STR(thread_matches("threads/title.99999999999/"), "");
+    CHECK_STR(thread_matches("Threads/title.1/"), "");
+}

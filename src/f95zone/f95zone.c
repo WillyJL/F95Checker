@@ -214,3 +214,30 @@ msgbox_t* f95zone_result_json_msgbox(f95zone_result_t result, json_object* json)
             JSON_C_TO_STRING_PRETTY | JSON_C_TO_STRING_SPACED | JSON_C_TO_STRING_NOSLASHESCAPE));
     return msgbox;
 }
+
+void f95zone_extract_thread_matches(const char* text, f95zone_thread_match_array_ptr out) {
+    // Same as the regex threads/(?:([^\./]*)\.)?(\d+) of the Python version
+    static const char prefix[] = "threads/";
+    const char* pos = text;
+    while((pos = strstr(pos, prefix)) != NULL) {
+        const char* title = pos + sizeof(prefix) - 1;
+        const char* title_end = title + strcspn(title, "./");
+        const char* digits = title;
+        if(*title_end == '.' && isdigit((uint8_t)title_end[1])) {
+            digits = title_end + 1;
+        } else {
+            title_end = title;
+        }
+        const size_t digits_len = strspn(digits, "0123456789");
+        pos = digits + digits_len;
+        if(digits_len == 0) continue;
+
+        // Python has no limit, but real ids are nowhere near it
+        const int64_t id = digits_len > 10 ? INT64_MAX : strtoll(digits, NULL, 10);
+        if(id > INT32_MAX) continue;
+
+        f95zone_thread_match_t* match = f95zone_thread_match_array_push_new(out);
+        m_string_set_cstrn((*match)->title, title, (size_t)(title_end - title));
+        (*match)->id = (int32_t)id;
+    }
+}

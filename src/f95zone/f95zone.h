@@ -27,3 +27,14 @@ f95zone_result_t f95zone_classify_json(json_object* json);
 // Python doesn't show it for a captcha, since the user was already asked to solve it.
 msgbox_t* f95zone_result_msgbox(f95zone_result_t result, const m_bstring_t body);
 msgbox_t* f95zone_result_json_msgbox(f95zone_result_t result, json_object* json);
+
+M_TUPLE_DEF2(f95zone_thread_match, (title, m_string_t), (id, int32_t))
+#define M_OPL_f95zone_thread_match_t() \
+    M_TUPLE_OPLIST(f95zone_thread_match, M_OPL_m_string_t(), M_INT_OPLIST(int32_t))
+
+M_ARRAY_DEF(f95zone_thread_match_array, f95zone_thread_match_t)
+#define M_OPL_f95zone_thread_match_array_t() \
+    M_ARRAY_OPLIST(f95zone_thread_match_array, M_OPL_f95zone_thread_match_t())
+
+// Thread links in text, like threads/title.123/ or threads/123/, the title is empty without one
+void f95zone_extract_thread_matches(const char* text, f95zone_thread_match_array_ptr out);
