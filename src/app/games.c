@@ -43,6 +43,14 @@ void app_game_delete(app_t* app, game_t* game) {
     app->games_generation++;
 }
 
+void app_games_move_to_tab(app_t* app, game_t* const* games, size_t count, tab_ptr tab) {
+    for(size_t i = 0; i < count; i++) {
+        if(games[i]->tab == tab) continue;
+        games[i]->tab = tab;
+        app_game_changed(app, games[i], DB_GAMES_COLUMN_tab);
+    }
+}
+
 void app_game_add_timeline_event(
     app_t* app,
     game_t* game,

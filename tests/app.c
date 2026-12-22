@@ -323,6 +323,25 @@ TEST(game_create) {
     fixture_free(&f);
 }
 
+TEST(games_move_to_tab) {
+    fixture_t f;
+    fixture_init(&f);
+    const tab_id_t tab = app_tab_create(f.app)->id;
+    game_t* games[] = {app_game_create(f.app, 1), app_game_create(f.app, 2)};
+
+    app_games_move_to_tab(f.app, games, ARRAY_LEN(games), fixture_tab(&f, tab));
+    CHECK(games[0]->tab == fixture_tab(&f, tab));
+    CHECK(games[1]->tab == fixture_tab(&f, tab));
+    app_games_move_to_tab(f.app, games, 1, NULL);
+    CHECK(games[0]->tab == NULL);
+
+    fixture_reopen(&f);
+    CHECK(fixture_game(&f, 1)->tab == NULL);
+    CHECK(fixture_game(&f, 2)->tab == fixture_tab(&f, tab));
+
+    fixture_free(&f);
+}
+
 TEST(game_delete) {
     fixture_t f;
     fixture_init(&f);

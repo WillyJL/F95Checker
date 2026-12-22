@@ -52,6 +52,8 @@ void app_cookies_clear(app_t* app);
 game_t* app_game_create(app_t* app, game_id_t id);
 void app_game_changed(app_t* app, game_t* game, db_games_column_t column);
 void app_game_delete(app_t* app, game_t* game);
+// NULL for the first tab
+void app_games_move_to_tab(app_t* app, game_t* const* games, size_t count, tab_ptr tab);
 // Threads already in the library are skipped, the names of the added and duplicate games are
 // appended to the lists
 void app_games_add_threads(
