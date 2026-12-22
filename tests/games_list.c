@@ -288,3 +288,38 @@ TEST(selecting_takes_row_clicks) {
     CHECK(still_unfinished);
     CHECK_INT(selected, 0);
 }
+
+TEST(selecting_keeps_columns) {
+    list_env_t env;
+    list_env_init(&env);
+    for(game_id_t id = 1; id <= 3; id++) {
+        game_t* game = app_game_create(env.app, id);
+        m_string_printf(game->name, "Game %d", id);
+        m_string_set(game->version, "1.0");
+    }
+    for(int32_t i = 0; i < 4; i++) {
+        list_env_frame(&env);
+    }
+    const ImGuiTable* table = &ImGui_GetCurrentContext()->Tables.Buf.Data[0];
+    float32_t min_x[_GAMES_LIST_COLUMN_MAX];
+    float32_t max_x[_GAMES_LIST_COLUMN_MAX];
+    for(games_list_column_t col = 0; col < _GAMES_LIST_COLUMN_MAX; col++) {
+        min_x[col] = table->Columns.Data[col].MinX;
+        max_x[col] = table->Columns.Data[col].MaxX;
+    }
+
+    game_selection_set(&env.gui.ui_state.selection, 1, true);
+    for(int32_t i = 0; i < 4; i++) {
+        list_env_frame(&env);
+    }
+    int32_t moved = 0;
+    for(games_list_column_t col = 0; col < _GAMES_LIST_COLUMN_MAX; col++) {
+        if(table->Columns.Data[col].MinX != min_x[col] ||
+           table->Columns.Data[col].MaxX != max_x[col]) {
+            moved++;
+        }
+    }
+
+    list_env_free(&env);
+    CHECK_INT(moved, 0);
+}

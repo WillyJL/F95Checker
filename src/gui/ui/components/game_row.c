@@ -77,7 +77,12 @@ static void gui_ui_game_row_hitbox(
     game_t* game,
     game_ptr_array_ptr shown,
     bool selecting) {
-    ImGui_SameLine();
+    // Columns fit their content, so going first it shouldn't make the separator column wider
+    if(selecting) {
+        ImGui_SameLineEx(0.0f, 0.0f);
+    } else {
+        ImGui_SameLine();
+    }
     ImGui_SetCursorPosY(ImGui_GetCursorPosY() - gui->style->FramePadding.y);
     ImGui_PushStyleVar(ImGuiStyleVar_Alpha, gui->style->Alpha * 0.25f);
     if(selecting) {
@@ -208,6 +213,10 @@ void gui_ui_game_row(gui_t* gui, game_t* game, game_ptr_array_ptr shown) {
 
     if(!selecting) {
         gui_ui_game_row_hitbox(gui, game, shown, false);
+    } else {
+        // Takes the same space the hitbox does when it goes last, so columns stay where they are
+        ImGui_SameLine();
+        ImGui_Dummy((ImVec2){0.0f, 0.0f});
     }
 
     ImGui_PopID();
