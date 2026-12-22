@@ -206,3 +206,34 @@ TEST(downloads_dir_picker) {
     CHECK(picked);
     CHECK(unset);
 }
+
+static void side_bar_click(gui_env_t* env, ImVec2 pos) {
+    ImGuiIO_AddMousePosEvent(env->gui.io, pos.x, pos.y);
+    gui_env_frame(env);
+    ImGuiIO_AddMouseButtonEvent(env->gui.io, 0, true);
+    gui_env_frame(env);
+    ImGuiIO_AddMouseButtonEvent(env->gui.io, 0, false);
+    gui_env_frames(env, 2);
+}
+
+TEST(refresh_button) {
+    gui_env_t env;
+    gui_env_init(&env, side_bar_draw);
+    gui_env_frames(&env, 2);
+    // Nothing to check, so it's done right away
+    env.gui.bg_state.refresh_time = 100;
+    side_bar_click(&env, (ImVec2){50.0f, 50.0f});
+    const uint32_t generation = env.app->refresh.results_generation;
+    const timestamp_t refresh_time = env.gui.bg_state.refresh_time;
+
+    // Clicking the progress bar cancels
+    env.app->refresh.active = true;
+    side_bar_click(&env, (ImVec2){50.0f, 50.0f});
+    const bool cancelled = env.app->refresh.failed;
+    env.app->refresh.active = false;
+
+    gui_env_free(&env);
+    CHECK_INT(generation, 1);
+    CHECK_INT(refresh_time, 0);
+    CHECK(cancelled);
+}

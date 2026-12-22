@@ -3,6 +3,7 @@
 #include <ctype.h>
 
 #include "../ui.h"
+#include "gui/background.h"
 #include "gui/window.h"
 
 const side_bar_section_t* const side_bar_sections[] = {
@@ -296,23 +297,37 @@ static void gui_ui_side_bar_refresh_context(gui_t* gui) {
         return;
     }
     const settings_t* settings = gui->app->settings;
-    // TODO: refreshing, notifs check and update check
+    // TODO: notifs check and update check
     ImGui_BeginDisabled(true);
     ImGui_Selectable(mdi_bell_badge_outline " Check notifs");
-    ImGui_Selectable(mdi_reload_alert " Full Refresh");
+    ImGui_EndDisabled();
+    if(ImGui_Selectable(mdi_reload_alert " Full Refresh")) {
+        gui_refresh(gui, NULL, 0, APP_REFRESH_FULL);
+    }
     if(!settings->refresh_completed_games || !settings->refresh_archived_games) {
         ImGui_Separator();
         if(!settings->refresh_archived_games) {
-            ImGui_Selectable(mdi_reload_alert " Full Refresh (incl. archived)");
+            if(ImGui_Selectable(mdi_reload_alert " Full Refresh (incl. archived)")) {
+                gui_refresh(gui, NULL, 0, APP_REFRESH_FULL | APP_REFRESH_ARCHIVED);
+            }
         }
         if(!settings->refresh_completed_games) {
-            ImGui_Selectable(mdi_reload_alert " Full Refresh (incl. completed)");
+            if(ImGui_Selectable(mdi_reload_alert " Full Refresh (incl. completed)")) {
+                gui_refresh(gui, NULL, 0, APP_REFRESH_FULL | APP_REFRESH_COMPLETED);
+            }
         }
         if(!settings->refresh_completed_games && !settings->refresh_archived_games) {
-            ImGui_Selectable(mdi_reload_alert " Full Refresh (incl. everything)");
+            if(ImGui_Selectable(mdi_reload_alert " Full Refresh (incl. everything)")) {
+                gui_refresh(
+                    gui,
+                    NULL,
+                    0,
+                    APP_REFRESH_FULL | APP_REFRESH_ARCHIVED | APP_REFRESH_COMPLETED);
+            }
         }
     }
     ImGui_Separator();
+    ImGui_BeginDisabled(true);
     ImGui_Selectable(mdi_monitor_arrow_down_variant " Check for app updates");
     ImGui_EndDisabled();
     ImGui_Separator();
@@ -362,12 +377,43 @@ static void gui_ui_side_bar_refresh_context(gui_t* gui) {
     ImGui_EndPopup();
 }
 
+static void gui_ui_side_bar_refresh_progress(gui_t* gui, float32_t width, float32_t height) {
+    const app_refresh_t* refresh = &gui->app->refresh;
+    // The start counts as a step like Python, so it's never 0 of 0
+    const float32_t ratio = (float32_t)(refresh->progress + 1) / (float32_t)(refresh->total + 1);
+    gui->ui_state.refresh_ratio_smooth += (ratio - gui->ui_state.refresh_ratio_smooth) *
+                                          gui->io->DeltaTime * 8.0f;
+    ImGui_ProgressBar(gui->ui_state.refresh_ratio_smooth, (ImVec2){width, height}, "");
+    if(ImGui_IsItemClicked()) {
+        app_refresh_cancel(gui->app);
+    }
+    if(ImGui_IsItemHovered(ImGuiHoveredFlags_None)) {
+        gui_ui_side_bar_overlay_text(
+            gui,
+            "Click to cancel!",
+            width,
+            3.0f * gui->style->ItemSpacing.y);
+    }
+    char percent[8];
+    snprintf(percent, sizeof(percent), "%d%%", (int32_t)roundf(ratio * 100.0f));
+    const float32_t text_height = ImGui_CalcTextSize(percent).y;
+    gui_ui_side_bar_overlay_text(
+        gui,
+        percent,
+        width,
+        (height - text_height) / 2.0f + gui->style->ItemSpacing.y);
+}
+
 static void gui_ui_side_bar_refresh(gui_t* gui) {
     const float32_t width = ImGui_GetContentRegionAvail().x;
     const float32_t height = gui_ui_size(gui, 100.0f);
-    // TODO: refresh progress bar, and hovered game image
+    // TODO: hovered game image
+    if(gui->app->refresh.active) {
+        gui_ui_side_bar_refresh_progress(gui, width, height);
+        return;
+    }
     if(ImGui_ButtonEx("Refresh!", (ImVec2){width, height})) {
-        // TODO: start refresh
+        gui_refresh(gui, NULL, 0, 0);
     } else if(ImGui_IsItemHovered(ImGuiHoveredFlags_None)) {
         m_string_t text;
         m_string_init(text);

@@ -1,6 +1,7 @@
 #include "gui.h"
 
 #include "backend.h"
+#include "background.h"
 #include "icons.h"
 #include "tray.h"
 #include "ui/ui.h"
@@ -31,6 +32,8 @@ gui_t* gui_init(app_t* app) {
     gui->app = app;
     gui->should_close = false;
     gui->background_mode = gui->app->settings->start_in_background;
+    gui->bg_state.paused = false;
+    gui->bg_state.refresh_time = 0;
 
     if(!gui_backend_init(gui)) {
         free(gui);
@@ -60,6 +63,9 @@ gui_t* gui_init(app_t* app) {
     gui_ui_apply_styles(gui);
 
     PLAT_LOG_D(PFX, "Initialized%s", gui->background_mode ? " in background mode" : "");
+    if(!gui->background_mode && gui->app->settings->start_refresh) {
+        gui_refresh(gui, NULL, 0, 0);
+    }
     return gui;
 }
 
@@ -74,6 +80,8 @@ void gui_tick(gui_t* gui) {
     }
     // Apply results from other threads before drawing, also while in background
     plat_run_tick();
+    gui_background_tick(gui, time(NULL));
+    gui_tray_update(gui);
     if(!gui_window_should_draw(gui)) {
         gui_backend_wait_idle_time(gui);
         return;

@@ -38,7 +38,16 @@ typedef struct gui_t {
         bool prev_bg;
         bool prev_paused;
         bool prev_refreshing;
+        timestamp_t prev_refresh_time;
+        // Of the refreshing animation, -1 when not shown
+        int32_t prev_frame;
     } tray_state;
+
+    struct {
+        bool paused;
+        // Of the next periodic refresh, 0 until scheduled
+        timestamp_t refresh_time;
+    } bg_state;
 
     SDL_Window* window;
     SDL_GPUDevice* window_gpu;
@@ -77,6 +86,8 @@ typedef struct gui_t {
         struct gui_file_picker_t* file_picker;
         // Last refresh results shown
         uint32_t refresh_results_generation;
+        // Eased towards the progress of the running refresh
+        float32_t refresh_ratio_smooth;
         // Of the list or grid, restored after switching display mode
         float32_t scroll_percent;
         bool switched_display_mode;

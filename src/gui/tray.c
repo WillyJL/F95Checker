@@ -1,10 +1,13 @@
 #include "tray.h"
 
+#include "background.h"
 #include "window.h"
 
-#include "types/datetime.h"
-
 #define PFX "Gui"
+
+#define TRAY_NEXT_REFRESH_INDEX 1
+#define TRAY_TOGGLE_PAUSE_INDEX 3
+#define TRAY_ANIMATION_FPS      8
 
 static void gui_tray_callback_watermark(void* ctx, SDL_TrayEntry* invoker) {
     PLAT_LOG_T(PFX, "Tray watermark clicked");
@@ -14,26 +17,25 @@ static void gui_tray_callback_watermark(void* ctx, SDL_TrayEntry* invoker) {
     gui_window_show(gui);
 }
 
-static bool refreshing = false;
 static void gui_tray_callback_refresh_now(void* ctx, SDL_TrayEntry* invoker) {
     PLAT_LOG_T(PFX, "Tray refresh now clicked");
     gui_t* gui = ctx;
     UNUSED(invoker);
 
-    // FIXME: hook into refresh system
-    refreshing = !refreshing;
+    if(gui->app->refresh.active) {
+        app_refresh_cancel(gui->app);
+    } else {
+        gui_refresh(gui, NULL, 0, 0);
+    }
     gui_tray_update(gui);
 }
 
-static bool refresh_paused = false;
 static void gui_tray_callback_toggle_pause(void* ctx, SDL_TrayEntry* invoker) {
     PLAT_LOG_T(PFX, "Tray toggle pause clicked");
     gui_t* gui = ctx;
-    UNUSED(gui);
     UNUSED(invoker);
 
-    // FIXME: hook into refresh timer
-    refresh_paused = !refresh_paused;
+    gui_background_set_paused(gui, !gui->bg_state.paused);
     gui_tray_update(gui);
 }
 
@@ -60,6 +62,29 @@ static void gui_tray_callback_quit(void* ctx, SDL_TrayEntry* invoker) {
     SDL_PushEvent(&event);
 }
 
+static const char* gui_tray_refresh_now_label(gui_t* gui) {
+    return gui->app->refresh.active ? "Cancel Refresh" : "Refresh Now!";
+}
+
+static const char* gui_tray_toggle_pause_label(gui_t* gui) {
+    return gui->bg_state.paused ? "Unpause Auto Refresh" : "Pause Auto Refresh";
+}
+
+// Entries only shown in background mode
+static void gui_tray_add_background_entries(gui_t* gui) {
+    gui->tray_items.next_refresh = SDL_InsertTrayEntryAt(
+        gui->tray_menu,
+        TRAY_NEXT_REFRESH_INDEX,
+        m_string_get_cstr(gui->tray_state.next_refresh_str),
+        SDL_TRAYENTRY_BUTTON | SDL_TRAYENTRY_DISABLED);
+    gui->tray_items.toggle_pause = SDL_InsertTrayEntryAt(
+        gui->tray_menu,
+        TRAY_TOGGLE_PAUSE_INDEX,
+        gui_tray_toggle_pause_label(gui),
+        SDL_TRAYENTRY_BUTTON);
+    SDL_SetTrayEntryCallback(gui->tray_items.toggle_pause, gui_tray_callback_toggle_pause, gui);
+}
+
 bool gui_tray_init(gui_t* gui) {
     gui->tray = SDL_CreateTray(gui->icons.logo, PLAT_APP_NAME " WIP C Rewrite");
     if(gui->tray == NULL) {
@@ -77,33 +102,12 @@ bool gui_tray_init(gui_t* gui) {
         SDL_TRAYENTRY_BUTTON);
     SDL_SetTrayEntryCallback(gui->tray_items.watermark, gui_tray_callback_watermark, gui);
 
-    if(gui->background_mode) {
-        gui->tray_items.next_refresh = SDL_InsertTrayEntryAt(
-            gui->tray_menu,
-            -1,
-            "Next Refresh: ???",
-            SDL_TRAYENTRY_BUTTON | SDL_TRAYENTRY_DISABLED);
-    } else {
-        gui->tray_items.next_refresh = NULL;
-    }
-
     gui->tray_items.refresh_now = SDL_InsertTrayEntryAt(
         gui->tray_menu,
         -1,
-        refreshing ? "Cancel Refresh" : "Refresh Now!",
+        gui_tray_refresh_now_label(gui),
         SDL_TRAYENTRY_BUTTON);
     SDL_SetTrayEntryCallback(gui->tray_items.refresh_now, gui_tray_callback_refresh_now, gui);
-
-    if(gui->background_mode) {
-        gui->tray_items.toggle_pause = SDL_InsertTrayEntryAt(
-            gui->tray_menu,
-            -1,
-            refresh_paused ? "Unpause Auto Refresh" : "Pause Auto Refresh",
-            SDL_TRAYENTRY_BUTTON);
-        SDL_SetTrayEntryCallback(gui->tray_items.toggle_pause, gui_tray_callback_toggle_pause, gui);
-    } else {
-        gui->tray_items.toggle_pause = NULL;
-    }
 
     gui->tray_items.toggle_gui = SDL_InsertTrayEntryAt(
         gui->tray_menu,
@@ -115,127 +119,104 @@ bool gui_tray_init(gui_t* gui) {
     gui->tray_items.quit = SDL_InsertTrayEntryAt(gui->tray_menu, -1, "Quit", SDL_TRAYENTRY_BUTTON);
     SDL_SetTrayEntryCallback(gui->tray_items.quit, gui_tray_callback_quit, gui);
 
-    m_string_init(gui->tray_state.next_refresh_str);
+    m_string_init_set(gui->tray_state.next_refresh_str, "Next Refresh: N/A");
+    gui->tray_items.next_refresh = NULL;
+    gui->tray_items.toggle_pause = NULL;
+    if(gui->background_mode) {
+        gui_tray_add_background_entries(gui);
+    }
     gui->tray_state.prev_bg = gui->background_mode;
-    gui->tray_state.prev_paused = false;
-    gui->tray_state.prev_refreshing = false;
+    gui->tray_state.prev_paused = gui->bg_state.paused;
+    gui->tray_state.prev_refreshing = gui->app->refresh.active;
+    gui->tray_state.prev_refresh_time = -1;
+    gui->tray_state.prev_frame = -1;
     gui_tray_update(gui);
 
     return true;
 }
 
+// The time of day like Python, so it doesn't go stale while the menu is open
 static void gui_tray_update_next_refresh(gui_t* gui) {
-    m_string_t next_refresh_str;
-    m_string_init_set(next_refresh_str, "Next Refresh: ");
-
-    plat_time_spec_t ts = plat_time_get_real();
-    timestamp_t now = ts.tv_sec;
-
-    // FIXME: hook into refresh system and timer
-    timestamp_t next_refresh = ts.tv_sec +
-                               (rand() % (gui->app->settings->bg_refresh_interval * 60));
-    if(refreshing) {
-        m_string_cat(next_refresh_str, "Now");
-    } else if(refresh_paused) {
-        m_string_cat(next_refresh_str, "Paused");
-    } else if(next_refresh < now) {
-        m_string_cat(next_refresh_str, "Never?");
-    } else if(next_refresh == now) {
-        m_string_cat(next_refresh_str, "Soon");
-    } else {
-        uint32_t seconds = next_refresh - now;
-        const uint32_t SECOND = 1;
-        const uint32_t MINUTE = 60 * SECOND;
-        const uint32_t HOUR = 60 * MINUTE;
-        const uint32_t DAY = 24 * HOUR;
-        m_string_cat(next_refresh_str, "in ");
-        if(seconds < MINUTE) {
-            m_string_cat_printf(next_refresh_str, "%d second%s", seconds, seconds == 1 ? "" : "s");
-        } else if(seconds < HOUR) {
-            uint32_t minutes = seconds / MINUTE;
-            m_string_cat_printf(next_refresh_str, "%d minute%s", minutes, minutes == 1 ? "" : "s");
-        } else if(seconds < DAY) {
-            uint32_t hours = seconds / HOUR;
-            m_string_cat_printf(next_refresh_str, "%d hour%s", hours, hours == 1 ? "" : "s");
-        } else {
-            uint32_t days = seconds / DAY;
-            m_string_cat_printf(next_refresh_str, "%d days%s", days, days == 1 ? "" : "s");
-        }
+    if(gui->tray_state.prev_refresh_time == gui->bg_state.refresh_time) {
+        return;
     }
+    gui->tray_state.prev_refresh_time = gui->bg_state.refresh_time;
 
-    m_string_move(gui->tray_state.next_refresh_str, next_refresh_str);
-    SDL_SetTrayEntryLabel(
-        gui->tray_items.next_refresh,
-        m_string_get_cstr(gui->tray_state.next_refresh_str));
+    m_string_set_cstr(gui->tray_state.next_refresh_str, "Next Refresh: ");
+    if(gui->bg_state.paused) {
+        m_string_cat_cstr(gui->tray_state.next_refresh_str, "Paused");
+    } else if(gui->bg_state.refresh_time != 0) {
+        const time_t refresh_time = gui->bg_state.refresh_time;
+        struct tm date = *localtime(&refresh_time);
+        char time_str[16];
+        strftime(time_str, sizeof(time_str), "%H:%M", &date);
+        m_string_cat_cstr(gui->tray_state.next_refresh_str, time_str);
+    } else if(gui->app->refresh.active) {
+        m_string_cat_cstr(gui->tray_state.next_refresh_str, "Now");
+    } else {
+        m_string_cat_cstr(gui->tray_state.next_refresh_str, "N/A");
+    }
+    if(gui->tray_items.next_refresh != NULL) {
+        SDL_SetTrayEntryLabel(
+            gui->tray_items.next_refresh,
+            m_string_get_cstr(gui->tray_state.next_refresh_str));
+    }
 }
 
+// Cheap when nothing changed, called every tick
 void gui_tray_update(gui_t* gui) {
+    const bool refreshing = gui->app->refresh.active;
+    const bool paused = gui->bg_state.paused;
+    bool next_refresh_changed = false;
+
     if(gui->tray_state.prev_bg != gui->background_mode) {
         gui->tray_state.prev_bg = gui->background_mode;
         SDL_SetTrayEntryLabel(
             gui->tray_items.toggle_gui,
             gui->background_mode ? "Switch to GUI" : "Switch to BG");
-
         if(gui->background_mode) {
-            if(refresh_paused && !refreshing) {
-                SDL_SetTrayIcon(gui->tray, gui->icons.paused);
-            }
-
-            gui->tray_items.next_refresh = SDL_InsertTrayEntryAt(
-                gui->tray_menu,
-                1,
-                "Next Refresh: ???",
-                SDL_TRAYENTRY_BUTTON | SDL_TRAYENTRY_DISABLED);
-
-            gui->tray_items.toggle_pause = SDL_InsertTrayEntryAt(
-                gui->tray_menu,
-                3,
-                refresh_paused ? "Unpause Auto Refresh" : "Pause Auto Refresh",
-                SDL_TRAYENTRY_BUTTON);
-            SDL_SetTrayEntryCallback(
-                gui->tray_items.toggle_pause,
-                gui_tray_callback_toggle_pause,
-                gui);
+            gui_tray_add_background_entries(gui);
         } else {
-            if(refresh_paused && !refreshing) {
-                SDL_SetTrayIcon(gui->tray, gui->icons.logo);
-            }
-
             SDL_RemoveTrayEntry(gui->tray_items.next_refresh);
             gui->tray_items.next_refresh = NULL;
-
             SDL_RemoveTrayEntry(gui->tray_items.toggle_pause);
             gui->tray_items.toggle_pause = NULL;
         }
+        // Icon is only shown paused in background mode
+        gui->tray_state.prev_frame = -2;
     }
 
-    if(gui->tray_state.prev_paused != refresh_paused) {
-        gui->tray_state.prev_paused = refresh_paused;
-        if(gui->background_mode) {
-            SDL_SetTrayEntryLabel(
-                gui->tray_items.toggle_pause,
-                refresh_paused ? "Unpause Auto Refresh" : "Pause Auto Refresh");
-            if(!refreshing) {
-                SDL_SetTrayIcon(gui->tray, refresh_paused ? gui->icons.paused : gui->icons.logo);
-            }
+    if(gui->tray_state.prev_paused != paused) {
+        gui->tray_state.prev_paused = paused;
+        if(gui->tray_items.toggle_pause != NULL) {
+            SDL_SetTrayEntryLabel(gui->tray_items.toggle_pause, gui_tray_toggle_pause_label(gui));
         }
+        next_refresh_changed = true;
+        gui->tray_state.prev_frame = -2;
     }
 
     if(gui->tray_state.prev_refreshing != refreshing) {
         gui->tray_state.prev_refreshing = refreshing;
-        SDL_SetTrayEntryLabel(
-            gui->tray_items.refresh_now,
-            refreshing ? "Cancel Refresh" : "Refresh Now!");
-        // TODO: animate icon
-        SDL_SetTrayIcon(
-            gui->tray,
-            refreshing                               ? gui->icons.refreshing[0] :
-            (gui->background_mode && refresh_paused) ? gui->icons.paused :
-                                                       gui->icons.logo);
+        SDL_SetTrayEntryLabel(gui->tray_items.refresh_now, gui_tray_refresh_now_label(gui));
+        next_refresh_changed = true;
     }
 
-    if(gui->background_mode) {
-        gui_tray_update_next_refresh(gui);
+    if(next_refresh_changed) {
+        gui->tray_state.prev_refresh_time = -1;
+    }
+    gui_tray_update_next_refresh(gui);
+
+    // -1 is the idle or paused icon
+    const int32_t frame = refreshing ? (int32_t)(plat_time_get_mono_ms() * TRAY_ANIMATION_FPS /
+                                                 1000 % ARRAY_LEN(gui->icons.refreshing)) :
+                                       -1;
+    if(gui->tray_state.prev_frame != frame) {
+        gui->tray_state.prev_frame = frame;
+        SDL_SetTrayIcon(
+            gui->tray,
+            frame >= 0                       ? gui->icons.refreshing[frame] :
+            (gui->background_mode && paused) ? gui->icons.paused :
+                                               gui->icons.logo);
     }
 }
 
