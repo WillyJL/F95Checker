@@ -4,6 +4,10 @@ static void gui_ui_side_bar_rebuild_index(gui_t* gui) {
     gui->ui_state.need_game_index_rebuild = true;
 }
 
+static void gui_ui_side_bar_custom_game_add(gui_t* gui) {
+    gui_ui_game_info_open(gui, app_game_create_custom(gui->app), NULL);
+}
+
 static const side_bar_row_t rows[] = {
     SIDE_BAR_GROUP("Adding games"),
     {
@@ -18,7 +22,6 @@ static const side_bar_row_t rows[] = {
         .tooltip = "When this is enabled games will be marked as installed by default when first "
                    "added to F95Checker.",
     },
-    // TODO: create a custom game and open its info popup
     {
         .type = SIDE_BAR_ROW_BUTTON,
         .label = "Custom game:",
@@ -28,7 +31,7 @@ static const side_bar_row_t rows[] = {
                    "version...) yourself. You can later convert a custom game to an F95zone game "
                    "from the info popup.",
         .button = "Add",
-        .disabled = gui_ui_side_bar_todo,
+        .action = gui_ui_side_bar_custom_game_add,
     },
 
     SIDE_BAR_GROUP("Removing games"),
