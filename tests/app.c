@@ -333,3 +333,71 @@ TEST(proxy_setting_applies) {
     m_string_clear(message);
     fixture_free(&f);
 }
+
+TEST(games_add_threads) {
+    fixture_t f;
+    fixture_init(&f);
+    game_t* existing = app_game_create(f.app, 5);
+    m_string_set(existing->name, "Existing");
+
+    f95zone_thread_match_array_t threads;
+    f95zone_thread_match_array_init(threads);
+    f95zone_extract_thread_matches(
+        "threads/new-game.1/ threads/2/ threads/new-game.1/ threads/existing.5/",
+        threads);
+    m_string_list_t added;
+    m_string_list_init(added);
+    m_string_list_t dupes;
+    m_string_list_init(dupes);
+    app_games_add_threads(f.app, threads, added, dupes);
+    f95zone_thread_match_array_clear(threads);
+
+    // Duplicates in the same text are only added once
+    CHECK_INT(m_string_list_size(added), 2);
+    CHECK_MSTR(*m_string_list_front(added), "new-game");
+    CHECK_MSTR(*m_string_list_back(added), "Unknown (2)");
+    CHECK_INT(m_string_list_size(dupes), 1);
+    CHECK_MSTR(*m_string_list_front(dupes), "Existing");
+
+    msgbox_t* msgbox = app_games_added_msgbox(added, dupes);
+    CHECK_INT(msgbox->level, MSGBOX_LEVEL_WARN);
+    CHECK_MSTR(msgbox->title, "Duplicate games");
+    CHECK_MSTR(
+        msgbox->message,
+        "2 new games have been added to your library.\n"
+        "Make sure to refresh to grab all the game details.\n\n"
+        "1 duplicate game has not been re-added.");
+    CHECK_MSTR(msgbox->more, "Added:\n - new-game\n - Unknown (2)\n\nDuplicates:\n - Existing");
+    msgbox_free(msgbox);
+    m_string_list_clear(added);
+    m_string_list_clear(dupes);
+
+    fixture_reopen(&f);
+    game_t* game = fixture_game(&f, 1);
+    CHECK(game != NULL);
+    CHECK_MSTR(game->name, "new-game");
+    CHECK_MSTR(game->url, "https://f95zone.to/threads/1");
+    CHECK(game->added_on > 0);
+    CHECK(fixture_game(&f, 2) != NULL);
+
+    fixture_free(&f);
+}
+
+TEST(games_added_msgbox_single) {
+    m_string_list_t added;
+    m_string_list_init(added);
+    m_string_set(*m_string_list_push_back_new(added), "A");
+    m_string_list_t dupes;
+    m_string_list_init(dupes);
+    msgbox_t* msgbox = app_games_added_msgbox(added, dupes);
+    CHECK_INT(msgbox->level, MSGBOX_LEVEL_INFO);
+    CHECK_MSTR(msgbox->title, "Added games");
+    CHECK_MSTR(
+        msgbox->message,
+        "1 new game has been added to your library.\n"
+        "Make sure to refresh to grab all the game details.");
+    CHECK_MSTR(msgbox->more, "Added:\n - A");
+    msgbox_free(msgbox);
+    m_string_list_clear(added);
+    m_string_list_clear(dupes);
+}

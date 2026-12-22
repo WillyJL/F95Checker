@@ -55,3 +55,89 @@ void app_game_add_timeline_event(
     m_string_list_clear(empty);
     PLAT_LOG_T(PFX, "Game %d timeline event %s", game->id, game_timeline_event_type[type].name);
 }
+
+void app_games_add_threads(
+    app_t* app,
+    f95zone_thread_match_array_ptr threads,
+    m_string_list_ptr added,
+    m_string_list_ptr dupes) {
+    game_id_set_t done;
+    game_id_set_init(done);
+    for each(f95zone_thread_match_t*, match, f95zone_thread_match_array_t, threads) {
+        const game_id_t id = (*match)->id;
+        if(game_id_set_get(done, id) != NULL) continue;
+        game_id_set_push(done, id);
+
+        game_ptr* existing = game_ptr_dict_get(app->games, id);
+        if(existing != NULL) {
+            m_string_list_push_back(dupes, (*existing)->name);
+            continue;
+        }
+
+        game_t* game = app_game_create(app, id);
+        if(!m_string_empty_p((*match)->title)) {
+            m_string_set(game->name, (*match)->title);
+            app_game_changed(app, game, DB_GAMES_COLUMN_name);
+        }
+        m_string_list_push_back(added, game->name);
+        // Like Python, which does this before the first refresh, while the version is still empty
+        if(app->settings->mark_installed_after_add &&
+           !m_string_equal_p(game->installed, game->version)) {
+            m_string_set(game->installed, game->version);
+            app_game_changed(app, game, DB_GAMES_COLUMN_installed);
+        }
+        // TODO: ask for the executable with select_executable_after_add
+    }
+    game_id_set_clear(done);
+}
+
+static void app_games_added_list(m_string_ptr out, const char* title, m_string_list_ptr names) {
+    m_string_cat_cstr(out, title);
+    for each(m_string_t*, name, m_string_list_t, names) {
+        m_string_cat_cstr(out, "\n - ");
+        m_string_cat(out, *name);
+    }
+}
+
+msgbox_t* app_games_added_msgbox(m_string_list_ptr added, m_string_list_ptr dupes) {
+    const size_t added_count = m_string_list_size(added);
+    const size_t dupes_count = m_string_list_size(dupes);
+
+    m_string_t message;
+    m_string_init(message);
+    if(added_count > 0) {
+        m_string_printf(
+            message,
+            "%zu new game%s been added to your library.\n"
+            "Make sure to refresh to grab all the game details.",
+            added_count,
+            added_count == 1 ? " has" : "s have");
+    }
+    if(added_count > 0 && dupes_count > 0) {
+        m_string_cat_cstr(message, "\n\n");
+    }
+    if(dupes_count > 0) {
+        m_string_cat_printf(
+            message,
+            "%zu duplicate game%s not been re-added.",
+            dupes_count,
+            dupes_count == 1 ? " has" : "s have");
+    }
+
+    msgbox_t* msgbox = msgbox_init(
+        dupes_count > 0 ? MSGBOX_LEVEL_WARN : MSGBOX_LEVEL_INFO,
+        dupes_count > 0 ? "Duplicate games" : "Added games",
+        m_string_get_cstr(message));
+    m_string_clear(message);
+
+    if(added_count > 0) {
+        app_games_added_list(msgbox->more, "Added:", added);
+    }
+    if(added_count > 0 && dupes_count > 0) {
+        m_string_cat_cstr(msgbox->more, "\n\n");
+    }
+    if(dupes_count > 0) {
+        app_games_added_list(msgbox->more, "Duplicates:", dupes);
+    }
+    return msgbox;
+}

@@ -2,6 +2,7 @@
 
 #include "browser/browser.h"
 #include "db/db.h"
+#include "f95zone/f95zone.h"
 #include "game/game.h"
 #include "jobs/jobs.h"
 #include "net/net.h"
@@ -46,6 +47,15 @@ void app_setting_changed(app_t* app, db_settings_column_t column);
 game_t* app_game_create(app_t* app, game_id_t id);
 void app_game_changed(app_t* app, game_t* game, db_games_column_t column);
 void app_game_delete(app_t* app, game_t* game);
+// Threads already in the library are skipped, the names of the added and duplicate games are
+// appended to the lists
+void app_games_add_threads(
+    app_t* app,
+    f95zone_thread_match_array_ptr threads,
+    m_string_list_ptr added,
+    m_string_list_ptr dupes);
+// Summary of app_games_add_threads()
+msgbox_t* app_games_added_msgbox(m_string_list_ptr added, m_string_list_ptr dupes);
 // Arguments can be NULL for none
 void app_game_add_timeline_event(
     app_t* app,
