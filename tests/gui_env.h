@@ -6,12 +6,14 @@
 #include "gui/ui/ui.h"
 
 // Headless Dear ImGui with an app in a temp dir, for testing ui components
-typedef struct {
+typedef struct gui_env_t {
     plat_path_t* dir;
     app_t* app;
     gui_t gui;
-    // Draws inside a full size window each frame
-    void (*draw)(gui_t* gui);
+    // Draws inside a full size window each frame, can be NULL
+    void (*draw)(struct gui_env_t* env);
+    // For the test's own state
+    void* ctx;
 } gui_env_t;
 
 static inline void gui_env_frame(gui_env_t* env) {
@@ -19,7 +21,9 @@ static inline void gui_env_frame(gui_env_t* env) {
     ImGui_SetNextWindowPos((ImVec2){0.0f, 0.0f}, ImGuiCond_Always);
     ImGui_SetNextWindowSize(env->gui.io->DisplaySize, ImGuiCond_Always);
     ImGui_Begin("main", NULL, ImGuiWindowFlags_NoTitleBar);
-    env->draw(&env->gui);
+    if(env->draw != NULL) {
+        env->draw(env);
+    }
     ImGui_End();
     ImGui_Render();
     ImVector_ImTextureDataPtr* textures = ImGui_GetDrawData()->Textures;
@@ -49,11 +53,12 @@ static inline void gui_env_key(gui_env_t* env, ImGuiKey key) {
     gui_env_frames(env, 2);
 }
 
-static inline void gui_env_init(gui_env_t* env, void (*draw)(gui_t* gui)) {
+static inline void gui_env_init(gui_env_t* env, void (*draw)(gui_env_t* env)) {
     env->dir = test_temp_dir_init();
     env->app = app_init(env->dir);
     env->gui = (gui_t){.app = env->app};
     env->draw = draw;
+    env->ctx = NULL;
     ImGui_CreateContext(NULL);
     env->gui.io = ImGui_GetIO();
     env->gui.style = ImGui_GetStyle();

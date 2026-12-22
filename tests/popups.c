@@ -1,17 +1,7 @@
 #define TEST_SUITE "popups"
-#include "test.h"
-
-#include "gui/ui/_ui.h"
-#include "gui/ui/ui.h"
+#include "gui_env.h"
 
 #include <dcimgui/dcimgui_internal.h>
-
-// ImGui without a window or renderer, enough to run the popups with fake input
-typedef struct {
-    plat_path_t* dir;
-    app_t* app;
-    gui_t gui;
-} popups_env_t;
 
 typedef struct {
     int32_t drawn;
@@ -23,61 +13,22 @@ typedef struct {
     ImVec2 size;
 } popup_state_t;
 
-static void popups_env_init(popups_env_t* env) {
-    env->dir = test_temp_dir_init();
-    env->app = app_init(env->dir);
-    env->gui = (gui_t){.app = env->app};
-    ImGui_CreateContext(NULL);
-    env->gui.io = ImGui_GetIO();
-    env->gui.style = ImGui_GetStyle();
-    env->gui.io->IniFilename = NULL;
-    env->gui.io->DisplaySize = (ImVec2){1280.0f, 720.0f};
-    env->gui.io->BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-    env->gui.fonts.base = env->gui.fonts.mono = ImFontAtlas_AddFontDefaultBitmap(
-        env->gui.io->Fonts,
-        NULL);
-    gui_ui_init(&env->gui);
-}
-
-static void popups_env_free(popups_env_t* env) {
-    gui_ui_free(&env->gui);
-    ImGui_DestroyContext(NULL);
-    app_free(env->app);
-    test_temp_dir_free(env->dir);
-}
-
-static void popups_env_frame(popups_env_t* env) {
-    env->gui.io->DeltaTime = 1.0f / 60.0f;
-    ImGui_NewFrame();
-    ImGui_Begin("main", NULL, ImGuiWindowFlags_None);
+static void popups_env_draw(gui_env_t* env) {
     gui_ui_popups(&env->gui);
-    ImGui_End();
-    ImGui_Render();
-    ImVector_ImTextureDataPtr* textures = ImGui_GetDrawData()->Textures;
-    for(int32_t i = 0; textures != NULL && i < textures->Size; i++) {
-        ImTextureData* texture = textures->Data[i];
-        if(texture->Status == ImTextureStatus_WantDestroy) {
-            ImTextureData_SetTexID(texture, 0);
-            ImTextureData_SetStatus(texture, ImTextureStatus_Destroyed);
-        } else if(texture->Status != ImTextureStatus_Destroyed) {
-            ImTextureData_SetTexID(texture, 1);
-            ImTextureData_SetStatus(texture, ImTextureStatus_OK);
-        }
-    }
 }
 
 // Popups need a couple of frames to settle their size and position
-static void popups_env_frames(popups_env_t* env) {
+static void popups_env_frames(gui_env_t* env) {
     for(int32_t i = 0; i < 4; i++) {
-        popups_env_frame(env);
+        gui_env_frame(env);
     }
 }
 
-static void popups_env_click(popups_env_t* env, float32_t x, float32_t y) {
+static void popups_env_click(gui_env_t* env, float32_t x, float32_t y) {
     ImGuiIO_AddMousePosEvent(env->gui.io, x, y);
-    popups_env_frame(env);
+    gui_env_frame(env);
     ImGuiIO_AddMouseButtonEvent(env->gui.io, 0, true);
-    popups_env_frame(env);
+    gui_env_frame(env);
     ImGuiIO_AddMouseButtonEvent(env->gui.io, 0, false);
     popups_env_frames(env);
 }
@@ -116,8 +67,8 @@ static gui_popup_params_t popup_params(const char* id, popup_state_t* state) {
 }
 
 TEST(content_closes) {
-    popups_env_t env;
-    popups_env_init(&env);
+    gui_env_t env;
+    gui_env_init(&env, popups_env_draw);
     popup_state_t state = {};
     gui_popup_params_t params = popup_params("a", &state);
     gui_ui_popup_push(&env.gui, &params);
@@ -131,13 +82,13 @@ TEST(content_closes) {
     CHECK_INT(state.drawn, 5);
     CHECK_INT(state.freed, 1);
     CHECK(!gui_ui_popup_is_open(&env.gui, "a"));
-    popups_env_free(&env);
+    gui_env_free(&env);
     CHECK_INT(state.freed, 1);
 }
 
 TEST(same_id_replaces) {
-    popups_env_t env;
-    popups_env_init(&env);
+    gui_env_t env;
+    gui_env_init(&env, popups_env_draw);
     popup_state_t first = {};
     popup_state_t second = {};
     gui_popup_params_t params = popup_params("a", &first);
@@ -150,13 +101,13 @@ TEST(same_id_replaces) {
     CHECK_INT(first.freed, 1);
     CHECK_INT(second.drawn, 4);
     CHECK_INT(second.freed, 0);
-    popups_env_free(&env);
+    gui_env_free(&env);
     CHECK_INT(second.freed, 1);
 }
 
 TEST(stacking) {
-    popups_env_t env;
-    popups_env_init(&env);
+    gui_env_t env;
+    gui_env_init(&env, popups_env_draw);
     popup_state_t bottom = {};
     popup_state_t top = {};
     gui_popup_params_t params = popup_params("bottom", &bottom);
@@ -174,25 +125,25 @@ TEST(stacking) {
     CHECK_INT(top.freed, 0);
     CHECK_INT(top.drawn, 8);
     CHECK(gui_ui_popup_is_open(&env.gui, "top"));
-    popups_env_free(&env);
+    gui_env_free(&env);
 }
 
 // Dear ImGui 1.93.0 failed an assert when dimming the background
 TEST(fractional_display_scale) {
-    popups_env_t env;
-    popups_env_init(&env);
+    gui_env_t env;
+    gui_env_init(&env, popups_env_draw);
     env.gui.io->DisplayFramebufferScale = (ImVec2){1.25f, 1.25f};
     popup_state_t state = {};
     const gui_popup_params_t params = popup_params(NULL, &state);
     gui_ui_popup_push(&env.gui, &params);
     popups_env_frames(&env);
     CHECK(state.drawn > 0);
-    popups_env_free(&env);
+    gui_env_free(&env);
 }
 
 TEST(weak_closes_outside) {
-    popups_env_t env;
-    popups_env_init(&env);
+    gui_env_t env;
+    gui_env_init(&env, popups_env_draw);
     popup_state_t weak = {};
     popup_state_t strong = {};
     gui_popup_params_t params = popup_params("weak", &weak);
@@ -213,47 +164,47 @@ TEST(weak_closes_outside) {
     CHECK(gui_ui_popup_is_open(&env.gui, "weak"));
     popups_env_click(&env, 5.0f, 5.0f);
     CHECK(!gui_ui_popup_is_open(&env.gui, "weak"));
-    popups_env_free(&env);
+    gui_env_free(&env);
 }
 
 TEST(weak_survives_click_that_opened_it) {
-    popups_env_t env;
-    popups_env_init(&env);
+    gui_env_t env;
+    gui_env_init(&env, popups_env_draw);
     popup_state_t state = {};
     ImGuiIO_AddMousePosEvent(env.gui.io, 5.0f, 5.0f);
-    popups_env_frame(&env);
+    gui_env_frame(&env);
     gui_popup_params_t params = popup_params("weak", &state);
     params.weak = true;
     gui_ui_popup_push(&env.gui, &params);
     ImGuiIO_AddMouseButtonEvent(env.gui.io, 0, true);
-    popups_env_frame(&env);
+    gui_env_frame(&env);
     CHECK(gui_ui_popup_is_open(&env.gui, "weak"));
-    popups_env_free(&env);
+    gui_env_free(&env);
 }
 
 TEST(weak_survives_click_that_opened_it_scaled) {
     const float32_t scales[] = {0.5f, 4.0f};
     for(size_t i = 0; i < ARRAY_LEN(scales); i++) {
-        popups_env_t env;
-        popups_env_init(&env);
+        gui_env_t env;
+        gui_env_init(&env, popups_env_draw);
         env.app->settings->interface_scaling = scales[i];
         gui_ui_apply_styles(&env.gui);
         popup_state_t state = {};
         ImGuiIO_AddMousePosEvent(env.gui.io, 5.0f, 5.0f);
-        popups_env_frame(&env);
+        gui_env_frame(&env);
         gui_popup_params_t params = popup_params("weak", &state);
         params.weak = true;
         gui_ui_popup_push(&env.gui, &params);
         ImGuiIO_AddMouseButtonEvent(env.gui.io, 0, true);
-        popups_env_frame(&env);
+        gui_env_frame(&env);
         CHECK(gui_ui_popup_is_open(&env.gui, "weak"));
-        popups_env_free(&env);
+        gui_env_free(&env);
     }
 }
 
 TEST(button) {
-    popups_env_t env;
-    popups_env_init(&env);
+    gui_env_t env;
+    gui_env_init(&env, popups_env_draw);
     popup_state_t state = {};
     const gui_popup_button_t buttons[] = {
         {.text = "Cancel"},
@@ -273,12 +224,12 @@ TEST(button) {
     CHECK_INT(state.clicked, 1);
     CHECK_INT(state.freed, 1);
     CHECK(!gui_ui_popup_is_open(&env.gui, "a"));
-    popups_env_free(&env);
+    gui_env_free(&env);
 }
 
 TEST(msgbox) {
-    popups_env_t env;
-    popups_env_init(&env);
+    gui_env_t env;
+    gui_env_init(&env, popups_env_draw);
     popup_state_t state = {};
     msgbox_t* msgbox = msgbox_init(MSGBOX_LEVEL_ERROR, "Error", "100% %s broken");
     m_string_set(msgbox->more, "Details");
@@ -287,13 +238,13 @@ TEST(msgbox) {
     popups_env_click(&env, 5.0f, 5.0f);
     CHECK_INT(gui_popup_ptr_list_size(env.gui.ui_state.popups), 1);
     CHECK_INT(state.freed, 0);
-    popups_env_free(&env);
+    gui_env_free(&env);
     CHECK_INT(state.freed, 1);
 }
 
 TEST(msgbox_keeps_size) {
-    popups_env_t env;
-    popups_env_init(&env);
+    gui_env_t env;
+    gui_env_init(&env, popups_env_draw);
     msgbox_t* msgbox = msgbox_init(MSGBOX_LEVEL_ERROR, "Error", "Something went wrong");
     m_string_set(msgbox->more, "Some details that are quite a bit longer than the message");
     gui_ui_msgbox_push(&env.gui, msgbox, NULL, 0, NULL, NULL);
@@ -317,11 +268,11 @@ TEST(msgbox_keeps_size) {
     popups_env_frames(&env);
     CHECK_FLOAT(window->Size.x, open.x);
     CHECK_FLOAT(window->Size.y, open.y);
-    popups_env_free(&env);
+    gui_env_free(&env);
 }
 
 // Buttons are right aligned, so the one before the last is left of it
-static void popups_env_click_second_last_button(popups_env_t* env, const char* last_text) {
+static void popups_env_click_second_last_button(gui_env_t* env, const char* last_text) {
     const ImGuiWindow* window = ImGui_GetTopMostPopupModal();
     const ImGuiStyle* style = env->gui.style;
     const float32_t last_width = ImGui_CalcTextSize(last_text).x + style->FramePadding.x * 2;
@@ -333,8 +284,8 @@ static void popups_env_click_second_last_button(popups_env_t* env, const char* l
 }
 
 TEST(games_remove_without_confirm) {
-    popups_env_t env;
-    popups_env_init(&env);
+    gui_env_t env;
+    gui_env_init(&env, popups_env_draw);
     env.app->settings->confirm_on_remove = false;
     game_t* game = app_game_create(env.app, 1);
 
@@ -345,12 +296,12 @@ TEST(games_remove_without_confirm) {
     plat_run_tick();
     CHECK(game_ptr_dict_get(env.app->games, 1) == NULL);
 
-    popups_env_free(&env);
+    gui_env_free(&env);
 }
 
 TEST(games_remove_confirm) {
-    popups_env_t env;
-    popups_env_init(&env);
+    gui_env_t env;
+    gui_env_init(&env, popups_env_draw);
     env.app->settings->confirm_on_remove = true;
     game_t* games[] = {app_game_create(env.app, 1), app_game_create(env.app, 2)};
 
@@ -379,5 +330,5 @@ TEST(games_remove_confirm) {
     popups_env_frames(&env);
     CHECK_INT(gui_popup_ptr_list_size(env.gui.ui_state.popups), 0);
 
-    popups_env_free(&env);
+    gui_env_free(&env);
 }

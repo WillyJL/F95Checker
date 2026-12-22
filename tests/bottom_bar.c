@@ -1,11 +1,11 @@
 #define TEST_SUITE "bottom_bar"
 #include "gui_env.h"
 
-static void bar_env_draw(gui_t* gui) {
+static void bar_env_draw(gui_env_t* env) {
     ImGui_BeginChild("list", (ImVec2){0.0f, -ImGui_GetFrameHeightWithSpacing()}, 0, 0);
-    gui_ui_games_list(gui);
+    gui_ui_games_list(&env->gui);
     ImGui_EndChild();
-    gui_ui_bottom_bar(gui);
+    gui_ui_bottom_bar(&env->gui);
 }
 
 static void bar_env_init(gui_env_t* env) {

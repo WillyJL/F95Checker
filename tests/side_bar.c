@@ -5,8 +5,8 @@
 
 static bool side_bar_open_all;
 
-static void side_bar_draw(gui_t* gui) {
-    gui_ui_side_bar(gui);
+static void side_bar_draw(gui_env_t* env) {
+    gui_ui_side_bar(&env->gui);
 
     // Opens every collapsing header of the settings for the next frame, appending to their child
     // window so the ids are the same
@@ -71,11 +71,11 @@ TEST(timestamp_format) {
     m_string_clear(bad);
 }
 
-static void hover_text_draw(gui_t* gui) {
+static void hover_text_draw(gui_env_t* env) {
     ImGui_BeginDisabled(true);
     ImGui_ButtonEx("Disabled", (ImVec2){100.0f, 100.0f});
     ImGui_EndDisabled();
-    gui_ui_hover_text(gui, "Why it's disabled", NULL, false);
+    gui_ui_hover_text(&env->gui, "Why it's disabled", NULL, false);
 }
 
 TEST(hover_text_when_disabled) {
