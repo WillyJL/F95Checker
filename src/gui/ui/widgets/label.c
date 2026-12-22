@@ -27,14 +27,14 @@ void gui_ui_label(gui_t* gui, label_ptr label, bool short_name) {
 }
 
 void gui_ui_game_labels(gui_t* gui, game_t* game, bool wrap, bool small, bool short_name) {
+    float32_t small_y = 0.0f;
     if(small) {
         // Centered on the line of normal text it's next to
         short_name = true;
         const float32_t line_height = ImGui_GetTextLineHeight();
         ImGui_PushFontFloat(gui->fonts.base, 14.0f);
         ImGui_BeginGroup();
-        ImGui_SetCursorPosY(
-            ImGui_GetCursorPosY() + (line_height - ImGui_GetTextLineHeight()) / 2.0f);
+        small_y = ImGui_GetCursorPosY() + (line_height - ImGui_GetTextLineHeight()) / 2.0f;
     }
     const float32_t pad = 2.0f * gui->style->FramePadding.x + gui->style->ItemSpacing.x;
     m_string_t text;
@@ -55,6 +55,10 @@ void gui_ui_game_labels(gui_t* gui, game_t* game, bool wrap, bool small, bool sh
                ImGui_CalcTextSize(m_string_get_cstr(text)).x + pad) {
                 ImGui_NewLine();
             }
+        }
+        // SameLine() goes back to where the line started
+        if(small) {
+            ImGui_SetCursorPosY(small_y);
         }
         gui_ui_label(gui, *label, short_name);
     }

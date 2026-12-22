@@ -213,3 +213,55 @@ TEST(icon_picker_match) {
     CHECK(!gui_ui_icon_picker_match(&heart, "hearts"));
     CHECK(!gui_ui_icon_picker_match(&heart, mdi_heart));
 }
+
+// Top of anything drawn since vtx_start with this color, FLT_MAX if nothing
+static float32_t widgets_color_top(int32_t vtx_start, ImColor4 color) {
+    const ImU32 col = ImGui_GetColorU32ImVec4(color);
+    const ImVector_ImDrawVert* vtx = &ImGui_GetWindowDrawList()->VtxBuffer;
+    float32_t top = FLT_MAX;
+    for(int32_t i = vtx_start; i < vtx->Size; i++) {
+        if(vtx->Data[i].col == col) top = MIN(top, vtx->Data[i].pos.y);
+    }
+    return top;
+}
+
+// Small labels are centered on the text before them, all of them and not only the first
+TEST(small_labels_aligned) {
+    gui_env_t env;
+    gui_env_init(&env, NULL);
+    game_t* game = app_game_create(env.app, 1);
+    const ImColor4 colors[] = {
+        {1.0f, 0.0f, 0.0f, 1.0f},
+        {0.0f, 1.0f, 0.0f, 1.0f},
+        {0.0f, 0.0f, 1.0f, 1.0f},
+    };
+    for(size_t i = 0; i < ARRAY_LEN(colors); i++) {
+        label_ptr label = app_label_create(env.app);
+        m_string_printf(label->name, "Label %zu", i);
+        label->color = colors[i];
+        app_game_label_add(env.app, game, label);
+    }
+
+    ImGui_NewFrame();
+    ImGui_SetNextWindowPos((ImVec2){0.0f, 0.0f}, ImGuiCond_Always);
+    ImGui_SetNextWindowSize(env.gui.io->DisplaySize, ImGuiCond_Always);
+    ImGui_Begin("main", NULL, ImGuiWindowFlags_NoTitleBar);
+    // Bigger text than the labels, like the game names they follow
+    ImGui_PushFontFloat(env.gui.fonts.base, 30.0f);
+    ImGui_TextUnformatted("Name");
+    ImGui_SameLine();
+    const int32_t vtx_start = ImGui_GetWindowDrawList()->VtxBuffer.Size;
+    gui_ui_game_labels(&env.gui, game, false, true, true);
+    float32_t tops[ARRAY_LEN(colors)];
+    for(size_t i = 0; i < ARRAY_LEN(colors); i++) {
+        tops[i] = widgets_color_top(vtx_start, colors[i]);
+    }
+    ImGui_PopFont();
+    ImGui_End();
+    ImGui_Render();
+    gui_env_free(&env);
+
+    CHECK(tops[0] < FLT_MAX);
+    CHECK_FLOAT(tops[1], tops[0]);
+    CHECK_FLOAT(tops[2], tops[0]);
+}
