@@ -101,8 +101,9 @@ static void gui_ui_msgbox_free(void* ctx) {
     free(state);
 }
 
-void gui_ui_msgbox_push(
+void gui_ui_msgbox_push_id(
     gui_t* gui,
+    const char* id,
     msgbox_t* msgbox,
     const gui_popup_button_t* buttons,
     size_t buttons_count,
@@ -118,6 +119,7 @@ void gui_ui_msgbox_push(
     // Has to be acknowledged with a button, so it isn't closable or weak
     const gui_popup_params_t params = {
         .title = m_string_get_cstr(msgbox->title),
+        .id = id,
         .content = gui_ui_msgbox_content,
         .ctx = state,
         .ctx_free = gui_ui_msgbox_free,
@@ -125,4 +127,14 @@ void gui_ui_msgbox_push(
         .buttons_count = buttons_count > 0 ? buttons_count : 1,
     };
     gui_ui_popup_push(gui, &params);
+}
+
+void gui_ui_msgbox_push(
+    gui_t* gui,
+    msgbox_t* msgbox,
+    const gui_popup_button_t* buttons,
+    size_t buttons_count,
+    void* ctx,
+    void (*ctx_free)(void* ctx)) {
+    gui_ui_msgbox_push_id(gui, NULL, msgbox, buttons, buttons_count, ctx, ctx_free);
 }

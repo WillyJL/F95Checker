@@ -29,6 +29,8 @@ typedef struct {
     void* ctx;
     // Can be NULL, called once the popup is gone
     void (*ctx_free)(void* ctx);
+    // Can be NULL, called when the user closes it, not when it's replaced or closed by the app
+    void (*on_close)(gui_t* gui, void* ctx);
     const gui_popup_button_t* buttons;
     size_t buttons_count;
     // Has a close button in the title bar
@@ -43,6 +45,7 @@ typedef struct {
     bool (*content)(gui_t* gui, void* ctx);
     void* ctx;
     void (*ctx_free)(void* ctx);
+    void (*on_close)(gui_t* gui, void* ctx);
     gui_popup_button_array_t buttons;
     bool closable;
     bool weak;
@@ -63,6 +66,15 @@ void gui_ui_popup_set_title(gui_t* gui, const char* id, const char* title);
 // Takes ownership of msgbox and ctx. With no buttons it gets an Ok button.
 void gui_ui_msgbox_push(
     gui_t* gui,
+    msgbox_t* msgbox,
+    const gui_popup_button_t* buttons,
+    size_t buttons_count,
+    void* ctx,
+    void (*ctx_free)(void* ctx));
+// Replaces the popup with the same id, like gui_ui_popup_push()
+void gui_ui_msgbox_push_id(
+    gui_t* gui,
+    const char* id,
     msgbox_t* msgbox,
     const gui_popup_button_t* buttons,
     size_t buttons_count,

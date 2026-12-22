@@ -39,6 +39,7 @@ void gui_ui_popup_push(gui_t* gui, const gui_popup_params_t* params) {
     popup->content = params->content;
     popup->ctx = params->ctx;
     popup->ctx_free = params->ctx_free;
+    popup->on_close = params->on_close;
     gui_popup_button_array_init(popup->buttons);
     for(size_t i = 0; i < params->buttons_count; i++) {
         gui_popup_button_array_push_back(popup->buttons, params->buttons[i]);
@@ -98,7 +99,7 @@ static void gui_ui_popup_buttons(gui_t* gui, gui_popup_t* popup) {
 }
 
 // Returns true if ImGui_EndPopup() is needed
-static bool gui_ui_popup_draw(gui_t* gui, gui_popup_t* popup) {
+static bool gui_ui_popup_draw_inner(gui_t* gui, gui_popup_t* popup) {
     const char* label = m_string_get_cstr(popup->label);
     if(!ImGui_IsPopupOpen(label, ImGuiPopupFlags_None)) {
         ImGui_OpenPopup(label, ImGuiPopupFlags_None);
@@ -143,6 +144,14 @@ static bool gui_ui_popup_draw(gui_t* gui, gui_popup_t* popup) {
         ImGui_CloseCurrentPopup();
     }
     return true;
+}
+
+static bool gui_ui_popup_draw(gui_t* gui, gui_popup_t* popup) {
+    const bool begun = gui_ui_popup_draw_inner(gui, popup);
+    if(popup->closed && popup->on_close != NULL) {
+        popup->on_close(gui, popup->ctx);
+    }
+    return begun;
 }
 
 void gui_ui_popups_init(gui_t* gui) {

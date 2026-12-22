@@ -380,3 +380,67 @@ TEST(about) {
     CHECK(fits);
     CHECK(closed);
 }
+
+static void popup_on_close(gui_t* gui, void* ctx) {
+    UNUSED(gui);
+    popup_state_t* state = ctx;
+    state->clicked += 100;
+}
+
+TEST(on_close) {
+    gui_env_t env;
+    gui_env_init(&env, popups_env_draw);
+    popup_state_t replaced = {};
+    popup_state_t closed_by_app = {};
+    popup_state_t closed_by_user = {};
+
+    gui_popup_params_t params = popup_params("a", &replaced);
+    params.on_close = popup_on_close;
+    gui_ui_popup_push(&env.gui, &params);
+    popups_env_frames(&env);
+    params = popup_params("a", &closed_by_app);
+    params.on_close = popup_on_close;
+    gui_ui_popup_push(&env.gui, &params);
+    popups_env_frames(&env);
+    gui_ui_popup_close(&env.gui, "a");
+    popups_env_frames(&env);
+
+    params = popup_params("b", &closed_by_user);
+    params.on_close = popup_on_close;
+    params.weak = true;
+    gui_ui_popup_push(&env.gui, &params);
+    popups_env_frames(&env);
+    gui_env_key(&env, ImGuiKey_Escape);
+    popups_env_frames(&env);
+
+    gui_env_free(&env);
+    CHECK_INT(replaced.clicked, 0);
+    CHECK_INT(closed_by_app.clicked, 0);
+    CHECK_INT(closed_by_user.clicked, 100);
+    CHECK_INT(closed_by_user.freed, 1);
+}
+
+TEST(msgbox_id_replaces) {
+    gui_env_t env;
+    gui_env_init(&env, popups_env_draw);
+    gui_ui_msgbox_push_id(
+        &env.gui,
+        "m",
+        msgbox_init(MSGBOX_LEVEL_INFO, "A", "a"),
+        NULL,
+        0,
+        NULL,
+        NULL);
+    gui_ui_msgbox_push_id(
+        &env.gui,
+        "m",
+        msgbox_init(MSGBOX_LEVEL_INFO, "B", "b"),
+        NULL,
+        0,
+        NULL,
+        NULL);
+    popups_env_frames(&env);
+    const size_t count = gui_popup_ptr_list_size(env.gui.ui_state.popups);
+    gui_env_free(&env);
+    CHECK_INT(count, 1);
+}
