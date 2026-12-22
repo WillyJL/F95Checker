@@ -27,7 +27,7 @@ static void gui_ui_side_bar_time_format(
         app_setting_changed(gui->app, column);
     }
     if(ImGui_BeginPopupContextItemEx(context_id, ImGuiPopupFlags_MouseButtonRight)) {
-        if(gui_ui_text_context(gui, format)) {
+        if(gui_ui_text_context(gui, format, true)) {
             app_setting_changed(gui->app, column);
         }
         ImGui_EndPopup();

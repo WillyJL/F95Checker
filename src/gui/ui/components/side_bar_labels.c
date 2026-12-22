@@ -133,7 +133,7 @@ static void gui_ui_side_bar_label_row(
     }
     snprintf(id, sizeof(id), "###label_name_%d_context", label->id);
     if(ImGui_BeginPopupContextItemEx(id, ImGuiPopupFlags_MouseButtonRight)) {
-        if(gui_ui_text_context(gui, label->name)) {
+        if(gui_ui_text_context(gui, label->name, true)) {
             app_label_changed(gui->app, label, DB_LABELS_COLUMN_name);
         }
         if(ImGui_Selectable(mdi_trash_can_outline " Remove")) {

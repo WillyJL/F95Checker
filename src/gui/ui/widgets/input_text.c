@@ -31,13 +31,32 @@ bool gui_ui_input_text(
         str);
 }
 
-bool gui_ui_text_context(gui_t* gui, m_string_ptr str) {
+bool gui_ui_input_text_multiline(
+    gui_t* gui,
+    const char* label,
+    m_string_ptr str,
+    ImVec2 size,
+    ImGuiInputTextFlags flags) {
+    UNUSED(gui);
+
+    return ImGui_InputTextMultilineEx(
+        label,
+        (char*)m_string_get_cstr(str),
+        m_string_capacity(str),
+        size,
+        flags | ImGuiInputTextFlags_CallbackResize,
+        gui_ui_input_text_resize_callback,
+        str);
+}
+
+bool gui_ui_text_context(gui_t* gui, m_string_ptr str, bool editable) {
     UNUSED(gui);
 
     bool changed = false;
     if(ImGui_Selectable(mdi_content_copy " Copy")) {
         ImGui_SetClipboardText(m_string_get_cstr(str));
     }
+    if(!editable) return false;
     if(ImGui_Selectable(mdi_content_paste " Paste")) {
         const char* clipboard = ImGui_GetClipboardText();
         if(clipboard != NULL) {

@@ -42,8 +42,14 @@ bool gui_ui_input_text(
     const char* hint,
     m_string_ptr str,
     ImGuiInputTextFlags flags);
-// Right click menu for text, true if it changed
-bool gui_ui_text_context(gui_t* gui, m_string_ptr str);
+bool gui_ui_input_text_multiline(
+    gui_t* gui,
+    const char* label,
+    m_string_ptr str,
+    ImVec2 size,
+    ImGuiInputTextFlags flags);
+// Right click menu for text, true if it changed. Not editable only allows copying.
+bool gui_ui_text_context(gui_t* gui, m_string_ptr str, bool editable);
 // With strftime() in local time, or "Bad format!" like Python
 void gui_ui_time_format(const char* format, time_t time, m_string_ptr out);
 // Empty for 0, like Python

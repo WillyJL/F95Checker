@@ -268,6 +268,7 @@ void gui_ui_side_bar(gui_t* gui) {
     gui_ui_side_bar_images(gui);
     gui_ui_side_bar_interface(gui);
     gui_ui_side_bar_labels(gui);
+    gui_ui_side_bar_manage(gui);
     gui_ui_side_bar_background(gui);
 
     // TODO: donor DDL downloads

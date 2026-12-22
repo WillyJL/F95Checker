@@ -42,7 +42,7 @@ TEST(draws_all_sections) {
     // A table for each opened section plus the background one
     const int32_t tables = ImGui_GetCurrentContext()->Tables.Buf.Size;
     gui_env_free(&env);
-    CHECK_INT(tables, 6);
+    CHECK_INT(tables, 7);
 }
 
 TEST(timestamp_format) {
