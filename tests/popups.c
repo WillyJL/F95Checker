@@ -354,3 +354,29 @@ TEST(tag_highlights) {
     CHECK(typed);
     CHECK(closed);
 }
+
+TEST(about) {
+    gui_env_t env;
+    gui_env_init(&env, popups_env_draw);
+    gui_ui_about_open(&env.gui);
+    popups_env_frames(&env);
+    const bool opened = gui_ui_popup_is_open(&env.gui, "about");
+
+    // Text wraps inside the popup instead of growing it past the window
+    ImGuiWindow* popup = NULL;
+    ImGuiContext* ctx = ImGui_GetCurrentContext();
+    for(int32_t i = 0; i < ctx->Windows.Size; i++) {
+        if(strstr(ctx->Windows.Data[i]->Name, "###popup_about") != NULL) {
+            popup = ctx->Windows.Data[i];
+        }
+    }
+    const bool fits = popup != NULL && popup->Size.x <= env.gui.io->DisplaySize.x;
+
+    gui_env_key(&env, ImGuiKey_Escape);
+    popups_env_frames(&env);
+    const bool closed = !gui_ui_popup_is_open(&env.gui, "about");
+    gui_env_free(&env);
+    CHECK(opened);
+    CHECK(fits);
+    CHECK(closed);
+}

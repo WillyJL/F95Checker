@@ -2,6 +2,7 @@
 
 #include "../../gui.h"
 
+void gui_ui_about_open(gui_t* gui);
 void gui_ui_bottom_bar(gui_t* gui);
 // NULL for the selected games
 void gui_ui_game_context_menu(gui_t* gui, game_t* game);

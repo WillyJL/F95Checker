@@ -314,7 +314,7 @@ void gui_ui_draw(gui_t* gui) {
 
     ImGui_SetCursorScreenPos((ImVec2){text_x - _3, text_y});
     if(ImGui_InvisibleButton("###status_text", (ImVec2){text_size.x + _6, text_size.y + _3}, 0)) {
-        // TODO: about popup
+        gui_ui_about_open(gui);
     } else if(ImGui_IsItemClickedEx(ImGuiMouseButton_Middle)) {
         // TODO: open the F95zone host
     }
