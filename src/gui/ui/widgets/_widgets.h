@@ -29,6 +29,9 @@ void gui_ui_game_remove_button(gui_t* gui, game_t* game);
 void gui_ui_game_status(gui_t* gui, game_t* game);
 void gui_ui_game_score(gui_t* gui, game_t* game);
 void gui_ui_game_type(gui_t* gui, game_t* game);
+// Shows hover_text in a tooltip when the last item or this text is hovered. Text can be NULL to use
+// the last item, force shows it regardless.
+void gui_ui_hover_text(gui_t* gui, const char* hover_text, const char* text, bool force);
 // Updates value while clicking or dragging, true once let go so it can be saved. Negative shows
 // no stars, for setting many at once.
 bool gui_ui_rating(gui_t* gui, const char* id, float32_t* value);
@@ -41,3 +44,5 @@ bool gui_ui_input_text(
     ImGuiInputTextFlags flags);
 // Right click menu for text, true if it changed
 bool gui_ui_text_context(gui_t* gui, m_string_ptr str);
+// Empty for 0, like Python
+void gui_ui_timestamp_format(gui_t* gui, timestamp_t timestamp, m_string_ptr out);
