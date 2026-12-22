@@ -178,3 +178,27 @@ void db_do_delete_game_timeline_events(db_t* db, game_id_t game_id) {
 
     m_string_clear(sql);
 }
+
+void db_do_move_game_timeline_events(db_t* db, game_id_t old_id, game_id_t new_id) {
+    int32_t res;
+    m_string_t sql;
+    m_string_init_printf(
+        sql,
+        "UPDATE %s SET game_id=? WHERE game_id=?",
+        db_timeline_events_table.name);
+    sqlite3_stmt* stmt;
+    res = sqlite3_prepare_v2(db->conn, m_string_get_cstr(sql), -1, &stmt, NULL);
+    db_assert(db, res, SQLITE_OK, "sqlite3_prepare_v2()");
+
+    res = sqlite3_bind_int(stmt, 1, new_id);
+    db_assert(db, res, SQLITE_OK, "sqlite3_bind_int()");
+    res = sqlite3_bind_int(stmt, 2, old_id);
+    db_assert(db, res, SQLITE_OK, "sqlite3_bind_int()");
+
+    res = sqlite3_step(stmt);
+    db_assert(db, res, SQLITE_DONE, "sqlite3_step()");
+
+    res = sqlite3_finalize(stmt);
+    db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
+    m_string_clear(sql);
+}

@@ -579,6 +579,14 @@ void db_delete_game(db_t* db, game_id_t id) {
     db_send_message_async(db, message);
 }
 
+void db_change_game_id(db_t* db, game_id_t old_id, game_id_t new_id) {
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_CHANGE_GAME_ID,
+        .change_game_id = {.old_id = old_id, .new_id = new_id},
+    };
+    db_send_message_async(db, message);
+}
+
 game_timeline_event_ptr db_create_game_timeline_event(
     db_t* db,
     game_t* game,
@@ -705,6 +713,9 @@ static bool db_handle_message(db_t* db, db_message_t* message) {
     case DB_MESSAGE_TYPE_DELETE_GAME:
         db_do_delete_game(db, message->delete.game);
         break;
+    case DB_MESSAGE_TYPE_CHANGE_GAME_ID:
+        db_do_change_game_id(db, message->change_game_id.old_id, message->change_game_id.new_id);
+        break;
 
     case DB_MESSAGE_TYPE_CREATE_GAME_TIMELINE_EVENT:
         *message->create.game_timeline_event.out = db_do_create_game_timeline_event(
@@ -750,6 +761,7 @@ static bool db_message_can_batch(const db_message_t* message) {
     case DB_MESSAGE_TYPE_SAVE_COLUMN:
     case DB_MESSAGE_TYPE_CREATE_GAME:
     case DB_MESSAGE_TYPE_DELETE_GAME:
+    case DB_MESSAGE_TYPE_CHANGE_GAME_ID:
     case DB_MESSAGE_TYPE_CREATE_GAME_TIMELINE_EVENT:
     case DB_MESSAGE_TYPE_CREATE_TAB:
     case DB_MESSAGE_TYPE_DELETE_TAB:

@@ -20,6 +20,7 @@ typedef enum : uint8_t {
     DB_MESSAGE_TYPE_LOAD_GAMES,
     DB_MESSAGE_TYPE_CREATE_GAME,
     DB_MESSAGE_TYPE_DELETE_GAME,
+    DB_MESSAGE_TYPE_CHANGE_GAME_ID,
 
     DB_MESSAGE_TYPE_CREATE_GAME_TIMELINE_EVENT,
 
@@ -109,6 +110,10 @@ typedef struct {
             tab_id_t tab;
             label_id_t label;
         } delete;
+        struct {
+            game_id_t old_id;
+            game_id_t new_id;
+        } change_game_id;
     };
 } db_message_t;
 #define M_OPL_db_message_t() M_POD_OPLIST
@@ -176,10 +181,12 @@ game_timeline_event_ptr db_do_create_game_timeline_event(
     game_timeline_event_type_t type,
     m_string_list_ptr arguments);
 void db_do_delete_game_timeline_events(db_t* db, game_id_t game_id);
+void db_do_move_game_timeline_events(db_t* db, game_id_t old_id, game_id_t new_id);
 
 void db_do_load_games(db_t* db, game_ptr_dict_ptr games, label_list_ptr labels, tab_list_ptr tabs);
 game_t* db_do_create_game(db_t* db, game_id_t id);
 void db_do_delete_game(db_t* db, game_id_t id);
+void db_do_change_game_id(db_t* db, game_id_t old_id, game_id_t new_id);
 
 void db_do_load_labels(db_t* db, label_list_ptr labels);
 void db_do_create_label(db_t* db, label_ptr label);

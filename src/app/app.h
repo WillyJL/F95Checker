@@ -52,6 +52,10 @@ void app_cookies_clear(app_t* app);
 game_t* app_game_create(app_t* app, game_id_t id);
 void app_game_changed(app_t* app, game_t* game, db_games_column_t column);
 void app_game_delete(app_t* app, game_t* game);
+// Gets a new custom id and drops the downloads, like Python
+void app_game_make_custom(app_t* app, game_t* game);
+// Takes the id from the thread in its url, returns why it can't or NULL if it worked
+const char* app_game_make_f95zone(app_t* app, game_t* game);
 // NULL for the first tab
 void app_games_move_to_tab(app_t* app, game_t* const* games, size_t count, tab_ptr tab);
 // Threads already in the library are skipped, the names of the added and duplicate games are

@@ -26,6 +26,8 @@ void db_save_game(db_t* db, game_t* game, db_games_column_t column);
 // Negative id creates a custom game
 game_t* db_create_game(db_t* db, game_id_t id);
 void db_delete_game(db_t* db, game_id_t id);
+// Also moves the game's timeline events
+void db_change_game_id(db_t* db, game_id_t old_id, game_id_t new_id);
 
 game_timeline_event_ptr db_create_game_timeline_event(
     db_t* db,

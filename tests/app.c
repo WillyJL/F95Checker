@@ -342,6 +342,51 @@ TEST(games_move_to_tab) {
     fixture_free(&f);
 }
 
+TEST(game_custom_conversion) {
+    fixture_t f;
+    fixture_init(&f);
+    game_t* game = app_game_create(f.app, 5);
+    // Gets -1, custom ids go below it
+    app_game_create(f.app, -1);
+    game_download_t download;
+    game_download_init(download);
+    game_download_list_push_back_move(game->downloads, &download);
+    app_game_add_timeline_event(f.app, game, GAME_TIMELINE_EVENT_LAUNCHED, NULL);
+
+    app_game_make_custom(f.app, game);
+    const game_id_t custom_id = game->id;
+    CHECK_INT(custom_id, -2);
+    CHECK(game->custom);
+    CHECK(game_download_list_empty_p(game->downloads));
+    CHECK(fixture_game(&f, 5) == NULL);
+    CHECK(fixture_game(&f, -2) == game);
+
+    // Bad urls and urls of other games are refused
+    m_string_set(game->url, "https://example.com");
+    const char* invalid = app_game_make_f95zone(f.app, game);
+    app_game_create(f.app, 7);
+    m_string_set(game->url, "https://f95zone.to/threads/other.7/");
+    const char* taken = app_game_make_f95zone(f.app, game);
+    CHECK(invalid != NULL);
+    CHECK(taken != NULL);
+    CHECK(game->custom);
+
+    m_string_set(game->url, "https://f95zone.to/threads/game.9/");
+    CHECK(app_game_make_f95zone(f.app, game) == NULL);
+    CHECK_INT(game->id, 9);
+    CHECK(!game->custom);
+    CHECK_INT(game->status, GAME_STATUS_UNCHECKED);
+
+    // The timeline moves with it
+    fixture_reopen(&f);
+    game = fixture_game(&f, 9);
+    CHECK(game != NULL && !game->custom);
+    CHECK(fixture_game(&f, custom_id) == NULL);
+    CHECK_INT(game_timeline_event_list_size(game->timeline_events), 1);
+
+    fixture_free(&f);
+}
+
 TEST(game_delete) {
     fixture_t f;
     fixture_init(&f);
