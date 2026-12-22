@@ -50,7 +50,10 @@ void gui_ui_game_versions_format(
 static void gui_ui_game_name_extras(gui_t* gui, game_t* game) {
     const bool* enabled = gui->ui_state.columns_enabled;
 
-    // TODO: labels
+    if(!label_ptr_list_empty_p(game->labels)) {
+        ImGui_SameLine();
+        gui_ui_game_labels(gui, game, false, true, true);
+    }
     if(enabled[GAMES_LIST_COLUMN_STATUS_AFTER_NAME] && game->status != GAME_STATUS_NORMAL) {
         ImGui_SameLine();
         gui_ui_game_status(gui, game);

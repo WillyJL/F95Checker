@@ -16,6 +16,9 @@ void gui_ui_game_finished_checkbox(gui_t* gui, game_t* game, const char* label);
 // Adds the timeline event and saves, if it changed
 void gui_ui_game_set_installed(gui_t* gui, game_t* game, bool installed);
 void gui_ui_game_installed_checkbox(gui_t* gui, game_t* game, const char* label);
+// Small is for next to a line of text, and implies short names
+void gui_ui_game_labels(gui_t* gui, game_t* game, bool wrap, bool small, bool short_name);
+void gui_ui_game_tags(gui_t* gui, game_t* game);
 void gui_ui_game_last_launched(gui_t* gui, game_t* game);
 void gui_ui_game_last_updated(gui_t* gui, game_t* game);
 void gui_ui_game_launch_button(gui_t* gui, game_t* game);
@@ -29,6 +32,16 @@ void gui_ui_game_remove_button(gui_t* gui, game_t* game);
 void gui_ui_game_status(gui_t* gui, game_t* game);
 void gui_ui_game_score(gui_t* gui, game_t* game);
 void gui_ui_game_type(gui_t* gui, game_t* game);
+// Short shows the initials, and the full name when hovered
+void gui_ui_label(gui_t* gui, label_ptr label, bool short_name);
+// Change highlight cycles through the highlights with right click
+void gui_ui_tag(gui_t* gui, game_tag_t tag, bool quick_filter, bool change_highlight);
+bool gui_ui_tag_search_match(game_tag_t tag, const char* search);
+// All tags matching the search, wrapped
+void gui_ui_tags_search(gui_t* gui, const char* search, bool quick_filter, bool change_highlight);
+// NULL for the first tab
+void gui_ui_tab(gui_t* gui, tab_ptr tab);
+void gui_ui_tab_name(gui_t* gui, tab_ptr tab, m_string_ptr out);
 // Shows hover_text in a tooltip when the last item or this text is hovered. Text can be NULL to use
 // the last item, force shows it regardless.
 void gui_ui_hover_text(gui_t* gui, const char* hover_text, const char* text, bool force);

@@ -122,3 +122,84 @@ TEST(set_finished_installed_events) {
     CHECK(!updated);
     CHECK(empty);
 }
+
+typedef struct {
+    gui_env_t env;
+    ImVec2 center;
+} tag_env_t;
+
+static void tag_draw(gui_env_t* env) {
+    tag_env_t* t = env->ctx;
+    gui_ui_tag(&env->gui, GAME_TAG_2DCG, false, true);
+    const ImVec2 min = ImGui_GetItemRectMin();
+    const ImVec2 max = ImGui_GetItemRectMax();
+    t->center = (ImVec2){(min.x + max.x) / 2.0f, (min.y + max.y) / 2.0f};
+}
+
+static void tag_right_click(tag_env_t* t) {
+    gui_env_frame(&t->env);
+    ImGuiIO_AddMousePosEvent(t->env.gui.io, t->center.x, t->center.y);
+    gui_env_frame(&t->env);
+    ImGuiIO_AddMouseButtonEvent(t->env.gui.io, ImGuiMouseButton_Right, true);
+    gui_env_frame(&t->env);
+    ImGuiIO_AddMouseButtonEvent(t->env.gui.io, ImGuiMouseButton_Right, false);
+    gui_env_frame(&t->env);
+}
+
+// Right click goes through every highlight and back to none
+TEST(tag_highlight_cycle) {
+    tag_env_t t = {};
+    gui_env_init(&t.env, tag_draw);
+    t.env.ctx = &t;
+    tag_highlight_t* highlight = &t.env.app->settings->tags_highlights[GAME_TAG_2DCG];
+
+    tag_highlight_t seen[4];
+    for(size_t i = 0; i < ARRAY_LEN(seen); i++) {
+        tag_right_click(&t);
+        seen[i] = *highlight;
+    }
+    const tag_highlight_t other = t.env.app->settings->tags_highlights[GAME_TAG_3DCG];
+
+    gui_env_free(&t.env);
+    CHECK_INT(seen[0], TAG_HIGHLIGHT_POSITIVE);
+    CHECK_INT(seen[1], TAG_HIGHLIGHT_NEGATIVE);
+    CHECK_INT(seen[2], TAG_HIGHLIGHT_CRITICAL);
+    CHECK_INT(seen[3], TAG_HIGHLIGHT_NONE);
+    CHECK_INT(other, TAG_HIGHLIGHT_NONE);
+}
+
+TEST(tag_search_match) {
+    CHECK(gui_ui_tag_search_match(GAME_TAG_ANAL_SEX, ""));
+    CHECK(gui_ui_tag_search_match(GAME_TAG_ANAL_SEX, "anal sex"));
+    CHECK(gui_ui_tag_search_match(GAME_TAG_ANAL_SEX, "anal-sex"));
+    CHECK(gui_ui_tag_search_match(GAME_TAG_ANAL_SEX, "L S"));
+    CHECK(gui_ui_tag_search_match(GAME_TAG_ANAL_SEX, "sex"));
+    CHECK(!gui_ui_tag_search_match(GAME_TAG_ANAL_SEX, "sexy"));
+    CHECK(!gui_ui_tag_search_match(GAME_TAG_ANAL_SEX, "anal_sex"));
+}
+
+TEST(tab_name) {
+    gui_env_t env;
+    gui_env_init(&env, NULL);
+    m_string_t name;
+    m_string_init(name);
+
+    gui_ui_tab_name(&env.gui, NULL, name);
+    const bool is_default = strstr(m_string_get_cstr(name), "Default") != NULL;
+    env.app->settings->default_tab_is_new = true;
+    gui_ui_tab_name(&env.gui, NULL, name);
+    const bool is_new = strstr(m_string_get_cstr(name), "New") != NULL;
+    tab_ptr tab = app_tab_create(env.app);
+    gui_ui_tab_name(&env.gui, tab, name);
+    const bool unnamed = strstr(m_string_get_cstr(name), TAB_DEF_NAME) != NULL;
+    m_string_set(tab->name, "Mine");
+    gui_ui_tab_name(&env.gui, tab, name);
+    const bool named = strstr(m_string_get_cstr(name), "Mine") != NULL;
+
+    m_string_clear(name);
+    gui_env_free(&env);
+    CHECK(is_default);
+    CHECK(is_new);
+    CHECK(unnamed);
+    CHECK(named);
+}

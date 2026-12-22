@@ -38,12 +38,8 @@ void gui_ui_tab_bar(gui_t* gui) {
         // First (Default/New) tab
         games_count = game_ptr_array_size(*game_index_get(gui->ui_state.game_index, TAB_ID_NULL));
         if(games_count != 0 || !gui->app->settings->hide_empty_tabs) {
-            m_string_printf(
-                str,
-                "%s (%zu)###tab_" XSTR(TAB_ID_NULL),
-                gui->app->settings->default_tab_is_new ? mdi_alert_decagram " New" :
-                                                         mdi_heart_box " Default",
-                games_count);
+            gui_ui_tab_name(gui, NULL, str);
+            m_string_cat_printf(str, " (%zu)###tab_" XSTR(TAB_ID_NULL), games_count);
             if(ImGui_BeginTabItem(
                    m_string_get_cstr(str),
                    NULL,
@@ -73,13 +69,8 @@ void gui_ui_tab_bar(gui_t* gui) {
                 ImGui_PushStyleColor4(ImGuiCol_TabHovered, (*tab)->color);
                 ImGui_PushStyleColor4(ImGuiCol_Text, gui_ui_color_text(gui, (*tab)->color));
             }
-            m_string_printf(
-                str,
-                "%s %s (%zu)###tab_%d",
-                m_string_get_cstr((*tab)->icon),
-                m_string_get_cstr((*tab)->name),
-                games_count,
-                (*tab)->id);
+            gui_ui_tab_name(gui, *tab, str);
+            m_string_cat_printf(str, " (%zu)###tab_%d", games_count, (*tab)->id);
             if(ImGui_BeginTabItem(
                    m_string_get_cstr(str),
                    NULL,
