@@ -44,5 +44,7 @@ bool gui_ui_input_text(
     ImGuiInputTextFlags flags);
 // Right click menu for text, true if it changed
 bool gui_ui_text_context(gui_t* gui, m_string_ptr str);
+// With strftime() in local time, or "Bad format!" like Python
+void gui_ui_time_format(const char* format, time_t time, m_string_ptr out);
 // Empty for 0, like Python
 void gui_ui_timestamp_format(gui_t* gui, timestamp_t timestamp, m_string_ptr out);
