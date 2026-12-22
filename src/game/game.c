@@ -140,3 +140,24 @@ void game_free(game_t* game) {
 
     free(game);
 }
+
+void game_unknown_tags_join(game_ptr_dict_ptr games, m_string_ptr out) {
+    m_string_reset(out);
+    m_string_list_t seen;
+    m_string_list_init(seen);
+    for each(const game_ptr_dict_itref_t*, pair, game_ptr_dict_t, games) {
+        for each(m_string_t*, tag, m_string_list_t, pair->value->unknown_tags) {
+            bool dupe = false;
+            for each(m_string_t*, other, m_string_list_t, seen) {
+                dupe = dupe || m_string_equal_p(*tag, *other);
+            }
+            if(dupe) continue;
+            m_string_list_push_back(seen, *tag);
+            if(!m_string_empty_p(out)) {
+                m_string_push_back(out, '\n');
+            }
+            m_string_cat(out, *tag);
+        }
+    }
+    m_string_list_clear(seen);
+}

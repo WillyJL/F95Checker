@@ -147,3 +147,6 @@ void game_selection_range(game_selection_t* selection, game_ptr_array_ptr shown,
 void game_selection_toggle_all(game_selection_t* selection, game_ptr_array_ptr shown);
 // Deselects games that aren't shown anymore
 void game_selection_prune(game_selection_t* selection, game_ptr_array_ptr shown);
+
+// Unknown tags of all games, each once, one per line
+void game_unknown_tags_join(game_ptr_dict_ptr games, m_string_ptr out);

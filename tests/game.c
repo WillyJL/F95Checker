@@ -90,6 +90,33 @@ TEST(playtime_format) {
     }
 }
 
+TEST(unknown_tags_join) {
+    game_ptr_dict_t games;
+    game_ptr_dict_init(games);
+    game_t* a = game_init();
+    game_t* b = game_init();
+    m_string_set(*m_string_list_push_back_new(a->unknown_tags), "x");
+    m_string_set(*m_string_list_push_back_new(a->unknown_tags), "y");
+    m_string_set(*m_string_list_push_back_new(b->unknown_tags), "y");
+    game_ptr_dict_set_at(games, 1, a);
+    game_ptr_dict_set_at(games, 2, b);
+    m_string_t out;
+    m_string_init(out);
+
+    game_unknown_tags_join(games, out);
+    // Dict order isn't fixed, so check each is there once
+    const bool lines = m_string_size(out) == 3 && m_string_get_char(out, 1) == '\n';
+    const bool both = m_string_search_cstr(out, "x") != M_STRING_FAILURE &&
+                      m_string_search_cstr(out, "y") != M_STRING_FAILURE;
+
+    m_string_clear(out);
+    game_ptr_dict_clear(games);
+    game_free(a);
+    game_free(b);
+    CHECK(lines);
+    CHECK(both);
+}
+
 TEST(url_format) {
     game_t* game = game_init();
     m_string_set(game->name, "Some Game");
