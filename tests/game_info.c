@@ -52,6 +52,38 @@ TEST(carousel) {
     CHECK(closed);
 }
 
+static float32_t game_info_window_height(gui_env_t* env) {
+    ImGuiWindow* window = ImGui_FindWindowByName(game_info_title(env));
+    return window != NULL ? window->Size.y : 0.0f;
+}
+
+// Same height for every game like Python, so the carousel doesn't shift things around
+TEST(full_height) {
+    gui_env_t env;
+    gui_env_init(&env, game_info_draw);
+    game_ptr_array_t shown;
+    game_ptr_array_init(shown);
+    game_ptr_array_push_back(shown, game_info_game(&env, 1, "Short"));
+    game_t* tall = game_info_game(&env, 2, "Tall");
+    for(int32_t i = 0; i < 100; i++) {
+        m_string_cat_cstr(tall->description, "Line\n");
+    }
+    game_ptr_array_push_back(shown, tall);
+
+    gui_ui_game_info_open(&env.gui, *game_ptr_array_get(shown, 0), shown);
+    gui_env_frames(&env, 3);
+    const float32_t short_height = game_info_window_height(&env);
+    gui_env_key(&env, ImGuiKey_RightArrow);
+    gui_env_frames(&env, 2);
+    const float32_t tall_height = game_info_window_height(&env);
+    const float32_t expected = env.gui.io->DisplaySize.y * 0.9f;
+
+    game_ptr_array_clear(shown);
+    gui_env_free(&env);
+    CHECK(short_height == expected);
+    CHECK(tall_height == expected);
+}
+
 // Every tab with all kinds of data, hovering everything finds no two items with the same id
 static void game_info_sweep(bool custom) {
     gui_env_t env;

@@ -46,6 +46,7 @@ void gui_ui_popup_push(gui_t* gui, const gui_popup_params_t* params) {
     }
     popup->closable = params->closable;
     popup->weak = params->weak;
+    popup->full_height = params->full_height;
     popup->closed = false;
     gui_popup_ptr_list_push_back(gui->ui_state.popups, popup);
     PLAT_LOG_T(PFX, "Opened popup '%s'", m_string_get_cstr(popup->label));
@@ -107,7 +108,7 @@ static bool gui_ui_popup_draw_inner(gui_t* gui, gui_popup_t* popup) {
 
     const ImVec2 size = gui->io->DisplaySize;
     ImGui_SetNextWindowSizeConstraints(
-        (ImVec2){0.0f, 0.0f},
+        (ImVec2){0.0f, popup->full_height ? size.y * 0.9f : 0.0f},
         (ImVec2){size.x * 0.9f, size.y * 0.9f},
         NULL,
         NULL);

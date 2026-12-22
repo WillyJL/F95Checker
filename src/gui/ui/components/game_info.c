@@ -1305,5 +1305,7 @@ void gui_ui_game_info_open(gui_t* gui, game_t* game, game_ptr_array_ptr carousel
             .ctx_free = gui_ui_game_info_free,
             .closable = true,
             .weak = true,
+            // Like Python, also keeps the cover the same height
+            .full_height = true,
         });
 }

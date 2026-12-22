@@ -37,6 +37,8 @@ typedef struct {
     bool closable;
     // Closes with escape or by clicking outside of it
     bool weak;
+    // As tall as popups can be, so content doesn't shift when it changes
+    bool full_height;
 } gui_popup_params_t;
 
 typedef struct {
@@ -49,6 +51,7 @@ typedef struct {
     gui_popup_button_array_t buttons;
     bool closable;
     bool weak;
+    bool full_height;
     // Freed only after drawing all popups, they can be closed from their own or another's callbacks
     bool closed;
 } gui_popup_t;
