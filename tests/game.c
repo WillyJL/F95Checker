@@ -152,3 +152,25 @@ TEST(url_format) {
     m_string_clear(plain);
     m_string_clear(bbcode);
 }
+
+TEST(timeline_event_format) {
+    game_timeline_event_t event;
+    game_timeline_event_init(event);
+    m_string_t out;
+    m_string_init(out);
+
+    event->type = GAME_TIMELINE_EVENT_CHANGED_VERSION;
+    m_string_list_push_back(event->arguments, M_STRING_CTE("1.0"));
+    game_timeline_event_format(&event, out);
+    CHECK_MSTR(out, "Version changed from \"1.0\" to \"?\"");
+    m_string_list_push_back(event->arguments, M_STRING_CTE("2.0"));
+    m_string_list_push_back(event->arguments, M_STRING_CTE("extra"));
+    game_timeline_event_format(&event, out);
+    CHECK_MSTR(out, "Version changed from \"1.0\" to \"2.0\"");
+    event->type = GAME_TIMELINE_EVENT_ADDED;
+    game_timeline_event_format(&event, out);
+    CHECK_MSTR(out, "Added to the library");
+
+    m_string_clear(out);
+    game_timeline_event_clear(event);
+}

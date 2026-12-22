@@ -216,7 +216,6 @@ size_t game_tags_sorted(const game_tag_t** out) {
 }
 
 const game_timeline_event_type_info_t game_timeline_event_type[] = {
-    // FIXME: update format specifiers for sprintf
     [GAME_TIMELINE_EVENT_ADDED] =
         {
             .name = "Added",
@@ -507,3 +506,22 @@ const game_type_info_t game_type[] = {
             .category = GAME_CATEGORY_MISC,
         },
 };
+
+void game_timeline_event_format(const game_timeline_event_t* event, m_string_ptr out) {
+    m_string_reset(out);
+    m_string_list_it_t arg;
+    m_string_list_it(arg, (*event)->arguments);
+    for(const char* c = game_timeline_event_type[(*event)->type].template; *c != '\0'; c++) {
+        if(c[0] != '{' || c[1] != '}') {
+            m_string_push_back(out, *c);
+            continue;
+        }
+        c++;
+        if(m_string_list_end_p(arg)) {
+            m_string_push_back(out, '?');
+        } else {
+            m_string_cat(out, *m_string_list_cref(arg));
+            m_string_list_next(arg);
+        }
+    }
+}

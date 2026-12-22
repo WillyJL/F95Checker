@@ -271,6 +271,9 @@ M_TUPLE_DEF2(
         M_OPL_timestamp_t(),                \
         M_OPL_m_string_list_t())
 
+// The template filled with the arguments, missing ones are shown as ? like Python
+void game_timeline_event_format(const game_timeline_event_t* event, m_string_ptr out);
+
 M_LIST_DUALF_DEF(game_timeline_event_list, game_timeline_event_t)
 #define M_OPL_game_timeline_event_list_t() \
     M_LIST_DUALF_OPLIST(game_timeline_event_list, M_OPL_game_timeline_event_t())
