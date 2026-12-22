@@ -182,3 +182,18 @@ TEST(status_names) {
     }
     CHECK_STR(game_status[GAME_STATUS_ON_HOLD].name, "OnHold");
 }
+
+// Every valid type once, grouped by category
+TEST(types_ordered) {
+    size_t valid = 0;
+    for(game_type_t type = 1; type < _GAME_TYPE_MAX; type++) {
+        valid += game_type_is_valid(type);
+    }
+    CHECK_INT(game_types_ordered_count, valid);
+    CHECK_INT(game_types_ordered[0], GAME_TYPE_ADRIFT);
+    for(size_t i = 1; i < game_types_ordered_count; i++) {
+        CHECK(
+            game_type[game_types_ordered[i - 1]].category <=
+            game_type[game_types_ordered[i]].category);
+    }
+}

@@ -318,6 +318,9 @@ typedef struct {
     game_category_t category;
 } game_type_info_t;
 extern const game_type_info_t game_type[];
+extern const game_type_t game_types_ordered[];
+extern const size_t game_types_ordered_count;
+extern const char* const game_category_name[];
 
 // Ids have gaps, so check the table too
 static inline bool game_type_is_valid(int64_t type) {

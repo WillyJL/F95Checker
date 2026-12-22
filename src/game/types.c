@@ -514,6 +514,26 @@ const game_type_info_t game_type[] = {
         },
 };
 
+// In Python's order, grouped by category
+const game_type_t game_types_ordered[] = {
+    GAME_TYPE_ADRIFT,     GAME_TYPE_FLASH,     GAME_TYPE_GODOT,    GAME_TYPE_HTML,
+    GAME_TYPE_JAVA,       GAME_TYPE_OTHERS,    GAME_TYPE_QSP,      GAME_TYPE_RAGS,
+    GAME_TYPE_RENPY,      GAME_TYPE_RPGM,      GAME_TYPE_TADS,     GAME_TYPE_UNITY,
+    GAME_TYPE_UNREAL_ENG, GAME_TYPE_WEBGL,     GAME_TYPE_WOLF_RPG, GAME_TYPE_GIF,
+    GAME_TYPE_VIDEO,      GAME_TYPE_CG,        GAME_TYPE_COMICS,   GAME_TYPE_MANGA,
+    GAME_TYPE_PINUP,      GAME_TYPE_CHEAT_MOD, GAME_TYPE_MOD,      GAME_TYPE_README,
+    GAME_TYPE_REQUEST,    GAME_TYPE_TOOL,      GAME_TYPE_TUTORIAL, GAME_TYPE_MISC,
+    GAME_TYPE_UNCHECKED,  GAME_TYPE_UNKNOWN,
+};
+const size_t game_types_ordered_count = ARRAY_LEN(game_types_ordered);
+
+const char* const game_category_name[] = {
+    [GAME_CATEGORY_GAMES] = "Games",
+    [GAME_CATEGORY_ANIMATIONS] = "Animations",
+    [GAME_CATEGORY_COMICS] = "Comics",
+    [GAME_CATEGORY_MISC] = "Misc",
+};
+
 void game_timeline_event_format(const game_timeline_event_t* event, m_string_ptr out) {
     m_string_reset(out);
     m_string_list_it_t arg;
