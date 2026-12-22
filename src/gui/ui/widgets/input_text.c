@@ -39,7 +39,10 @@ bool gui_ui_input_text_multiline(
     ImGuiInputTextFlags flags) {
     UNUSED(gui);
 
-    return ImGui_InputTextMultilineEx(
+    // Its frame and child window use the same id, which Dear ImGui reports as a conflict when
+    // checking all items in debug builds
+    ImGui_PushItemFlag(ImGuiItemFlags_AllowDuplicateId, true);
+    const bool changed = ImGui_InputTextMultilineEx(
         label,
         (char*)m_string_get_cstr(str),
         m_string_capacity(str),
@@ -47,6 +50,8 @@ bool gui_ui_input_text_multiline(
         flags | ImGuiInputTextFlags_CallbackResize,
         gui_ui_input_text_resize_callback,
         str);
+    ImGui_PopItemFlag();
+    return changed;
 }
 
 bool gui_ui_text_context(gui_t* gui, m_string_ptr str, bool editable) {

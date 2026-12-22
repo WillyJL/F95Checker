@@ -9,6 +9,11 @@
 // FreeType instead of stb_truetype, for color emoji and better hinting
 #define IMGUI_ENABLE_FREETYPE
 
+// Mark all items with conflicting ids, not just hovered ones. Slower, so only in debug builds.
+#ifndef NDEBUG
+#define IMGUI_DEBUG_HIGHLIGHT_ALL_ID_CONFLICTS
+#endif
+
 // Max amount of items for ListClipper before 32bit int coordinates cause issues
 #define IMGUI_LISTCLIPPER_MAX (1'000'000)
 

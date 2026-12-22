@@ -37,6 +37,8 @@ static void gui_ui_msgbox_more(
         MIN(text_size.x + padding, gui->io->DisplaySize.x * 0.8f - icon_width),
         MIN(text_size.y + padding, gui->io->DisplaySize.y * 0.7f - message_height),
     };
+    // Same as gui_ui_input_text_multiline(), its parts share an id
+    ImGui_PushItemFlag(ImGuiItemFlags_AllowDuplicateId, true);
     ImGui_InputTextMultilineEx(
         "###more_info",
         (char*)text,
@@ -45,6 +47,7 @@ static void gui_ui_msgbox_more(
         ImGuiInputTextFlags_ReadOnly,
         NULL,
         NULL);
+    ImGui_PopItemFlag();
     if(ImGui_BeginPopupContextItem()) {
         if(ImGui_Selectable(mdi_content_copy " Copy")) {
             ImGui_SetClipboardText(text);

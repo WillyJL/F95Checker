@@ -5,6 +5,8 @@
 #include "gui/ui/_ui.h"
 #include "gui/ui/ui.h"
 
+#include <dcimgui/dcimgui_internal.h>
+
 // Headless Dear ImGui with an app in a temp dir, for testing ui components
 typedef struct gui_env_t {
     plat_path_t* dir;
@@ -26,6 +28,17 @@ static inline void gui_env_frame(gui_env_t* env) {
     }
     ImGui_End();
     ImGui_Render();
+    // Highlighted when submitted twice in the same frame, which is checked for every item in debug
+    const ImGuiStorage* conflicts = &ImGui_GetCurrentContext()->DebugDrawIdConflictsHighlightSet;
+    for(int32_t i = 0; i < conflicts->Data.Size; i++) {
+        if(conflicts->Data.Data[i].val_i == ImGui_GetFrameCount()) {
+            test_fail(
+                __FILE__,
+                __LINE__,
+                "Conflicting ImGui id 0x%08X",
+                conflicts->Data.Data[i].key);
+        }
+    }
     ImVector_ImTextureDataPtr* textures = ImGui_GetDrawData()->Textures;
     for(int32_t i = 0; textures != NULL && i < textures->Size; i++) {
         ImTextureData* texture = textures->Data[i];

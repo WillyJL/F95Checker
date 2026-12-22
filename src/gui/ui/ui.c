@@ -25,6 +25,11 @@ void gui_ui_init(gui_t* gui) {
     gui->ui_state.add_box_valid = false;
     gui->ui_state.game_hitbox_click = false;
     gui->ui_state.default_style = *gui->style;
+#ifdef NDEBUG
+    // Programmer errors are for us, users can't do anything about them
+    gui->io->ConfigDebugHighlightIdConflicts = false;
+    gui->io->ConfigErrorRecoveryEnableTooltip = false;
+#endif
     gui_ui_popups_init(gui);
 }
 
