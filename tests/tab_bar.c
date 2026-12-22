@@ -75,3 +75,41 @@ TEST(close_confirm) {
     CHECK(kept);
     CHECK_INT(popups, 1);
 }
+
+static void tab_bar_draw(gui_env_t* env) {
+    gui_ui_tab_bar(&env->gui);
+    gui_ui_games_list(&env->gui);
+}
+
+// Games can move to a tab made in the same frame, before the index knows about it
+TEST(new_tab_with_games) {
+    gui_env_t env;
+    gui_env_init(&env, tab_bar_draw);
+    game_t* game = app_game_create(env.app, 1);
+    gui_env_frames(&env, 2);
+    tab_ptr tab = app_tab_create(env.app);
+    app_games_move_to_tab(env.app, &game, 1, tab);
+    env.app->settings->display_tab = tab;
+    gui_env_frames(&env, 3);
+    const bool shown = env.gui.ui_state.current_tab == tab;
+    gui_env_free(&env);
+    CHECK(shown);
+}
+
+// Closing the last tab hides the tab bar, which then can't switch away from it
+TEST(close_shown_tab) {
+    gui_env_t env;
+    gui_env_init(&env, tab_bar_draw);
+    tab_ptr tab = app_tab_create(env.app);
+    game_t* game = app_game_create(env.app, 1);
+    app_games_move_to_tab(env.app, &game, 1, tab);
+    env.app->settings->display_tab = tab;
+    gui_env_frames(&env, 3);
+    const bool shown = env.gui.ui_state.current_tab == tab;
+    app_tab_delete(env.app, tab);
+    gui_env_frames(&env, 3);
+    const bool back = env.gui.ui_state.current_tab == NULL;
+    gui_env_free(&env);
+    CHECK(shown);
+    CHECK(back);
+}

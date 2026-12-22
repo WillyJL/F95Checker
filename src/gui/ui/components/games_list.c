@@ -330,20 +330,18 @@ void gui_ui_games_list(gui_t* gui) {
     if(gui_ui_games_list_begin(gui, true, true, -bottom_bar_height)) {
         gui_ui_games_sync_scroll(gui);
 
-        tab_id_t tab_id = gui->ui_state.current_tab == NULL ? TAB_ID_NULL :
-                                                              gui->ui_state.current_tab->id;
-        game_ptr_array_ptr game_array = *game_index_get(gui->ui_state.game_index, tab_id);
+        // Just rebuilt, missing only if the tab bar didn't run after the shown tab closed
+        game_ptr_array_t* shown = gui_ui_shown_games(gui);
+        game_ptr_array_ptr game_array = shown != NULL ? *shown : NULL;
+        const size_t games_count = game_array != NULL ? game_ptr_array_size(game_array) : 0;
 
         gui_row_highlight_array_reset(gui->ui_state.row_highlights);
         ImGuiListClipper clipper = {0};
-        ImGuiListClipper_Begin(
-            &clipper,
-            game_ptr_array_size(game_array),
-            ImGui_GetFrameHeightWithSpacing());
+        ImGuiListClipper_Begin(&clipper, games_count, ImGui_GetFrameHeightWithSpacing());
 
         while(ImGuiListClipper_Step(&clipper)) {
             for(int32_t clip_i = clipper.DisplayStart;
-                clip_i < clipper.DisplayEnd && clip_i < (int32_t)game_ptr_array_size(game_array);
+                clip_i < clipper.DisplayEnd && clip_i < (int32_t)games_count;
                 clip_i++) {
                 ImGui_TableNextRow();
                 gui_ui_game_row(gui, *game_ptr_array_get(game_array, clip_i), game_array);
