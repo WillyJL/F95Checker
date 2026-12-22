@@ -70,3 +70,28 @@ TEST(timestamp_format) {
     m_string_clear(year);
     m_string_clear(bad);
 }
+
+static void hover_text_draw(gui_t* gui) {
+    ImGui_BeginDisabled(true);
+    ImGui_ButtonEx("Disabled", (ImVec2){100.0f, 100.0f});
+    ImGui_EndDisabled();
+    gui_ui_hover_text(gui, "Why it's disabled", NULL, false);
+}
+
+TEST(hover_text_when_disabled) {
+    gui_env_t env;
+    gui_env_init(&env, hover_text_draw);
+    gui_env_frame(&env);
+    const ImVec2 padding = env.gui.style->WindowPadding;
+    ImGuiIO_AddMousePosEvent(env.gui.io, padding.x + 50.0f, padding.y + 50.0f);
+    gui_env_frames(&env, 3);
+
+    bool tooltip = false;
+    ImGuiContext* ctx = ImGui_GetCurrentContext();
+    for(int32_t i = 0; i < ctx->Windows.Size; i++) {
+        const ImGuiWindow* window = ctx->Windows.Data[i];
+        tooltip = tooltip || (strncmp(window->Name, "##Tooltip", 9) == 0 && window->Active);
+    }
+    gui_env_free(&env);
+    CHECK(tooltip);
+}
