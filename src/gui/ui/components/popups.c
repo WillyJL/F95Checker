@@ -131,6 +131,7 @@ static bool gui_ui_popup_draw_inner(gui_t* gui, gui_popup_t* popup) {
     }
 
     ImGui_BeginGroup();
+    gui->ui_state.popup_keep_weak = false;
     if(popup->content(gui, popup->ctx)) {
         popup->closed = true;
     }
@@ -141,7 +142,7 @@ static bool gui_ui_popup_draw_inner(gui_t* gui, gui_popup_t* popup) {
         gui_ui_popup_buttons(gui, popup);
     }
 
-    if(popup->weak && gui_ui_should_close_weak_modal(gui)) {
+    if(popup->weak && !gui->ui_state.popup_keep_weak && gui_ui_should_close_weak_modal(gui)) {
         popup->closed = true;
     }
     if(popup->closed) {

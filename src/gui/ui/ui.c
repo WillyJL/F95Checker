@@ -34,6 +34,10 @@ void gui_ui_init(gui_t* gui) {
     gui->ui_state.previews_dragging = false;
     gui->ui_state.previews_grabbing_scrollbar = false;
     gui->ui_state.previews_resizing = false;
+    gui->ui_state.viewer_index = 0;
+    gui->ui_state.viewer_zoom = 1.0f;
+    gui->ui_state.viewer_open = false;
+    gui->ui_state.popup_keep_weak = false;
     gui->ui_state.default_style = *gui->style;
 #ifdef NDEBUG
     // Programmer errors are for us, users can't do anything about them

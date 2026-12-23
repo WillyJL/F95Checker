@@ -1,7 +1,8 @@
 #include "../_ui.h"
 #include "gui/images.h"
 
-#define GAME_INFO_POPUP_ID "game_info"
+#define GAME_INFO_POPUP_ID  "game_info"
+#define GAME_INFO_VIEWER_ID "###fullscreen_viewer"
 
 typedef struct {
     app_t* app;
@@ -1238,8 +1239,8 @@ static void gui_ui_game_info_image_zoom(
     ImGui_EndTooltip();
 }
 
-// Whole cover at its aspect ratio, up to a part of the popup's height
-static void gui_ui_game_info_image(gui_t* gui, game_t* game) {
+// Whole cover at its aspect ratio, up to a part of the popup's height. True when clicked.
+static bool gui_ui_game_info_image(gui_t* gui, game_t* game) {
     const ImVec2 avail = ImGui_GetContentRegionAvail();
     const float32_t rounding = gui_ui_size(gui, gui->app->settings->style_corner_radius);
     const float32_t out_height = MAX(
@@ -1261,12 +1262,15 @@ static void gui_ui_game_info_image(gui_t* gui, game_t* game) {
         (ImVec2){pos.x + (out_width - size.x) / 2.0f, pos.y + (out_height - size.y) / 2.0f});
     const ImVec2 image_pos = ImGui_GetCursorScreenPos();
     gui_ui_game_image(gui, game, size, rounding, ImDrawFlags_RoundCornersAll);
-    if(ImGui_IsItemHovered(ImGuiHoveredFlags_None) && gui->app->settings->zoom_enabled) {
+    const bool clicked = ImGui_IsItemClicked();
+    if(!clicked && ImGui_IsItemHovered(ImGuiHoveredFlags_None) &&
+       gui->app->settings->zoom_enabled) {
         gui_ui_game_info_image_zoom(gui, game, image_pos, size, rounding);
     }
     gui_ui_game_info_image_context(gui, game);
     ImGui_SetCursorPos((ImVec2){pos.x, pos.y + out_height});
     ImGui_Spacing();
+    return clicked;
 }
 
 // Python's resizing by dragging the gallery's scrollbar down, the height while dragging
@@ -1421,6 +1425,224 @@ static size_t gui_ui_game_info_previews(gui_t* gui, game_t* game) {
     return clicked;
 }
 
+static void gui_ui_game_info_viewer_cycle(gui_t* gui, int32_t diff, size_t count) {
+    gui->ui_state.viewer_index = (size_t)((int64_t)gui->ui_state.viewer_index + (int64_t)count +
+                                          diff) %
+                                 count;
+    gui->ui_state.viewer_zoom = 1.0f;
+}
+
+// Horizontal scrolling goes through them, vertical zooms, like Python
+static void gui_ui_game_info_viewer_wheel(gui_t* gui, size_t count) {
+    float32_t wheel_h = gui->io->MouseWheelH;
+    if(wheel_h == 0.0f && gui->io->KeyShift) {
+        wheel_h = gui->io->MouseWheel;
+    }
+    if(wheel_h != 0.0f) {
+        gui_ui_game_info_viewer_cycle(gui, wheel_h > 0.0f ? -1 : +1, count);
+        // One at a time with smooth scrolling too
+        gui->window_state.scroll_energy = (ImVec2){0.0f, 0.0f};
+    } else if(gui->io->MouseWheel != 0.0f) {
+        gui->ui_state.viewer_zoom = MAX(
+            gui->ui_state.viewer_zoom + gui->io->MouseWheel / 2.5f,
+            1.0f);
+    }
+}
+
+// Fitted to the screen and zoomed towards the mouse like Python, past the image's edges it's empty
+static void gui_ui_game_info_viewer_image(gui_t* gui, SDL_GPUTexture* texture, ImVec2 image_size) {
+    const ImVec2 size = gui->io->DisplaySize;
+    const float32_t ratio = size.x / size.y;
+    const float32_t image_ratio = image_size.x / image_size.y;
+    ImVec2 uv_min = {0.0f, 0.0f};
+    ImVec2 uv_max = {1.0f, 1.0f};
+    if(image_ratio >= ratio) {
+        const float32_t span = image_ratio / ratio;
+        uv_min.y = 0.5f - span / 2.0f;
+        uv_max.y = 0.5f + span / 2.0f;
+    } else {
+        const float32_t span = ratio / image_ratio;
+        uv_min.x = 0.5f - span / 2.0f;
+        uv_max.x = 0.5f + span / 2.0f;
+    }
+    const float32_t zoom = gui->ui_state.viewer_zoom;
+    const ImVec2 mouse = gui->io->MousePos;
+    const float32_t off_x = mouse.x / size.x * (zoom - 1.0f);
+    const float32_t off_y = mouse.y / size.y * (zoom - 1.0f);
+    uv_min = (ImVec2){(uv_min.x + off_x) / zoom, (uv_min.y + off_y) / zoom};
+    uv_max = (ImVec2){(uv_max.x + off_x) / zoom, (uv_max.y + off_y) / zoom};
+    ImVec2 min = {0.0f, 0.0f};
+    ImVec2 max = size;
+    ImDrawFlags flags = ImDrawFlags_RoundCornersNone;
+    if(gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags)) {
+        ImDrawList_AddImageEx(
+            ImGui_GetWindowDrawList(),
+            (ImTextureRef){._TexID = (ImTextureID)(uintptr_t)texture},
+            min,
+            max,
+            uv_min,
+            uv_max,
+            IM_COL32_WHITE);
+    }
+    ImGui_Dummy(size);
+}
+
+// The cover or a preview, nothing while it's loading
+static void gui_ui_game_info_viewer_current(gui_t* gui, game_t* game) {
+    const ImVec2 size = gui->io->DisplaySize;
+    const size_t index = gui->ui_state.viewer_index;
+    ImVec2 image_size;
+    SDL_GPUTexture* texture = NULL;
+    if(index == 0) {
+        if(gui_images_use(gui, game->id, NULL) != GUI_IMAGE_LOADING) {
+            texture = gui_images_texture(gui, game->id, &image_size);
+            if(texture == NULL) {
+                // Says why it's missing
+                gui_ui_game_image(gui, game, size, 0.0f, ImDrawFlags_RoundCornersNone);
+                return;
+            }
+        }
+    } else {
+        const app_preview_t* item = *app_preview_ptr_array_cget(
+            app_game_previews(gui->app, game->id)->items,
+            index - 1);
+        const char* error = m_string_get_cstr(item->error);
+        if(error[0] == '\0' && !m_string_empty_p(item->file)) {
+            gui_images_use_preview(gui, game->id, index - 1, &error);
+            texture = gui_images_texture_preview(gui, game->id, index - 1, &image_size);
+        }
+        if(texture == NULL && error[0] != '\0') {
+            gui_ui_image_error(gui, "Image error!", error, size);
+        }
+    }
+    if(texture != NULL) {
+        gui_ui_game_info_viewer_image(gui, texture, image_size);
+    } else {
+        ImGui_Dummy(size);
+    }
+}
+
+// Clickable arrows on the sides and the counter at the bottom, like Python. True if an arrow was
+// clicked.
+static bool gui_ui_game_info_viewer_nav(gui_t* gui, size_t count) {
+    const ImVec2 size = gui->io->DisplaySize;
+    ImDrawList* draw_list = ImGui_GetWindowDrawList();
+    const ImVec2 mouse = gui->io->MousePos;
+    // The click that opened it from the cover must not also hit an arrow
+    const bool clicked = ImGui_IsMouseClicked(ImGuiMouseButton_Left) && !ImGui_IsWindowAppearing();
+    const float32_t margin = gui_ui_size(gui, 20.0f);
+
+    // Same look as the carousel arrows of the info popup
+    ImGui_PushFont(gui->fonts.big);
+    const ImVec2 arrow_size = ImGui_CalcTextSize(mdi_arrow_left_drop_circle);
+    const float32_t y = (size.y - arrow_size.y) / 2.0f;
+    const ImU32 dim = ImGui_GetColorU32ImVec4(gui->app->settings->style_text_dim);
+    const struct {
+        int32_t diff;
+        const char* icon;
+        float32_t x;
+    } arrows[] = {
+        {-1, mdi_arrow_left_drop_circle, margin},
+        {+1, mdi_arrow_right_drop_circle, size.x - margin - arrow_size.x},
+    };
+    bool nav_clicked = false;
+    for(size_t i = 0; i < ARRAY_LEN(arrows); i++) {
+        ImDrawList_AddText(draw_list, (ImVec2){arrows[i].x, y}, dim, arrows[i].icon);
+        const bool hovered = arrows[i].x <= mouse.x && mouse.x <= arrows[i].x + arrow_size.x &&
+                             y <= mouse.y && mouse.y <= y + arrow_size.y;
+        if(hovered && clicked) {
+            nav_clicked = true;
+            gui_ui_game_info_viewer_cycle(gui, arrows[i].diff, count);
+        }
+    }
+    ImGui_PopFont();
+
+    ImGui_PushFont(gui->fonts.bold);
+    char counter[48];
+    snprintf(counter, sizeof(counter), "%zu / %zu", gui->ui_state.viewer_index + 1, count);
+    const ImVec2 counter_size = ImGui_CalcTextSize(counter);
+    const float32_t padding = gui_ui_size(gui, 8.0f);
+    const ImVec2 pos = {(size.x - counter_size.x) / 2.0f, size.y - margin - counter_size.y};
+    ImDrawList_AddRectFilledEx(
+        draw_list,
+        (ImVec2){pos.x - padding * 1.5f, pos.y - padding},
+        (ImVec2){pos.x + counter_size.x + padding * 1.5f, pos.y + counter_size.y + padding},
+        IM_COL32(0, 0, 0, 128),
+        counter_size.y / 2.0f + padding,
+        ImDrawFlags_None);
+    ImDrawList_AddText(
+        draw_list,
+        pos,
+        ImGui_GetColorU32ImVec4(gui->app->settings->style_text),
+        counter);
+    ImGui_PopFont();
+    return nav_clicked;
+}
+
+// Python's fullscreen viewer of the cover and previews, opened by clicking them or with space
+static void gui_ui_game_info_viewer(gui_t* gui, game_t* game, size_t open) {
+    bool start = open > 0;
+    if(start) {
+        gui->ui_state.viewer_index = open - 1;
+    }
+    const bool is_open = ImGui_IsPopupOpen(GAME_INFO_VIEWER_ID, ImGuiPopupFlags_None);
+    // Closed by ImGui, like with escape through keyboard navigation
+    if(gui->ui_state.viewer_open && !is_open) {
+        gui->ui_state.popup_keep_weak = true;
+    }
+    gui->ui_state.viewer_open = is_open;
+    if(!is_open && ImGui_IsKeyPressedEx(ImGuiKey_Space, false) && gui_ui_is_topmost(gui) &&
+       !ImGui_IsAnyItemActive()) {
+        start = true;
+        gui->ui_state.viewer_index = 0;
+    }
+    if(start) {
+        gui->ui_state.viewer_zoom = 1.0f;
+        ImGui_OpenPopup(GAME_INFO_VIEWER_ID, ImGuiPopupFlags_None);
+    }
+    if(!ImGui_IsPopupOpen(GAME_INFO_VIEWER_ID, ImGuiPopupFlags_None)) return;
+
+    ImGui_SetNextWindowPos((ImVec2){0.0f, 0.0f}, ImGuiCond_Always);
+    ImGui_SetNextWindowSize(gui->io->DisplaySize, ImGuiCond_Always);
+    ImGui_SetNextWindowBgAlpha(0.75f);
+    ImGui_PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0.0f);
+    ImGui_PushStyleVarImVec2(ImGuiStyleVar_WindowPadding, (ImVec2){0.0f, 0.0f});
+    if(ImGui_BeginPopup(
+           GAME_INFO_VIEWER_ID,
+           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+        gui->ui_state.viewer_open = true;
+        const app_previews_t* previews = app_game_previews(gui->app, game->id);
+        const size_t count = 1 +
+                             (previews != NULL ? app_preview_ptr_array_size(previews->items) : 0);
+        gui->ui_state.viewer_index = MIN(gui->ui_state.viewer_index, count - 1);
+        bool close = false;
+        if(gui_ui_is_topmost(gui) && !ImGui_IsAnyItemActive()) {
+            if(ImGui_IsKeyPressed(ImGuiKey_LeftArrow)) {
+                gui_ui_game_info_viewer_cycle(gui, -1, count);
+            }
+            if(ImGui_IsKeyPressed(ImGuiKey_RightArrow)) {
+                gui_ui_game_info_viewer_cycle(gui, +1, count);
+            }
+            close = ImGui_IsKeyPressedEx(ImGuiKey_Escape, false) ||
+                    (ImGui_IsKeyPressedEx(ImGuiKey_Space, false) && !start);
+        }
+        if(!ImGui_IsWindowAppearing() && ImGui_IsWindowHovered(ImGuiHoveredFlags_None)) {
+            gui_ui_game_info_viewer_wheel(gui, count);
+        }
+        ImGui_SetCursorScreenPos((ImVec2){0.0f, 0.0f});
+        gui_ui_game_info_viewer_current(gui, game);
+        const bool image_clicked = ImGui_IsItemClicked();
+        const bool nav_clicked = count > 1 && gui_ui_game_info_viewer_nav(gui, count);
+        if(close || (image_clicked && !nav_clicked)) {
+            ImGui_CloseCurrentPopup();
+            gui->ui_state.viewer_open = false;
+            gui->ui_state.popup_keep_weak = true;
+        }
+        ImGui_EndPopup();
+    }
+    ImGui_PopStyleVarEx(2);
+}
+
 static bool gui_ui_game_info_content(gui_t* gui, void* ctx) {
     gui_game_info_t* info = ctx;
     game_t* const* found = game_ptr_dict_get(gui->app->games, info->id);
@@ -1430,9 +1652,12 @@ static bool gui_ui_game_info_content(gui_t* gui, void* ctx) {
     ImGui_PushIDInt(game->id);
 
     ImGui_IndentEx(gui->style->ScrollbarSize);
-    // TODO: fullscreen viewer
-    gui_ui_game_info_image(gui, game);
-    gui_ui_game_info_previews(gui, game);
+    size_t viewer = gui_ui_game_info_image(gui, game) ? 1 : 0;
+    const size_t preview = gui_ui_game_info_previews(gui, game);
+    if(preview > 0) {
+        viewer = preview + 1;
+    }
+    gui_ui_game_info_viewer(gui, game, viewer);
     ImGui_PushTextWrapPos(ImGui_GetCursorPosX() + gui_ui_game_info_width(gui));
 
     ImGui_PushFont(gui->fonts.big);

@@ -100,6 +100,13 @@ typedef struct gui_t {
         bool previews_dragging;
         bool previews_grabbing_scrollbar;
         bool previews_resizing;
+        // Fullscreen viewer of the info popup, 0 is the cover and the previews come after it
+        size_t viewer_index;
+        float32_t viewer_zoom;
+        bool viewer_open;
+        // Set by a popup's content to keep it open if weak this frame, like when the same click
+        // or key closed something inside it
+        bool popup_keep_weak;
         // Stays after a successful refresh until the bar fills up, in place of Python's half second
         // wait, so short refreshes don't cut the animation
         bool refresh_bar_shown;

@@ -336,3 +336,94 @@ TEST(previews) {
     CHECK(unloaded);
     CHECK(forgotten);
 }
+
+static void game_info_click(gui_env_t* env, ImVec2 pos) {
+    ImGuiIO_AddMousePosEvent(env->gui.io, pos.x, pos.y);
+    gui_env_frame(env);
+    ImGuiIO_AddMouseButtonEvent(env->gui.io, 0, true);
+    gui_env_frame(env);
+    ImGuiIO_AddMouseButtonEvent(env->gui.io, 0, false);
+    gui_env_frames(env, 2);
+}
+
+static void game_info_wheel(gui_env_t* env, float32_t x, float32_t y) {
+    ImGuiIO_AddMouseWheelEvent(env->gui.io, x, y);
+    gui_env_frames(env, 2);
+}
+
+TEST(viewer) {
+    gui_env_t env;
+    gui_env_init(&env, game_info_draw);
+    for(int32_t i = 0; i < 5000 && !env.app->images_loaded; i++) {
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    env.app->settings->previews_enabled = true;
+    game_ptr_array_t shown;
+    game_ptr_array_init(shown);
+    game_t* game = game_info_game(&env, 1, "First");
+    const char* const samples[] = {"sample.png", "sample.jpg"};
+    game_info_previews(&env, game, samples, ARRAY_LEN(samples));
+    game_ptr_array_push_back(shown, game);
+    game_ptr_array_push_back(shown, game_info_game(&env, 2, "Second"));
+    gui_ui_game_info_open(&env.gui, game, shown);
+    game_info_previews_ready(&env, 1, ARRAY_LEN(samples));
+    const ImVec2 center = {env.gui.io->DisplaySize.x / 2.0f, env.gui.io->DisplaySize.y / 2.0f};
+    ImGuiIO_AddMousePosEvent(env.gui.io, center.x, center.y);
+
+    // Space opens the cover, the arrow keys go through the cover and previews, not the carousel
+    gui_env_key(&env, ImGuiKey_Space);
+    const bool opened = env.gui.ui_state.viewer_open && env.gui.ui_state.viewer_index == 0;
+    gui_env_key(&env, ImGuiKey_RightArrow);
+    const size_t next = env.gui.ui_state.viewer_index;
+    gui_env_key(&env, ImGuiKey_LeftArrow);
+    gui_env_key(&env, ImGuiKey_LeftArrow);
+    const size_t wrapped = env.gui.ui_state.viewer_index;
+    const bool same_game = strncmp(game_info_title(&env), "First###", 8) == 0;
+
+    // Scrolling sideways goes through them too, up and down zooms
+    game_info_wheel(&env, -1.0f, 0.0f);
+    const size_t scrolled = env.gui.ui_state.viewer_index;
+    game_info_wheel(&env, 0.0f, 1.0f);
+    const float32_t zoom = env.gui.ui_state.viewer_zoom;
+
+    // Escape only closes the viewer
+    gui_env_key(&env, ImGuiKey_Escape);
+    const bool escaped = !env.gui.ui_state.viewer_open &&
+                         !gui_popup_ptr_list_empty_p(env.gui.ui_state.popups);
+
+    // Clicking the cover opens it, clicking the arrows goes through them, clicking the image
+    // closes only the viewer
+    ImGuiWindow* window = ImGui_FindWindowByName(game_info_title(&env));
+    const ImVec2 cover = {
+        window->ContentRegionRect.Min.x + env.gui.style->ScrollbarSize + 50.0f,
+        window->ContentRegionRect.Min.y + 50.0f};
+    game_info_click(&env, cover);
+    const bool clicked_open = env.gui.ui_state.viewer_open && env.gui.ui_state.viewer_index == 0;
+    const ImVec2 arrow_size = ImGui_CalcTextSize(mdi_arrow_right_drop_circle);
+    game_info_click(
+        &env,
+        (ImVec2){
+            env.gui.io->DisplaySize.x - 20.0f - arrow_size.x / 2.0f,
+            env.gui.io->DisplaySize.y / 2.0f});
+    const size_t arrow = env.gui.ui_state.viewer_index;
+    const bool arrow_kept = env.gui.ui_state.viewer_open;
+    // Outside of the info popup, which mustn't take it as a click outside of it
+    game_info_click(&env, (ImVec2){100.0f, 100.0f});
+    const bool clicked_closed = !env.gui.ui_state.viewer_open &&
+                                !gui_popup_ptr_list_empty_p(env.gui.ui_state.popups);
+
+    game_ptr_array_clear(shown);
+    gui_env_free(&env);
+    CHECK(opened);
+    CHECK_INT(next, 1);
+    CHECK_INT(wrapped, 2);
+    CHECK(same_game);
+    CHECK_INT(scrolled, 0);
+    CHECK(zoom > 1.0f);
+    CHECK(escaped);
+    CHECK(clicked_open);
+    CHECK_INT(arrow, 1);
+    CHECK(arrow_kept);
+    CHECK(clicked_closed);
+}
