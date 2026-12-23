@@ -57,3 +57,6 @@ void app_wine_scan_apply(app_wine_scan_t* scan);
 // Name of the runner the wrapper uses after running, NULL if none
 const char* app_wine_scan_match(app_wine_scan_t* scan, const char* wrapper);
 void app_wine_scan_free(app_wine_scan_t* scan);
+
+void app_autostart_init(app_t* app);
+void app_autostart_free(app_t* app);

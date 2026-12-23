@@ -15,6 +15,7 @@ static void fixture_init(fixture_t* f) {
     f->dir = test_temp_dir_init();
     f->app = app_init(f->dir);
     plat_assert(f->app != NULL);
+    f->app->open_util = "true";
 }
 
 // Everything checked after this came back from the db
@@ -919,3 +920,56 @@ TEST(game_exes) {
     CHECK(remaining_invalid);
     CHECK(cleared);
 }
+
+#if PLAT_OS == PLAT_OS_LINUX
+TEST(start_with_system) {
+    fixture_t f;
+    fixture_init(&f);
+    plat_path_free(f.app->autostart_path);
+    f.app->autostart_path = plat_path_dup(f.dir);
+    plat_path_join(f.app->autostart_path, "autostart/F95Checker.desktop");
+    app_autostart_reload(f.app);
+    const bool initially = f.app->start_with_system;
+
+    const bool enabled = app_start_with_system(f.app, true);
+    m_string_t content;
+    m_string_init(content);
+    plat_path_read_text(f.app->autostart_path, content);
+    m_string_t expected;
+    m_string_init_printf(
+        expected,
+        "[Desktop Entry]\n"
+        "Name=F95Checker\n"
+        "Comment=An update checker tool for (NSFW) games on the F95zone platform\n"
+        "Type=Application\n"
+        "Exec=%s\n"
+        "\n",
+        m_string_get_cstr(f.app->autostart_cmd));
+    f.app->start_with_system = false;
+    app_autostart_reload(f.app);
+    const bool found = f.app->start_with_system;
+
+    // Another command means it starts something else
+    plat_path_write_raw(f.app->autostart_path, "[Desktop Entry]\nExec=other\n", 27);
+    app_autostart_reload(f.app);
+    const bool other = f.app->start_with_system;
+
+    const bool disabled = app_start_with_system(f.app, false);
+    const bool removed = !plat_path_is_file(f.app->autostart_path);
+    const bool disabled_again = app_start_with_system(f.app, false);
+    const bool cmd = !m_string_empty_p(f.app->autostart_cmd);
+    fixture_free(&f);
+
+    CHECK(!initially);
+    CHECK(enabled);
+    CHECK_STR(m_string_get_cstr(content), m_string_get_cstr(expected));
+    CHECK(found);
+    CHECK(!other);
+    CHECK(disabled);
+    CHECK(removed);
+    CHECK(disabled_again);
+    CHECK(cmd);
+    m_string_clear(content);
+    m_string_clear(expected);
+}
+#endif

@@ -67,6 +67,7 @@ app_t* app_init(plat_path_t* data_dir) {
 
     msgbox_ptr_list_init(app->msgboxes);
     app_launches_init(app);
+    app_autostart_init(app);
 
     app->games_generation = 0;
 
@@ -84,6 +85,7 @@ void app_free(app_t* app) {
     net_free(app->net);
     jobs_free(app->jobs);
     app_launches_free(app);
+    app_autostart_free(app);
     app_refresh_free(app);
     app_images_free(app);
 

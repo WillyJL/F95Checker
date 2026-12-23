@@ -1,11 +1,17 @@
 #include "_side_bar.h"
 
-// TODO: autostart entry for each os
 static void gui_ui_side_bar_start_with_system(gui_t* gui) {
     ImGui_SetCursorPosX(
         ImGui_GetCursorPosX() + gui_ui_side_bar_right_width(gui) - ImGui_GetFrameHeight());
-    bool start_with_system = false;
-    gui_ui_checkbox(gui, "###start_with_system", &start_with_system);
+    bool start_with_system = gui->app->start_with_system;
+    if(gui_ui_checkbox(gui, "###start_with_system", &start_with_system)) {
+        app_start_with_system(gui->app, start_with_system);
+    }
+}
+
+static bool gui_ui_side_bar_no_autostart(gui_t* gui) {
+    UNUSED(gui);
+    return !app_autostart_supported();
 }
 
 static bool gui_ui_side_bar_no_notifs(gui_t* gui) {
@@ -27,7 +33,7 @@ static const side_bar_row_t rows[] = {
         .type = SIDE_BAR_ROW_CUSTOM,
         .label = "Start with system:",
         .draw = gui_ui_side_bar_start_with_system,
-        .disabled = gui_ui_side_bar_todo,
+        .disabled = gui_ui_side_bar_no_autostart,
     },
 
     SIDE_BAR_GROUP("Background mode"),

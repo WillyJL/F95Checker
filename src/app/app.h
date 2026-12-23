@@ -93,6 +93,10 @@ typedef struct app_t {
     // Set by the gui, RenPy games are launched with X11 when native Wayland would be worse
     bool display_wayland;
     bool display_wayland_decorations;
+    // Read at start like Python, the entry is at autostart_path which tests point elsewhere
+    bool start_with_system;
+    plat_path_t* autostart_path;
+    m_string_t autostart_cmd;
     app_refresh_t refresh;
 
     // Bumped whenever games change in a way that views built from them need to know about
@@ -260,6 +264,12 @@ float64_t app_game_playtime(app_t* app, const game_t* game);
 void app_game_open_folder(app_t* app, game_t* game, const char* executable);
 // With the browser from the settings
 void app_open_webpage(app_t* app, const char* url);
+
+bool app_autostart_supported();
+// Writes or removes the autostart entry, false with an error message if that failed
+bool app_start_with_system(app_t* app, bool enabled);
+// Reads whether the entry is there again, after pointing autostart_path elsewhere
+void app_autostart_reload(app_t* app);
 
 // Finds the Wine runners in the background, nothing if already looking
 void app_wine_refresh(app_t* app);
