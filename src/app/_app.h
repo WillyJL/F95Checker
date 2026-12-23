@@ -20,3 +20,18 @@ void app_images_game_delete(app_t* app, game_id_t id);
 void app_images_touch(app_t* app, game_id_t id);
 // Starts compressing the next queued cover unless one is being compressed
 void app_images_compress_next(app_t* app);
+
+void app_previews_init(app_t* app);
+// After the requests and jobs are done
+void app_previews_free(app_t* app);
+// Saved as a preview of the game instead, named after the url like Python
+app_image_download_t* app_image_download_preview(
+    app_t* app,
+    game_id_t id,
+    const char* url,
+    app_image_download_done_t done,
+    void* ctx);
+// Of the file it was saved to, empty if none
+const char* app_image_download_file(app_image_download_t* download);
+// "dead" or "blocked" when it's gone
+const char* app_image_download_url(app_image_download_t* download);

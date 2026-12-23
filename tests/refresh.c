@@ -78,6 +78,12 @@ static int32_t api_handler(void* ctx, const char* path, m_string_ptr body) {
         }
         return 200;
     }
+    // Preview 2 is gone
+    if(sscanf(path, "/preview/%d", &id) == 1) {
+        if(id == 2) return 404;
+        m_string_set_cstr(body, "GIF89a");
+        return 200;
+    }
     // Game 5's is gone
     if(sscanf(path, "/image/%d", &id) == 1) {
         if(id == 5) return 404;
@@ -302,6 +308,97 @@ TEST(images) {
     CHECK(downloaded);
     CHECK(dead);
     CHECK_INT(msgboxes, 0);
+}
+
+static bool env_wait_previews(env_t* env, game_id_t id) {
+    for(int32_t i = 0; i < 5000; i++) {
+        const app_previews_t* previews = app_game_previews(env->app, id);
+        if(previews == NULL || !previews->loading) return previews != NULL;
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    return false;
+}
+
+TEST(previews) {
+    env_t env;
+    env_init(&env, API_OK);
+    app_t* app = env.app;
+    game_t* game = *game_ptr_dict_get(app->games, 1);
+    char urls[4][64];
+    snprintf(urls[0], sizeof(urls[0]), "http://127.0.0.1:%d/preview/1", env.server.port);
+    snprintf(urls[1], sizeof(urls[1]), "data:image/png;base64,");
+    snprintf(urls[2], sizeof(urls[2]), "http://127.0.0.1:%d/preview/2", env.server.port);
+    snprintf(urls[3], sizeof(urls[3]), "http://127.0.0.1:%d/preview/3", env.server.port);
+    for(size_t i = 0; i < ARRAY_LEN(urls); i++) {
+        m_string_list_push_back_new(game->previews_urls);
+        m_string_set_cstr(*m_string_list_back(game->previews_urls), urls[i]);
+    }
+    // Downloaded before
+    images_preview_save(app->images_dir, 1, urls[3], "GIF89a", 6, NULL);
+
+    app_previews_load(app, game);
+    const bool loading = app_game_previews(app, 1)->loading;
+    const bool loaded = env_wait_previews(&env, 1);
+    const app_previews_t* previews = app_game_previews(app, 1);
+    const size_t count = app_preview_ptr_array_size(previews->items);
+    const app_preview_t* first = *app_preview_ptr_array_cget(previews->items, 0);
+    const app_preview_t* dead = *app_preview_ptr_array_cget(previews->items, 1);
+    const app_preview_t* found = *app_preview_ptr_array_cget(previews->items, 2);
+    const bool downloaded = !m_string_empty_p(first->file) && m_string_empty_p(first->error);
+    const bool gone = m_string_empty_p(dead->file) &&
+                      m_string_equal_cstr_p(
+                          dead->error,
+                          "This image link cannot be reached anymore!");
+    const bool kept = !m_string_empty_p(found->file);
+    plat_path_t* path = app_game_preview_path(app, 1, 0);
+    const bool on_disk = path != NULL && plat_path_is_file(path);
+    if(path != NULL) {
+        plat_path_free(path);
+    }
+    const bool no_path = app_game_preview_path(app, 1, 1) == NULL;
+    const size_t requests = count_lines(env.server.requests, "/preview");
+    const size_t msgboxes = msgbox_ptr_list_size(app->msgboxes);
+
+    // Loading again does nothing, unloading forgets them, even while still downloading
+    app_previews_load(app, game);
+    const size_t requests_again = count_lines(env.server.requests, "/preview");
+    app_previews_unload(app, 1);
+    const bool unloaded = app_game_previews(app, 1) == NULL;
+    images_game_delete(app->images_dir, 1, false);
+    app_previews_load(app, game);
+    for(int32_t i = 0; i < 5000 && app->images_previews_downloads == 0; i++) {
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    app_previews_unload(app, 1);
+    for(int32_t i = 0; i < 5000 && app->images_previews_downloads > 0; i++) {
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    const size_t downloads = app->images_previews_downloads;
+
+    // Deleting the game unloads them
+    app_previews_load(app, game);
+    app_game_delete(app, game);
+    const bool deleted = app_game_previews(app, 1) == NULL;
+
+    env_free(&env);
+    CHECK(loading);
+    CHECK(loaded);
+    // Only http ones like Python
+    CHECK_INT(count, 3);
+    CHECK(downloaded);
+    CHECK(gone);
+    CHECK(kept);
+    CHECK(on_disk);
+    CHECK(no_path);
+    CHECK_INT(requests, 2);
+    CHECK_INT(requests_again, 2);
+    CHECK_INT(msgboxes, 0);
+    CHECK(unloaded);
+    CHECK_INT(downloads, 0);
+    CHECK(deleted);
 }
 
 static void check_fails(api_mode_t mode, const char* title) {

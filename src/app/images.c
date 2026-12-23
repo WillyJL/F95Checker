@@ -68,10 +68,12 @@ void app_images_init(app_t* app) {
     app->images_compress = NULL;
     game_id_array_init(app->images_compress_queue);
     app_image_errors_init(app->images_compress_errors);
+    app_previews_init(app);
     jobs_submit(app->jobs, app_images_load_work, app_images_load_done, app_images_job_init(app, 0));
 }
 
 void app_images_free(app_t* app) {
+    app_previews_free(app);
     app_image_errors_clear(app->images_compress_errors);
     game_id_array_clear(app->images_compress_queue);
     app_image_versions_clear(app->images_versions);
@@ -126,6 +128,7 @@ uint32_t app_game_cover_version(app_t* app, game_id_t id) {
 }
 
 void app_images_game_move(app_t* app, game_id_t old_id, game_id_t new_id) {
+    app_previews_unload(app, old_id);
     images_game_move(app->images_dir, old_id, new_id);
     images_covers_erase(app->images_covers, new_id);
     m_string_t* cover = images_covers_get(app->images_covers, old_id);
@@ -151,6 +154,7 @@ static void app_images_delete_work(job_t* job, void* ctx) {
 }
 
 void app_images_game_delete(app_t* app, game_id_t id) {
+    app_previews_unload(app, id);
     images_covers_erase(app->images_covers, id);
     app_images_touch(app, id);
     jobs_submit(
@@ -173,7 +177,9 @@ struct app_image_download_t {
     msgbox_t* error;
     bool dead;
     bool written;
+    // Saved as the cover, or the preview of this url
     m_string_t cover;
+    m_string_t preview;
     app_image_download_done_t done;
     void* ctx;
 };
@@ -183,6 +189,7 @@ static void app_image_download_finish(app_image_download_t* download, msgbox_t* 
         msgbox_free(download->error);
     }
     download->done(download->app, download, download->ctx, error, download->cancelled);
+    m_string_clear(download->preview);
     m_string_clear(download->cover);
     m_bstring_clear(download->body);
     plat_path_free(download->images_dir);
@@ -194,6 +201,17 @@ static void app_image_download_save_work(job_t* job, void* ctx) {
     UNUSED(job);
     app_image_download_t* download = ctx;
     const size_t size = m_bstring_size(download->body);
+    if(!m_string_empty_p(download->preview)) {
+        // A gone one is left missing like Python
+        download->written = size == 0 || images_preview_save(
+                                             download->images_dir,
+                                             download->id,
+                                             m_string_get_cstr(download->preview),
+                                             m_bstring_view(download->body, 0, size),
+                                             size,
+                                             download->cover);
+        return;
+    }
     download->written = images_set_cover(
         download->images_dir,
         download->id,
@@ -208,7 +226,17 @@ static void app_image_download_save_done(void* ctx, bool cancelled) {
     download->job = NULL;
     download->cancelled |= cancelled;
     msgbox_t* error = NULL;
-    if(!download->cancelled) {
+    const bool preview = !m_string_empty_p(download->preview);
+    if(!download->cancelled && preview) {
+        if(!download->written) {
+            error = msgbox_init(MSGBOX_LEVEL_ERROR, "Image error", "");
+            m_string_printf(
+                error->message,
+                "Failed saving a preview of game %d to:\n%s",
+                download->id,
+                plat_path_cstr(download->images_dir));
+        }
+    } else if(!download->cancelled) {
         if(m_string_empty_p(download->cover)) {
             images_covers_erase(app->images_covers, download->id);
         } else {
@@ -327,10 +355,11 @@ static void app_image_download_submit(app_image_download_t* download) {
         });
 }
 
-app_image_download_t* app_image_download(
+static app_image_download_t* app_image_download_start(
     app_t* app,
     game_id_t id,
     const char* url,
+    const char* preview,
     app_image_download_done_t done,
     void* ctx) {
     app_image_download_t* download = malloc(sizeof(app_image_download_t));
@@ -346,10 +375,37 @@ app_image_download_t* app_image_download(
     download->dead = false;
     download->written = false;
     m_string_init(download->cover);
+    m_string_init_set_cstr(download->preview, preview);
     download->done = done;
     download->ctx = ctx;
     app_image_download_submit(download);
     return download;
+}
+
+app_image_download_t* app_image_download(
+    app_t* app,
+    game_id_t id,
+    const char* url,
+    app_image_download_done_t done,
+    void* ctx) {
+    return app_image_download_start(app, id, url, "", done, ctx);
+}
+
+app_image_download_t* app_image_download_preview(
+    app_t* app,
+    game_id_t id,
+    const char* url,
+    app_image_download_done_t done,
+    void* ctx) {
+    return app_image_download_start(app, id, url, url, done, ctx);
+}
+
+const char* app_image_download_file(app_image_download_t* download) {
+    return m_string_get_cstr(download->cover);
+}
+
+const char* app_image_download_url(app_image_download_t* download) {
+    return m_string_get_cstr(download->url);
 }
 
 void app_image_download_cancel(app_image_download_t* download) {

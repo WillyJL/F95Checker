@@ -585,6 +585,11 @@ TEST(status_text) {
     app_image_download_ptr_array_push_back(f.app->refresh.downloads, NULL);
     app_status_text(f.app, text);
     const bool downloads = m_string_equal_cstr_p(text, "Downloading 1 image...");
+    // Previews count too, like Python
+    f.app->images_previews_downloads = 2;
+    app_status_text(f.app, text);
+    const bool previews = m_string_equal_cstr_p(text, "Downloading 3 images...");
+    f.app->images_previews_downloads = 0;
     app_image_download_ptr_array_reset(f.app->refresh.downloads);
     f.app->refresh.full_checks = 0;
     f.app->refresh.fast_check_items = 0;
@@ -595,6 +600,7 @@ TEST(status_text) {
     CHECK(fast);
     CHECK(full);
     CHECK(downloads);
+    CHECK(previews);
 }
 
 TEST(game_timeline_event) {

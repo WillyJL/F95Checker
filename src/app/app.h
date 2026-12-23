@@ -28,6 +28,11 @@ M_DICT_DEF2(app_image_errors, game_id_t, M_OPL_game_id_t(), m_string_t, M_STRING
 
 typedef struct app_compress_t app_compress_t;
 
+typedef struct app_previews_t app_previews_t;
+M_DICT_DEF2(app_previews_dict, game_id_t, M_OPL_game_id_t(), app_previews_t*, M_PTR_OPLIST)
+#define M_OPL_app_previews_dict_t() \
+    M_DICT_OPLIST(app_previews_dict, M_OPL_game_id_t(), M_PTR_OPLIST)
+
 typedef struct app_t {
     plat_path_t* data_dir;
     plat_path_t* images_dir;
@@ -43,6 +48,9 @@ typedef struct app_t {
     app_compress_t* images_compress;
     game_id_array_t images_compress_queue;
     app_image_errors_t images_compress_errors;
+    // Of the games whose previews are shown
+    app_previews_dict_t images_previews;
+    size_t images_previews_downloads;
     browser_list_t browsers;
     db_t* db;
     jobs_t* jobs;
@@ -108,6 +116,40 @@ void app_images_compress_all(app_t* app);
 void app_images_compress_first(app_t* app, game_id_t id);
 // Frames being compressed, 0 if none
 size_t app_images_compressing(app_t* app);
+
+typedef struct {
+    m_string_t url;
+    // Empty until downloaded
+    m_string_t file;
+    // Why it couldn't be downloaded
+    m_string_t error;
+    struct app_image_download_t* download;
+    app_previews_t* previews;
+} app_preview_t;
+M_ARRAY_DEF(app_preview_ptr_array, app_preview_t*, M_PTR_OPLIST)
+#define M_OPL_app_preview_ptr_array_t() M_ARRAY_OPLIST(app_preview_ptr_array, M_PTR_OPLIST)
+
+struct app_previews_t {
+    game_id_t id;
+    // Empty until the files on disk are found
+    app_preview_ptr_array_t items;
+    // Finding the files or downloading
+    bool loading;
+    job_t* scan;
+    size_t pending;
+    // Freed once nothing is pending
+    bool unloaded;
+};
+
+// Finds the downloaded previews and downloads the rest, like Python when the info popup opens.
+// Nothing if they're loaded or the game has none.
+void app_previews_load(app_t* app, game_t* game);
+// Cancels downloads and forgets them, keeping the files
+void app_previews_unload(app_t* app, game_id_t id);
+// NULL unless loaded
+const app_previews_t* app_game_previews(app_t* app, game_id_t id);
+// NULL unless downloaded, caller frees it
+plat_path_t* app_game_preview_path(app_t* app, game_id_t id, size_t index);
 
 // What's running in the background, like Python's text in place of the watermark. False with
 // nothing to show.

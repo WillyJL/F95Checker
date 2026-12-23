@@ -7,7 +7,8 @@ static const char* app_plural(size_t count) {
 bool app_status_text(app_t* app, m_string_ptr out) {
     const app_refresh_t* refresh = &app->refresh;
     size_t count;
-    if((count = app_image_download_ptr_array_size(refresh->downloads)) > 0) {
+    if((count = app_image_download_ptr_array_size(refresh->downloads) +
+                app->images_previews_downloads) > 0) {
         m_string_printf(out, "Downloading %zu image%s...", count, app_plural(count));
     } else if((count = refresh->full_checks) > 0) {
         m_string_printf(out, "Fetching %zu full thread%s...", count, app_plural(count));
