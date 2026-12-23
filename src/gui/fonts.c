@@ -381,12 +381,18 @@ static void gui_fonts_fallbacks(gui_t* gui, sysfont_weight_t weight, float32_t s
 // More glyphs and icons, for the font added last. Earlier fonts have priority.
 static void gui_fonts_merge(gui_t* gui, float32_t size, float32_t icons_size) {
     gui_fonts_add(gui, notosans_regular, size, .MergeMode = true, GUI_FONTS_TEXT);
-    gui_fonts_add(
-        gui,
-        materialdesignicons_webfont,
+    // Not compressed, it's used as is without a copy
+    ImFontAtlas_AddFontFromMemoryTTF(
+        gui->io->Fonts,
+        (void*)(uintptr_t)font_materialdesignicons_webfont_data,
+        (int)font_materialdesignicons_webfont_size,
         icons_size,
-        .MergeMode = true,
-        .GlyphOffset.y = +1.0f);
+        &gui_fonts_config(
+            icons_size,
+            .FontDataOwnedByAtlas = false,
+            .MergeMode = true,
+            .GlyphOffset.y = +1.0f),
+        NULL);
 }
 
 void gui_fonts_init(gui_t* gui) {

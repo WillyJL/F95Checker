@@ -13,17 +13,25 @@ foreach(font_src IN LISTS fonts)
     string(TOLOWER "${font_symbol}" font_symbol)
     set(font_symbol "font_${font_symbol}")
     set(font_dst "${CMAKE_CURRENT_BINARY_DIR}/${font_symbol}.c")
+    # The icons are also served as is to the browser extensions
+    if(font_symbol STREQUAL "font_materialdesignicons_webfont")
+        set(font_flags -nocompress)
+        set(font_suffix "")
+    else()
+        set(font_flags)
+        set(font_suffix "compressed_")
+    endif()
     # Generate binaries
     add_custom_command(
         OUTPUT "${font_dst}"
-        COMMAND imgui_font_gen -u8 -nostatic "${font_src}" "${font_symbol}" > "${font_dst}"
+        COMMAND imgui_font_gen -u8 -nostatic ${font_flags} "${font_src}" "${font_symbol}" > "${font_dst}"
         DEPENDS imgui_font_gen
                 "${font_src}"
         COMMENT "Generating embedded font ${font_name}"
     )
     # Append declaration
-    string(CONCAT header "${header}" "extern const unsigned int ${font_symbol}_compressed_size;\n")
-    string(CONCAT header "${header}" "extern const unsigned char ${font_symbol}_compressed_data[];\n\n")
+    string(CONCAT header "${header}" "extern const unsigned int ${font_symbol}_${font_suffix}size;\n")
+    string(CONCAT header "${header}" "extern const unsigned char ${font_symbol}_${font_suffix}data[];\n\n")
     # Add sources
     list(APPEND sources "${font_dst}")
 endforeach()
