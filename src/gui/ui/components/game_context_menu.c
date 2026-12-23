@@ -193,7 +193,6 @@ void gui_ui_game_context_menu(gui_t* gui, game_t* game) {
     }
     ImGui_Separator();
 
-    // TODO: open threads
     const bool play = ImGui_Selectable(mdi_play " Play");
     if(ImGui_IsItemClickedEx(ImGuiMouseButton_Middle)) {
         for each(game_ptr*, it, game_ptr_array_t, games) {
@@ -204,11 +203,11 @@ void gui_ui_game_context_menu(gui_t* gui, game_t* game) {
             gui_ui_game_launch(gui, *it, NULL);
         }
     }
-    ImGui_SelectableEx(
-        mdi_open_in_new " Open Thread",
-        false,
-        ImGuiSelectableFlags_Disabled,
-        (ImVec2){});
+    if(ImGui_Selectable(mdi_open_in_new " Open Thread")) {
+        for each(game_ptr*, it, game_ptr_array_t, games) {
+            app_open_webpage(gui->app, m_string_get_cstr((*it)->url));
+        }
+    }
     if(ImGui_Selectable(mdi_content_copy " Copy Link")) {
         gui_ui_game_context_menu_copy_urls(gui, games);
     }

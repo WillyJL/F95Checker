@@ -164,9 +164,11 @@ static void gui_ui_side_bar_extension_install(gui_t* gui) {
     ImGui_SameLine();
     ImGui_BeginDisabled(cant_install != NULL);
     if(ImGui_ButtonEx(mdi_firefox, (ImVec2){width, 0.0f})) {
-        // TODO: open the addon page, the beta one in beta builds:
+        // TODO: the release one in release builds, there are only beta builds so far:
         // https://addons.mozilla.org/firefox/addon/f95checker-browser-addon/
-        // https://addons.mozilla.org/firefox/addon/f95checker-beta-browser-addon/
+        app_open_webpage(
+            gui->app,
+            "https://addons.mozilla.org/firefox/addon/f95checker-beta-browser-addon/");
     }
     ImGui_EndDisabled();
     if(cant_install != NULL) {

@@ -307,10 +307,12 @@ static void gui_ui_game_info_download_link(gui_t* gui, game_t* game, game_downlo
     if(ImGui_GetContentRegionAvail().x < ImGui_CalcTextSize(text).x + gui_ui_size(gui, 20.0f)) {
         ImGui_NewLine();
     }
-    // TODO: open links, and resolve masked ones with the integrated browser
-    ImGui_SmallButton(text);
+    // TODO: resolve the XPath expressions with the integrated browser
+    const bool clicked = ImGui_SmallButton(text);
     if(copyable && ImGui_IsItemClickedEx(ImGuiMouseButton_Middle)) {
         ImGui_SetClipboardText(url);
+    } else if(copyable && clicked) {
+        app_open_webpage(gui->app, url);
     }
 }
 
@@ -689,7 +691,12 @@ static void gui_ui_game_info_reviews(gui_t* gui, game_t* game) {
             "Read %zu more reviews in forum thread ",
             (size_t)game->reviews_total - game_review_list_size(game->reviews));
         ImGui_EndGroup();
-        // TODO: open the reviews page of the thread
+        if(ImGui_IsItemClicked()) {
+            m_string_t url;
+            m_string_init_printf(url, "%s/reviews/page-2", m_string_get_cstr(game->url));
+            app_open_webpage(gui->app, m_string_get_cstr(url));
+            m_string_clear(url);
+        }
     }
 
     gui_ui_game_info_timeline_decorations(gui, boxes.icons, boxes.texts, boxes.count);

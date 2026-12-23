@@ -70,6 +70,8 @@ static inline void gui_env_key(gui_env_t* env, ImGuiKey key) {
 static inline void gui_env_init(gui_env_t* env, void (*draw)(gui_env_t* env)) {
     env->dir = test_temp_dir_init();
     env->app = app_init(env->dir);
+    // Clicking around must never open anything for real
+    env->app->open_util = "true";
     env->gui = (gui_t){.app = env->app};
     env->draw = draw;
     env->ctx = NULL;

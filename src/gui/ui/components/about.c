@@ -134,15 +134,15 @@ static bool gui_ui_about_content(gui_t* gui, void* ctx) {
     const float32_t width = ImGui_GetContentRegionAvail().x;
     const float32_t button_width = (width - 2 * gui->style->ItemSpacing.x) / 3;
     if(ImGui_ButtonEx(mdi_open_in_new " F95zone Thread", (ImVec2){button_width, 0.0f})) {
-        // TODO: open the F95zone thread
+        app_open_webpage(gui->app, "https://" F95ZONE_DOMAIN "/threads/44173/");
     }
     ImGui_SameLine();
     if(ImGui_ButtonEx(mdi_github " GitHub Repo", (ImVec2){button_width, 0.0f})) {
-        // TODO: open the GitHub repo
+        app_open_webpage(gui->app, "https://github.com/WillyJL/F95Checker");
     }
     ImGui_SameLine();
     if(ImGui_ButtonEx(mdi_link_variant " Donate + Links", (ImVec2){button_width, 0.0f})) {
-        // TODO: open the developer page
+        app_open_webpage(gui->app, "https://linktr.ee/WillyJL");
     }
     ImGui_Spacing();
     ImGui_Spacing();

@@ -9,6 +9,6 @@ void gui_ui_game_open_url_button(gui_t* gui, game_t* game, const char* label) {
         ImGui_SetClipboardText(m_string_get_cstr(url));
         m_string_clear(url);
     } else if(clicked) {
-        // TODO: open webpage
+        app_open_webpage(gui->app, m_string_get_cstr(game->url));
     }
 }
