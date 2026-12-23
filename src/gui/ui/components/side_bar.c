@@ -1,4 +1,5 @@
 #include "_side_bar.h"
+#include "gui/images.h"
 
 #include <ctype.h>
 
@@ -408,10 +409,33 @@ static void gui_ui_side_bar_refresh_progress(gui_t* gui, float32_t width, float3
         (height - text_height) / 2.0f + gui->style->ItemSpacing.y);
 }
 
+// Cover of the game hovered in the list, like Python
+static bool gui_ui_side_bar_hovered_image(gui_t* gui, float32_t width, float32_t height) {
+    game_t* const* game = game_ptr_dict_get(gui->app->games, gui->ui_state.hovered_game);
+    if(game == NULL) return false;
+    switch(gui_images_use(gui, (*game)->id, NULL)) {
+    case GUI_IMAGE_MISSING:
+        ImGui_ButtonEx("Image missing!", (ImVec2){width, height});
+        break;
+    case GUI_IMAGE_ERROR:
+        ImGui_ButtonEx("Invalid image!", (ImVec2){width, height});
+        break;
+    case GUI_IMAGE_LOADING:
+    case GUI_IMAGE_READY:
+        gui_ui_game_image(
+            gui,
+            *game,
+            (ImVec2){width, height},
+            gui_ui_size(gui, gui->app->settings->style_corner_radius),
+            ImDrawFlags_RoundCornersAll);
+        break;
+    }
+    return true;
+}
+
 static void gui_ui_side_bar_refresh(gui_t* gui) {
     const float32_t width = ImGui_GetContentRegionAvail().x;
     const float32_t height = gui_ui_size(gui, 100.0f);
-    // TODO: hovered game image
     const app_refresh_t* refresh = &gui->app->refresh;
     if(refresh->active) {
         gui->ui_state.refresh_bar_shown = true;
@@ -422,6 +446,7 @@ static void gui_ui_side_bar_refresh(gui_t* gui) {
         gui_ui_side_bar_refresh_progress(gui, width, height);
         return;
     }
+    if(gui_ui_side_bar_hovered_image(gui, width, height)) return;
     if(ImGui_ButtonEx("Refresh!", (ImVec2){width, height})) {
         gui_refresh(gui, NULL, 0, 0);
     } else if(ImGui_IsItemHovered(ImGuiHoveredFlags_None)) {

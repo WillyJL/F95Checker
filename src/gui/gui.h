@@ -84,6 +84,8 @@ typedef struct gui_t {
         gui_row_highlight_array_t row_highlights;
         // Clicked a game, acted on once released
         bool game_hitbox_click;
+        // Its cover is shown on the refresh button, 0 for none
+        game_id_t hovered_game;
         // The open one, if any
         struct gui_file_picker_t* file_picker;
         // Last refresh results shown

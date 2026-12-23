@@ -30,7 +30,7 @@ static void gui_ui_game_hitbox_click(gui_t* gui, game_t* game, game_ptr_array_pt
 void gui_ui_game_hitbox_events(gui_t* gui, game_t* game, game_ptr_array_ptr shown, bool drag_drop) {
     // Acts on release, so starting a drag can still cancel it
     if(ImGui_IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) {
-        // TODO: remember hovered game for the sidebar image
+        gui->ui_state.hovered_game = game->id;
         if(ImGui_IsItemClicked()) {
             gui->ui_state.game_hitbox_click = true;
         }

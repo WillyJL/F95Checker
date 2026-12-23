@@ -246,3 +246,34 @@ TEST(refresh_button) {
     CHECK(cancelled);
     CHECK(hidden);
 }
+
+static game_id_t side_bar_hovered;
+
+static void side_bar_draw_hovering(gui_env_t* env) {
+    env->gui.ui_state.hovered_game = side_bar_hovered;
+    side_bar_draw(env);
+}
+
+// Shows the cover of the game hovered in the list instead, like Python
+TEST(refresh_button_hovered) {
+    gui_env_t env;
+    gui_env_init(&env, side_bar_draw_hovering);
+    for(int32_t i = 0; i < 5000 && !env.app->images_loaded; i++) {
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    side_bar_hovered = app_game_create(env.app, 7)->id;
+    gui_env_frames(&env, 2);
+    // The image takes the place of the button, so clicking it doesn't refresh
+    side_bar_click(&env, (ImVec2){50.0f, 50.0f});
+    const bool hovered = env.app->refresh.active || env.app->refresh.results_generation != 0;
+    if(env.app->refresh.active) app_refresh_cancel(env.app);
+    // With nothing to check, it's done right away
+    app_game_delete(env.app, *game_ptr_dict_get(env.app->games, side_bar_hovered));
+    side_bar_hovered = 0;
+    side_bar_click(&env, (ImVec2){50.0f, 50.0f});
+    const uint32_t refreshed = env.app->refresh.results_generation;
+    gui_env_free(&env);
+    CHECK(!hovered);
+    CHECK_INT(refreshed, 1);
+}

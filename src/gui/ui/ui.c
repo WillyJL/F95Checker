@@ -30,6 +30,7 @@ void gui_ui_init(gui_t* gui) {
     m_string_init(gui->ui_state.tag_search);
     gui->ui_state.add_box_valid = false;
     gui->ui_state.game_hitbox_click = false;
+    gui->ui_state.hovered_game = 0;
     gui->ui_state.default_style = *gui->style;
 #ifdef NDEBUG
     // Programmer errors are for us, users can't do anything about them
@@ -277,6 +278,7 @@ void gui_ui_draw(gui_t* gui) {
         (ImVec2){-sidebar_width, 0.0f},
         ImGuiChildFlags_None,
         ImGuiWindowFlags_None);
+    gui->ui_state.hovered_game = 0;
 
     gui_ui_tab_bar(gui);
 
