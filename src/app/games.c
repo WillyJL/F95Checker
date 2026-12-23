@@ -128,7 +128,7 @@ static void app_game_added(app_t* app, game_t* game) {
         m_string_set(game->installed, game->version);
         app_game_changed(app, game, DB_GAMES_COLUMN_installed);
     }
-    // TODO: ask for the executable with select_executable_after_add
+    // The gui asks for the executable with select_executable_after_add
 }
 
 game_t* app_game_create_custom(app_t* app) {

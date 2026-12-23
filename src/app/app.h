@@ -55,6 +55,13 @@ M_LIST_DUALF_DEF(app_exe_missing_list, app_exe_missing_t)
 #define M_OPL_app_exe_missing_list_t() \
     M_LIST_DUALF_OPLIST(app_exe_missing_list, M_OPL_app_exe_missing_t())
 
+// Threads read from a file, for the gui to add like Python
+M_TUPLE_DEF2(app_import, (threads, f95zone_thread_match_array_t), (force_summary, bool))
+#define M_OPL_app_import_t() \
+    M_TUPLE_OPLIST(app_import, M_OPL_f95zone_thread_match_array_t(), M_BOOL_OPLIST)
+M_LIST_DUALF_DEF(app_import_list, app_import_t)
+#define M_OPL_app_import_list_t() M_LIST_DUALF_OPLIST(app_import_list, M_OPL_app_import_t())
+
 typedef struct app_t {
     plat_path_t* data_dir;
     plat_path_t* images_dir;
@@ -86,6 +93,7 @@ typedef struct app_t {
     // Waiting for the gui to show them
     msgbox_ptr_list_t msgboxes;
     app_exe_missing_list_t exes_missing;
+    app_import_list_t imports;
     app_launches_t* launches;
     // Found when first needed like Python, empty where Wine isn't supported
     wine_runner_array_t wine_runners;
@@ -215,6 +223,11 @@ app_image_download_t* app_image_download(
 void app_image_download_cancel(app_image_download_t* download);
 // Once the user has seen them
 void app_refresh_updates_clear(app_t* app);
+
+// Reads an exported bookmarks HTML or an .url shortcut file in the background, the threads found
+// end up in app->imports
+void app_import_bookmarks(app_t* app, const char* path);
+void app_import_url_shortcut(app_t* app, const char* path);
 
 // Logs out of F95zone
 void app_cookies_clear(app_t* app);

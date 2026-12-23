@@ -5,7 +5,11 @@ static void gui_ui_side_bar_rebuild_index(gui_t* gui) {
 }
 
 static void gui_ui_side_bar_custom_game_add(gui_t* gui) {
-    gui_ui_game_info_open(gui, app_game_create_custom(gui->app), NULL);
+    game_t* game = app_game_create_custom(gui->app);
+    gui_ui_game_info_open(gui, game, NULL);
+    if(gui->app->settings->select_executable_after_add) {
+        gui_ui_games_exe_add(gui, &game, 1);
+    }
 }
 
 static const side_bar_row_t rows[] = {

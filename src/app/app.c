@@ -75,6 +75,7 @@ app_t* app_init(plat_path_t* data_dir) {
     db_load_cookies(app->db, app->cookies);
 
     msgbox_ptr_list_init(app->msgboxes);
+    app_import_list_init(app->imports);
     app_launches_init(app);
     app_autostart_init(app);
 
@@ -102,6 +103,7 @@ void app_free(app_t* app) {
         msgbox_free(*msgbox);
     }
     msgbox_ptr_list_clear(app->msgboxes);
+    app_import_list_clear(app->imports);
 
     db_free(app->db);
 

@@ -854,6 +854,60 @@ TEST(games_added_msgbox_single) {
     m_string_list_clear(dupes);
 }
 
+TEST(imports) {
+    fixture_t f;
+    fixture_init(&f);
+    static const char
+        bookmarks[] = "<DL><p><DT><A HREF=\"https://f95zone.to/threads/a.1/\">A</A>\n"
+                      "<DT><A HREF=\"https://example.com/threads/b.2/\">B</A>\n"
+                      "<DT><A HREF=\"https://f95zone.to/threads/3/post-4\">C</A></DL>";
+    static const char shortcut[] = "[InternetShortcut]\r\nURL=https://f95zone.to/threads/x.5/\r\n";
+    const char* files[][2] = {
+        {"bookmarks.html", bookmarks},
+        {"empty.html", "<DL></DL>"},
+        {"game.url", shortcut},
+        {"other.url", "[InternetShortcut]\r\nURL=https://example.com/\r\n"},
+    };
+    for(size_t i = 0; i < ARRAY_LEN(files); i++) {
+        plat_path_t* path = plat_path_dup(f.dir);
+        plat_path_join(path, files[i][0]);
+        plat_path_write_raw(path, files[i][1], strlen(files[i][1]));
+        if(i < 2) {
+            app_import_bookmarks(f.app, plat_path_cstr(path));
+        } else {
+            app_import_url_shortcut(f.app, plat_path_cstr(path));
+        }
+        plat_path_free(path);
+        fixture_wait_jobs(&f);
+    }
+
+    m_string_t result;
+    m_string_init(result);
+    // Polled from the front like the gui does
+    while(!app_import_list_empty_p(f.app->imports)) {
+        app_import_t* import = app_import_list_front(f.app->imports);
+        m_string_cat_printf(result, "%d:", (*import)->force_summary);
+        for each(f95zone_thread_match_t*, match, f95zone_thread_match_array_t, (*import)->threads) {
+            m_string_cat_printf(result, "[%d]", (*match)->id);
+        }
+        m_string_cat_cstr(result, "|");
+        app_import_list_pop_front(NULL, f.app->imports);
+    }
+    m_string_t titles;
+    m_string_init(titles);
+    msgbox_t* msgbox;
+    while((msgbox = app_msgbox_pop(f.app)) != NULL) {
+        m_string_cat_printf(titles, "%s|", m_string_get_cstr(msgbox->title));
+        msgbox_free(msgbox);
+    }
+    // Like Python, links to threads on other domains count too
+    CHECK_MSTR(result, "1:[1][2][3]|0:[5]|");
+    CHECK_MSTR(titles, "No threads|Invalid shortcut|");
+    m_string_clear(result);
+    m_string_clear(titles);
+    fixture_free(&f);
+}
+
 TEST(game_exes) {
     fixture_t f;
     fixture_init(&f);

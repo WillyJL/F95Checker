@@ -109,7 +109,13 @@ bool gui_ui_capture_typing(gui_t* gui, m_string_ptr text) {
 void gui_ui_drop(gui_t* gui, const char* path) {
     PLAT_LOG_D(PFX, "Dropped '%s'", path);
     if(gui_ui_file_picker_drop(gui, path)) return;
-    // TODO: import .html browser bookmarks and .url shortcuts like Python
+    const char* extension = strrchr(path, '.');
+    if(extension == NULL || strchr(extension, '/') != NULL) return;
+    if(SDL_strcasecmp(extension, ".html") == 0) {
+        app_import_bookmarks(gui->app, path);
+    } else if(SDL_strcasecmp(extension, ".url") == 0) {
+        app_import_url_shortcut(gui->app, path);
+    }
 }
 
 game_ptr_array_t* gui_ui_shown_games(gui_t* gui) {
@@ -350,6 +356,7 @@ void gui_ui_draw(gui_t* gui) {
         gui_ui_msgbox_push(gui, msgbox, NULL, 0, NULL, NULL);
     }
     gui_ui_game_exes_missing(gui);
+    gui_ui_games_imports(gui);
     gui_ui_popups(gui);
 }
 

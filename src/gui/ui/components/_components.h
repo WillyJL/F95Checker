@@ -63,6 +63,8 @@ void gui_ui_games_add(
     f95zone_thread_match_array_ptr threads,
     bool force_summary,
     bool open_duplicate);
+// Adds what the app imported from bookmarks and shortcuts
+void gui_ui_games_imports(gui_t* gui);
 // Asks for confirmation if the settings or the count want it
 void gui_ui_games_remove(gui_t* gui, game_t* const* games, size_t count);
 // Opens the updates, API errors and missing threads popups after a refresh

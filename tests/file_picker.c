@@ -407,6 +407,54 @@ TEST(game_exes_add) {
     CHECK(installed);
 }
 
+// Dropped bookmarks ask to confirm adding many games, then their executables
+TEST(drop_bookmarks_exe_add) {
+    gui_env_t env;
+    gui_env_init(&env, exes_env_draw);
+    env.app->settings->select_executable_after_add = true;
+    game_t* existing = app_game_create(env.app, 1);
+    plat_path_t* file = plat_path_dup(env.dir);
+    plat_path_join(file, "bookmarks.html");
+    static const char
+        html[] = "<A HREF=\"https://f95zone.to/threads/1/\">A</A><A HREF=\"threads/b.2/\">B</A>"
+                 "<A HREF=\"threads/c.3/\">C</A>";
+    plat_path_write_raw(file, html, sizeof(html) - 1);
+
+    gui_ui_drop(&env.gui, plat_path_cstr(file));
+    for(int32_t i = 0; i < 1000 && app_import_list_empty_p(env.app->imports); i++) {
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    gui_ui_games_imports(&env.gui);
+    gui_env_frames(&env, 2);
+    const size_t asked = gui_popup_ptr_list_size(env.gui.ui_state.popups);
+    gui_popup_t* popup = *gui_popup_ptr_list_back(env.gui.ui_state.popups);
+    const bool confirm = strstr(m_string_get_cstr(popup->label), "Are you sure?") != NULL;
+    const bool not_added = game_ptr_dict_size(env.app->games) == 1;
+    const gui_popup_button_t* yes = gui_popup_button_array_get(popup->buttons, 0);
+    yes->func(&env.gui, yes->ctx);
+    picker_env_wait(&env);
+    const size_t games = game_ptr_dict_size(env.app->games);
+    const bool picker = env.gui.ui_state.file_picker != NULL;
+    // Pressed directly, the confirmation stays open behind the summary and the picker
+    const size_t popups = gui_popup_ptr_list_size(env.gui.ui_state.popups);
+    bool duplicate = false;
+    for each(gui_popup_t**, shown, gui_popup_ptr_list_t, env.gui.ui_state.popups) {
+        duplicate |= strstr(m_string_get_cstr((*shown)->label), "Duplicate games") != NULL;
+    }
+
+    plat_path_free(file);
+    UNUSED(existing);
+    gui_env_free(&env);
+    CHECK_INT(asked, 1);
+    CHECK(confirm);
+    CHECK(not_added);
+    CHECK_INT(games, 3);
+    CHECK(picker);
+    CHECK_INT(popups, 3);
+    CHECK(duplicate);
+}
+
 #if PLAT_OS != PLAT_OS_WINDOWS
 // File not found asks for another one, which replaces it and gets launched
 TEST(game_exe_missing_replace) {

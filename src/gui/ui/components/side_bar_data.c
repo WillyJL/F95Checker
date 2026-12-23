@@ -179,6 +179,61 @@ static void gui_ui_side_bar_clear_github_confirm(gui_t* gui) {
         gui_ui_side_bar_clear_github);
 }
 
+static void gui_ui_side_bar_import_picked(gui_t* gui, const char* path, int32_t button, void* ctx) {
+    UNUSED(button);
+    if(path == NULL) return;
+    if(ctx != NULL) {
+        app_import_bookmarks(gui->app, path);
+    } else {
+        app_import_url_shortcut(gui->app, path);
+    }
+}
+
+static void gui_ui_side_bar_import_bookmarks_pick(gui_t* gui, void* ctx) {
+    UNUSED(ctx);
+    gui_ui_file_picker_open(
+        gui,
+        &(gui_file_picker_params_t){
+            .title = "Select or drop bookmark file",
+            .callback = gui_ui_side_bar_import_picked,
+            .ctx = (void*)true,
+        });
+}
+
+static void gui_ui_side_bar_import_bookmarks(gui_t* gui) {
+    static const gui_popup_button_t buttons[] = {
+        {.text = mdi_check " Ok", .func = gui_ui_side_bar_import_bookmarks_pick},
+        {.text = mdi_cancel " Cancel"},
+    };
+    gui_ui_msgbox_push(
+        gui,
+        msgbox_init(
+            MSGBOX_LEVEL_INFO,
+            "Bookmark file",
+            "F95Checker can import your browser bookmarks using an exported bookmark HTML.\n"
+            "Exporting such a file may vary between browsers, but generally speaking you need to:\n"
+            " - Open your browser's bookmark manager\n"
+            " - Find an import / export section, menu or dropdown\n"
+            " - Click export as HTML\n"
+            " - Save the file in some place you can find easily\n"
+            "\n"
+            "Once you have done this click Ok and select this file."),
+        buttons,
+        ARRAY_LEN(buttons),
+        NULL,
+        NULL);
+}
+
+static void gui_ui_side_bar_import_url_shortcut(gui_t* gui) {
+    gui_ui_file_picker_open(
+        gui,
+        &(gui_file_picker_params_t){
+            .title = "Select or drop shortcut file",
+            .callback = gui_ui_side_bar_import_picked,
+            .ctx = NULL,
+        });
+}
+
 static const side_bar_row_t rows[] = {
     SIDE_BAR_GROUP("Import"),
     {
@@ -188,8 +243,7 @@ static const side_bar_row_t rows[] = {
         .button = "Paste",
         .action = gui_ui_side_bar_import_links_open,
     },
-    // TODO: F95zone watched and bookmarks, browser bookmarks and url shortcut files, and the hint
-    // about dropping files on the window for the last two
+    // TODO: F95zone watched and bookmarks need the F95zone session
     {
         .type = SIDE_BAR_ROW_BUTTON,
         .label = "F95zone watched:",
@@ -205,14 +259,16 @@ static const side_bar_row_t rows[] = {
     {
         .type = SIDE_BAR_ROW_BUTTON,
         .label = "Browser bookmarks:",
+        .tooltip = "You can also drag and drop .html and .url files into the window for this!",
         .button = "Import",
-        .disabled = gui_ui_side_bar_todo,
+        .action = gui_ui_side_bar_import_bookmarks,
     },
     {
         .type = SIDE_BAR_ROW_BUTTON,
         .label = "URL shortcut file:",
+        .tooltip = "You can also drag and drop .html and .url files into the window for this!",
         .button = "Import",
-        .disabled = gui_ui_side_bar_todo,
+        .action = gui_ui_side_bar_import_url_shortcut,
     },
 
     SIDE_BAR_GROUP("Export"),
