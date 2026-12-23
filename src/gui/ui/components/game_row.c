@@ -154,7 +154,7 @@ void gui_ui_game_row(gui_t* gui, game_t* game, game_ptr_array_ptr shown) {
             // Ghost columns
             break;
         case GAMES_LIST_COLUMN_PLAY_BUTTON:
-            gui_ui_game_launch_button(gui, game, mdi_play);
+            gui_ui_game_launch_button(gui, game, mdi_play, NULL);
             break;
         case GAMES_LIST_COLUMN_TYPE:
             gui_ui_game_type(gui, game, true);
@@ -199,7 +199,7 @@ void gui_ui_game_row(gui_t* gui, game_t* game, game_ptr_array_ptr shown) {
             gui_ui_game_copy_url_button(gui, game, mdi_content_copy);
             break;
         case GAMES_LIST_COLUMN_OPEN_FOLDER_BUTTON:
-            gui_ui_game_open_folder_button(gui, game, mdi_folder_open_outline);
+            gui_ui_game_open_folder_button(gui, game, mdi_folder_open_outline, NULL);
             break;
         case GAMES_LIST_COLUMN_STATUS_OWN_COLUMN:
             gui_ui_game_status(gui, game);

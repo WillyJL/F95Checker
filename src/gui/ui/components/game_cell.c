@@ -152,10 +152,10 @@ static void gui_ui_game_cell_actions(
             expand ? gui_ui_game_cell_button_names[i] : "");
         switch(col) {
         case GAMES_LIST_COLUMN_PLAY_BUTTON:
-            gui_ui_game_launch_button(gui, game, m_string_get_cstr(label));
+            gui_ui_game_launch_button(gui, game, m_string_get_cstr(label), NULL);
             break;
         case GAMES_LIST_COLUMN_OPEN_FOLDER_BUTTON:
-            gui_ui_game_open_folder_button(gui, game, m_string_get_cstr(label));
+            gui_ui_game_open_folder_button(gui, game, m_string_get_cstr(label), NULL);
             break;
         case GAMES_LIST_COLUMN_OPEN_THREAD_BUTTON:
             gui_ui_game_open_url_button(gui, game, m_string_get_cstr(label));
@@ -303,7 +303,7 @@ static void gui_ui_game_cell_cluster(
     }
     if(enabled[GAMES_LIST_COLUMN_PLAYTIME]) {
         char playtime[32];
-        game_playtime_format(game->playtime, playtime, sizeof(playtime));
+        game_playtime_format(app_game_playtime(gui->app, game), playtime, sizeof(playtime));
         if(playtime[0] != '\0') {
             gui_ui_game_cell_cluster_text(
                 gui,

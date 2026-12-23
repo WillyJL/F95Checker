@@ -45,6 +45,13 @@ typedef struct {
 void gui_ui_file_picker_open(gui_t* gui, const gui_file_picker_params_t* params);
 // Picks a file, folder or URI to add like Python, for one game after the other
 void gui_ui_games_exe_add(gui_t* gui, game_t* const* games, size_t count);
+// Like Python, executable NULL launches the only one or asks which one
+void gui_ui_game_launch(gui_t* gui, game_t* game, const char* executable);
+void gui_ui_game_open_folder(gui_t* gui, game_t* game, const char* executable);
+// Full paths, one per line, executable NULL for all of them
+void gui_ui_game_exes_copy(gui_t* gui, game_t* const* games, size_t count, const char* executable);
+// Asks for another executable for the ones the app couldn't find
+void gui_ui_game_exes_missing(gui_t* gui);
 // For paths dropped on the window, true if the picker on top took it
 bool gui_ui_file_picker_drop(gui_t* gui, const char* path);
 void gui_ui_games_grid(gui_t* gui);

@@ -45,7 +45,7 @@ static float32_t gui_ui_game_info_window_width(gui_t* gui) {
 }
 
 static void gui_ui_game_info_buttons(gui_t* gui, game_t* game) {
-    gui_ui_game_launch_button(gui, game, mdi_play " Play");
+    gui_ui_game_launch_button(gui, game, mdi_play " Play", NULL);
     ImGui_SameLine();
     gui_ui_game_open_url_button(gui, game, mdi_open_in_new " Thread");
     ImGui_SameLine();
@@ -127,7 +127,7 @@ static void gui_ui_game_info_executables(gui_t* gui, game_t* game) {
         gui_ui_games_exe_add(gui, &game, 1);
     }
     ImGui_SameLine();
-    gui_ui_game_open_folder_button(gui, game, mdi_folder_open_outline " Open Folder");
+    gui_ui_game_open_folder_button(gui, game, mdi_folder_open_outline " Open Folder", NULL);
     ImGui_SameLine();
     ImGui_BeginDisabled(m_string_list_empty_p(game->executables));
     if(ImGui_Button(mdi_folder_remove_outline " Clear")) {
@@ -140,12 +140,13 @@ static void gui_ui_game_info_executables(gui_t* gui, game_t* game) {
     int32_t i = 0;
     for each(m_string_t*, executable, m_string_list_t, game->executables) {
         ImGui_PushIDInt(i++);
-        // TODO: launch this executable and open its folder
-        ImGui_BeginDisabled(true);
-        ImGui_Button(mdi_play);
+        gui_ui_game_launch_button(gui, game, mdi_play, m_string_get_cstr(*executable));
         ImGui_SameLine();
-        ImGui_Button(mdi_folder_open_outline);
-        ImGui_EndDisabled();
+        gui_ui_game_open_folder_button(
+            gui,
+            game,
+            mdi_folder_open_outline,
+            m_string_get_cstr(*executable));
         ImGui_SameLine();
         if(ImGui_Button(mdi_folder_remove_outline)) {
             remove = executable;
@@ -245,7 +246,7 @@ static void gui_ui_game_info_details(gui_t* gui, game_t* game) {
     ImGui_TextDisabled("Playtime:");
     ImGui_SameLine();
     char playtime[32];
-    game_playtime_format(game->playtime, playtime, sizeof(playtime));
+    game_playtime_format(app_game_playtime(gui->app, game), playtime, sizeof(playtime));
     ImGui_TextUnformatted(playtime[0] != '\0' ? playtime : "None");
 
     ImGui_TableNextRow();

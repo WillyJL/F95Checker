@@ -35,3 +35,11 @@ app_image_download_t* app_image_download_preview(
 const char* app_image_download_file(app_image_download_t* download);
 // "dead" or "blocked" when it's gone
 const char* app_image_download_url(app_image_download_t* download);
+
+void app_launches_init(app_t* app);
+// After the jobs are done and before the games are freed, saves the playtime of running games
+void app_launches_free(app_t* app);
+void app_launches_game_move(app_t* app, game_id_t old_id, game_id_t new_id);
+// Opens with the default app like Python's default_open(), safe from any thread. Error is set when
+// it fails.
+bool app_open_default(app_t* app, const char* what, const char* cwd, m_string_ptr error);

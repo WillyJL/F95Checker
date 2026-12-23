@@ -34,6 +34,23 @@ M_DICT_DEF2(app_previews_dict, game_id_t, M_OPL_game_id_t(), app_previews_t*, M_
 #define M_OPL_app_previews_dict_t() \
     M_DICT_OPLIST(app_previews_dict, M_OPL_game_id_t(), M_PTR_OPLIST)
 
+typedef struct app_launches_t app_launches_t;
+
+typedef enum : uint8_t {
+    APP_LAUNCH_IDLE,
+    APP_LAUNCH_STARTING,
+    APP_LAUNCH_PLAYING,
+} app_launch_state_t;
+
+// An executable that wasn't found when launching or opening its folder, for the gui to ask for
+// another one like Python
+M_TUPLE_DEF2(app_exe_missing, (id, game_id_t), (executable, m_string_t), (folder, bool))
+#define M_OPL_app_exe_missing_t() \
+    M_TUPLE_OPLIST(app_exe_missing, M_OPL_game_id_t(), M_OPL_m_string_t(), M_BOOL_OPLIST)
+M_LIST_DUALF_DEF(app_exe_missing_list, app_exe_missing_t)
+#define M_OPL_app_exe_missing_list_t() \
+    M_LIST_DUALF_OPLIST(app_exe_missing_list, M_OPL_app_exe_missing_t())
+
 typedef struct app_t {
     plat_path_t* data_dir;
     plat_path_t* images_dir;
@@ -64,6 +81,13 @@ typedef struct app_t {
     tab_list_t tabs;
     // Waiting for the gui to show them
     msgbox_ptr_list_t msgboxes;
+    app_exe_missing_list_t exes_missing;
+    app_launches_t* launches;
+    // Opens files, folders and URIs with their default app, tests point it elsewhere
+    const char* open_util;
+    // Set by the gui, RenPy games are launched with X11 when native Wayland would be worse
+    bool display_wayland;
+    bool display_wayland_decorations;
     app_refresh_t refresh;
 
     // Bumped whenever games change in a way that views built from them need to know about
@@ -220,6 +244,17 @@ void app_game_set_installed(app_t* app, game_t* game, bool installed);
 void app_game_exe_add(app_t* app, game_t* game, const char* executable);
 void app_game_exe_remove(app_t* app, game_t* game, const char* executable);
 void app_game_exes_clear(app_t* app, game_t* game);
+
+// Like Python's launch_game() for one executable, in the background. Missing executables are
+// reported through app->exes_missing.
+void app_game_launch(app_t* app, game_t* game, const char* executable);
+app_launch_state_t app_game_launch_state(app_t* app, game_id_t id);
+// Including the time of the running session
+float64_t app_game_playtime(app_t* app, const game_t* game);
+// Like Python's open_game_folder() for one executable
+void app_game_open_folder(app_t* app, game_t* game, const char* executable);
+// With the browser from the settings
+void app_open_webpage(app_t* app, const char* url);
 
 tab_ptr app_tab_create(app_t* app);
 void app_tab_changed(app_t* app, tab_ptr tab, db_tabs_column_t column);

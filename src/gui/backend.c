@@ -42,6 +42,9 @@ bool gui_backend_init(gui_t* gui) {
         "SDL %d initialized, video driver '%s'",
         SDL_GetVersion(),
         SDL_GetCurrentVideoDriver());
+    gui->app->display_wayland = strcmp(SDL_GetCurrentVideoDriver(), "wayland") == 0;
+    // TODO: look for zxdg_decoration_manager_v1 like Python, until then RenPy always gets X11
+    gui->app->display_wayland_decorations = false;
 
     gui->wakeup_event = SDL_RegisterEvents(1);
     if(gui->wakeup_event == 0) {

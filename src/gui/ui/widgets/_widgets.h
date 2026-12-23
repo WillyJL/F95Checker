@@ -56,11 +56,16 @@ bool gui_ui_image_visible(
     ImDrawFlags* flags);
 // Shift and the wheel zooms the magnifier, alt and the wheel resizes it
 void gui_ui_image_zoom_wheel(gui_t* gui, float32_t wheel, bool shift, bool alt);
-void gui_ui_game_launch_button(gui_t* gui, game_t* game, const char* label);
+// Executable NULL for all of them
+void gui_ui_game_launch_button(gui_t* gui, game_t* game, const char* label, const char* executable);
 void gui_ui_game_name(gui_t* gui, game_t* game);
 // Only the first line, width 0 fills the available space
 void gui_ui_game_notes(gui_t* gui, game_t* game, float32_t width);
-void gui_ui_game_open_folder_button(gui_t* gui, game_t* game, const char* label);
+void gui_ui_game_open_folder_button(
+    gui_t* gui,
+    game_t* game,
+    const char* label,
+    const char* executable);
 void gui_ui_game_open_url_button(gui_t* gui, game_t* game, const char* label);
 void gui_ui_game_playtime(gui_t* gui, game_t* game);
 void gui_ui_game_rating(gui_t* gui, game_t* game);

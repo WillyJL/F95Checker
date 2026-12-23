@@ -193,8 +193,17 @@ void gui_ui_game_context_menu(gui_t* gui, game_t* game) {
     }
     ImGui_Separator();
 
-    // TODO: launch games and open threads
-    ImGui_SelectableEx(mdi_play " Play", false, ImGuiSelectableFlags_Disabled, (ImVec2){});
+    // TODO: open threads
+    const bool play = ImGui_Selectable(mdi_play " Play");
+    if(ImGui_IsItemClickedEx(ImGuiMouseButton_Middle)) {
+        for each(game_ptr*, it, game_ptr_array_t, games) {
+            gui_ui_game_open_folder(gui, *it, NULL);
+        }
+    } else if(play) {
+        for each(game_ptr*, it, game_ptr_array_t, games) {
+            gui_ui_game_launch(gui, *it, NULL);
+        }
+    }
     ImGui_SelectableEx(
         mdi_open_in_new " Open Thread",
         false,
@@ -205,7 +214,6 @@ void gui_ui_game_context_menu(gui_t* gui, game_t* game) {
     }
     ImGui_Separator();
 
-    // TODO: open folders
     if(ImGui_SelectableEx(mdi_folder_edit_outline " Add Exe", false, 0, (ImVec2){})) {
         if(!game_ptr_array_empty_p(games)) {
             gui_ui_games_exe_add(gui, game_ptr_array_get(games, 0), game_ptr_array_size(games));
@@ -221,11 +229,20 @@ void gui_ui_game_context_menu(gui_t* gui, game_t* game) {
             app_game_exes_clear(gui->app, *it);
         }
     }
-    ImGui_SelectableEx(
-        mdi_folder_open_outline " Open Folder",
-        false,
-        ImGuiSelectableFlags_Disabled,
-        (ImVec2){});
+    const bool open_folder = ImGui_Selectable(mdi_folder_open_outline " Open Folder");
+    if(ImGui_IsItemClickedEx(ImGuiMouseButton_Middle)) {
+        if(!game_ptr_array_empty_p(games)) {
+            gui_ui_game_exes_copy(
+                gui,
+                game_ptr_array_get(games, 0),
+                game_ptr_array_size(games),
+                NULL);
+        }
+    } else if(open_folder) {
+        for each(game_ptr*, it, game_ptr_array_t, games) {
+            gui_ui_game_open_folder(gui, *it, NULL);
+        }
+    }
     ImGui_Separator();
 
     // Setting many at once doesn't add timeline events to the games that already were

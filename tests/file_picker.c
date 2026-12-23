@@ -406,3 +406,57 @@ TEST(game_exes_add) {
     CHECK_INT(second_count, 1);
     CHECK(installed);
 }
+
+#if PLAT_OS != PLAT_OS_WINDOWS
+// File not found asks for another one, which replaces it and gets launched
+TEST(game_exe_missing_replace) {
+    gui_env_t env;
+    gui_env_init(&env, exes_env_draw);
+    game_t* game = app_game_create(env.app, 1);
+    m_string_set_cstr(*m_string_list_push_back_new(game->executables), "/gone/game.sh");
+    plat_path_t* marker = plat_path_dup(env.dir);
+    plat_path_join(marker, "launched");
+    plat_path_t* file = plat_path_dup(env.dir);
+    plat_path_join(file, "game.sh");
+    m_string_t script;
+    m_string_init_printf(script, "#!/bin/sh\ntouch '%s'\n", plat_path_cstr(marker));
+    plat_path_write_raw(file, m_string_get_cstr(script), m_string_size(script));
+    m_string_clear(script);
+
+    gui_ui_game_launch(&env.gui, game, NULL);
+    bool asked = false;
+    for(int32_t i = 0; i < 1000 && !asked; i++) {
+        plat_run_tick();
+        gui_ui_game_exes_missing(&env.gui);
+        asked = !gui_popup_ptr_list_empty_p(env.gui.ui_state.popups);
+        plat_time_sleep_ms(1);
+    }
+    gui_env_frames(&env, 2);
+    gui_popup_t* popup = *gui_popup_ptr_list_back(env.gui.ui_state.popups);
+    const bool not_found = strstr(m_string_get_cstr(popup->label), "File not found") != NULL;
+    const gui_popup_button_t* yes = gui_popup_button_array_get(popup->buttons, 0);
+    yes->func(&env.gui, yes->ctx);
+    picker_env_wait(&env);
+    gui_ui_file_picker_drop(&env.gui, plat_path_cstr(file));
+    gui_env_frames(&env, 2);
+    bool launched = false;
+    for(int32_t i = 0; i < 2000 && !launched; i++) {
+        plat_run_tick();
+        launched = plat_path_is_file(marker);
+        plat_time_sleep_ms(1);
+    }
+    const size_t count = m_string_list_size(game->executables);
+    const bool replaced = count == 1 && m_string_equal_cstr_p(
+                                            *m_string_list_front(game->executables),
+                                            plat_path_cstr(file));
+    plat_path_free(marker);
+    plat_path_free(file);
+    gui_env_free(&env);
+    plat_run_tick();
+
+    CHECK(asked);
+    CHECK(not_found);
+    CHECK(replaced);
+    CHECK(launched);
+}
+#endif

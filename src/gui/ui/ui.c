@@ -349,6 +349,7 @@ void gui_ui_draw(gui_t* gui) {
     while((msgbox = app_msgbox_pop(gui->app)) != NULL) {
         gui_ui_msgbox_push(gui, msgbox, NULL, 0, NULL, NULL);
     }
+    gui_ui_game_exes_missing(gui);
     gui_ui_popups(gui);
 }
 

@@ -55,6 +55,7 @@ static void app_game_change_id(app_t* app, game_t* game, game_id_t new_id) {
     PLAT_LOG_D(PFX, "Changing game %d id to %d", game->id, new_id);
     db_change_game_id(app->db, game->id, new_id);
     app_images_game_move(app, game->id, new_id);
+    app_launches_game_move(app, game->id, new_id);
     const bool removed = game_ptr_dict_erase(app->games, game->id);
     plat_assert(removed);
     game->id = new_id;
