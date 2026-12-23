@@ -12,6 +12,8 @@ game_t* game_init() {
     m_string_init(game->installed);
 
     m_string_list_init(game->executables);
+    m_bitset_init(game->executables_valids);
+    game->executables_valid = true;
     for(plat_os_t os = _PLAT_OS_MIN; os < _PLAT_OS_MAX; os++) {
         m_string_init(game->launch_wrapper[os]);
     }
@@ -114,6 +116,7 @@ void game_free(game_t* game) {
     m_string_clear(game->installed);
 
     m_string_list_clear(game->executables);
+    m_bitset_clear(game->executables_valids);
     for(plat_os_t os = _PLAT_OS_MIN; os < _PLAT_OS_MAX; os++) {
         m_string_clear(game->launch_wrapper[os]);
     }

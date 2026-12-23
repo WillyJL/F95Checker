@@ -59,8 +59,10 @@ typedef struct {
 
     // bool = False selected;
     // "imagehelper.ImageHelper" = None image;
-    // list[bool] = None executables_valids;
-    // bool = None executables_valid;
+
+    // Not saved, from the last game_exe_validate()
+    m_bitset_t executables_valids;
+    bool executables_valid;
 } game_t;
 typedef game_t* game_ptr;
 #define M_OPL_game_ptr() M_OPEXTEND(M_PTR_OPLIST, CMP(M_CMP_DEFAULT))
