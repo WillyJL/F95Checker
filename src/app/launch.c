@@ -254,6 +254,9 @@ void app_launches_init(app_t* app) {
 #endif
     app->display_wayland = false;
     app->display_wayland_decorations = false;
+    wine_runner_array_init(app->wine_runners);
+    app->wine_loaded = false;
+    app->wine_refresh = NULL;
 }
 
 void app_launches_free(app_t* app) {
@@ -277,6 +280,7 @@ void app_launches_free(app_t* app) {
     plat_mutex_free(launches->mutex);
     free(launches);
     app_exe_missing_list_clear(app->exes_missing);
+    wine_runner_array_clear(app->wine_runners);
 }
 
 void app_launches_game_move(app_t* app, game_id_t old_id, game_id_t new_id) {
@@ -427,6 +431,9 @@ typedef struct {
     m_string_t executable;
     m_string_t exe;
     m_string_t wrapper;
+    // Whether the wrapper uses a Wine runner, found by the job when they weren't yet
+    bool wine_wrapper;
+    app_wine_scan_t* wine_scan;
     bool wayland;
     bool wayland_decorations;
 
@@ -586,7 +593,26 @@ static void app_launch_work(job_t* job, void* ctx) {
     m_string_list_t args;
     m_string_list_init(args);
     // Wrappers come first, they might open the file, URI or folder in some user defined way
-    // TODO: Wine wrappers, which only open Windows executables and get their output watched
+    if(launch->wine_scan != NULL) {
+        app_wine_scan_run(launch->wine_scan);
+        launch->wine_wrapper = app_wine_scan_match(
+                                   launch->wine_scan,
+                                   m_string_get_cstr(launch->wrapper)) != NULL;
+    }
+    if(launch->wine_wrapper && !is_windows_exe) {
+        // Wine can only open Windows executables
+        m_string_reset(launch->wrapper);
+        launch->wine_wrapper = false;
+    }
+    if(launch->wine_wrapper) {
+        wine_ensure_prefix(m_string_get_cstr(launch->wrapper));
+        const char* tmp = getenv("TMPDIR");
+        m_string_printf(
+            launch->log,
+            "%s/f95checker-launch-%016" PRIx64 ".log",
+            tmp != NULL && tmp[0] != '\0' ? tmp : "/tmp",
+            plat_random_make());
+    }
     if(!m_string_empty_p(launch->wrapper)) {
         if(!game_exe_wrapper_args(m_string_get_cstr(launch->wrapper), exe, args)) {
             m_string_set(launch->error, "No closing quotation");
@@ -657,6 +683,7 @@ static void app_launch_work(job_t* job, void* ctx) {
 
 static void app_launch_job_free(app_launch_job_t* launch) {
     if(launch->proc != NULL) plat_proc_free(launch->proc);
+    if(launch->wine_scan != NULL) app_wine_scan_free(launch->wine_scan);
     if(!m_string_empty_p(launch->log)) remove(m_string_get_cstr(launch->log));
     m_string_clear(launch->executable);
     m_string_clear(launch->exe);
@@ -674,6 +701,9 @@ static void app_launch_done(void* ctx, bool cancelled) {
     app_t* app = launch->app;
     atomic_fetch_sub(&app->launches->pending, 1);
     game_ptr* game = game_ptr_dict_get(app->games, launch->id);
+    if(launch->wine_scan != NULL && !cancelled && !app->wine_loaded) {
+        app_wine_scan_apply(launch->wine_scan);
+    }
     if(cancelled || game == NULL) {
         app_launch_job_free(launch);
         return;
@@ -743,6 +773,17 @@ static void app_launch_submit(app_t* app, game_t* game, const char* executable, 
     m_string_init(launch->wrapper);
     if(!folder) {
         game_exe_wrapper(game, app->settings->default_launch_wrapper[PLAT_OS], launch->wrapper);
+    }
+    launch->wine_wrapper = false;
+    launch->wine_scan = NULL;
+    if(!m_string_empty_p(launch->wrapper) && wine_is_supported()) {
+        if(app->wine_loaded) {
+            launch->wine_wrapper = wine_match_runner(
+                                       app->wine_runners,
+                                       m_string_get_cstr(launch->wrapper)) != NULL;
+        } else {
+            launch->wine_scan = app_wine_scan_init(app);
+        }
     }
     launch->wayland = app->display_wayland;
     launch->wayland_decorations = app->display_wayland_decorations;

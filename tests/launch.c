@@ -395,4 +395,65 @@ TEST(open_folder) {
     m_string_clear(expected);
 }
 
+TEST(wine_wrapper) {
+    fixture_t f;
+    fixture_init(&f);
+    // Fails right away with some output, like a broken prefix would
+    fixture_write(&f, "Runners/Fake/wine", "#!/bin/sh\necho \"cannot run $1\"\nexit 3\n", true);
+    fixture_write(&f, "Game/game.exe", "MZ fake", false);
+    fixture_write(&f, "Native/game.sh", "", false);
+    plat_path_t* runners = fixture_path(&f, "Runners");
+    plat_path_t* runner = fixture_path(&f, "Runners/Fake/wine");
+    plat_path_t* prefix = fixture_path(&f, "pfx");
+    plat_path_t* exe = fixture_path(&f, "Game/game.exe");
+    m_string_set_cstr(
+        *m_string_list_push_back_new(f.app->settings->wine_extra_runners_dirs[PLAT_OS]),
+        plat_path_cstr(runners));
+    m_string_printf(
+        f.game->launch_wrapper[PLAT_OS],
+        "env WINEPREFIX=%s '%s' %%command%%",
+        plat_path_cstr(prefix),
+        plat_path_cstr(runner));
+
+    app_game_launch(f.app, f.game, plat_path_cstr(exe));
+    const bool error = WAIT_FOR(!msgbox_ptr_list_empty_p(f.app->msgboxes));
+    msgbox_t* msgbox = app_msgbox_pop(f.app);
+    m_string_t message;
+    m_string_init_set(message, msgbox != NULL ? m_string_get_cstr(msgbox->message) : "");
+    m_string_t more;
+    m_string_init_set(more, msgbox != NULL ? m_string_get_cstr(msgbox->more) : "");
+    if(msgbox != NULL) msgbox_free(msgbox);
+    const bool prefix_created = plat_path_is_dir(prefix);
+    const bool loaded = f.app->wine_loaded &&
+                        wine_match_runner(
+                            f.app->wine_runners,
+                            m_string_get_cstr(f.game->launch_wrapper[PLAT_OS])) != NULL;
+
+    // Wine can't open other files, so the wrapper is skipped for them
+    plat_path_t* native = fixture_path(&f, "Native/game.sh");
+    m_string_t script;
+    m_string_init_printf(script, "#!/bin/sh\nexec '%s' native\n", plat_path_cstr(f.recorder));
+    plat_path_write_raw(native, m_string_get_cstr(script), m_string_size(script));
+    m_string_clear(script);
+    app_game_launch(f.app, f.game, plat_path_cstr(native));
+    const bool native_launched = WAIT_FOR(fixture_recorded(&f));
+
+    plat_path_free(native);
+    plat_path_free(runners);
+    plat_path_free(runner);
+    plat_path_free(prefix);
+    plat_path_free(exe);
+    fixture_free(&f);
+
+    CHECK(error);
+    CHECK_MSTR(message, "The launch wrapper exited with code 3.\n");
+    CHECK(m_string_search_cstr(more, "Log:\ncannot run ") != M_STRING_FAILURE);
+    CHECK(m_string_search_cstr(more, "Command:\nenv WINEPREFIX=") != M_STRING_FAILURE);
+    CHECK(prefix_created);
+    CHECK(loaded);
+    CHECK(native_launched);
+    m_string_clear(message);
+    m_string_clear(more);
+}
+
 #endif

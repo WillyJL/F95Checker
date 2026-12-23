@@ -43,3 +43,17 @@ void app_launches_game_move(app_t* app, game_id_t old_id, game_id_t new_id);
 // Opens with the default app like Python's default_open(), safe from any thread. Error is set when
 // it fails.
 bool app_open_default(app_t* app, const char* what, const char* cwd, m_string_ptr error);
+
+// Like Python's Path.home()
+plat_path_t* app_home_dir();
+
+// Discovery of Wine runners with what it needs copied from the main thread
+typedef struct app_wine_scan_t app_wine_scan_t;
+app_wine_scan_t* app_wine_scan_init(app_t* app);
+// Blocking, on any thread
+void app_wine_scan_run(app_wine_scan_t* scan);
+// Main thread, replaces the found runners
+void app_wine_scan_apply(app_wine_scan_t* scan);
+// Name of the runner the wrapper uses after running, NULL if none
+const char* app_wine_scan_match(app_wine_scan_t* scan, const char* wrapper);
+void app_wine_scan_free(app_wine_scan_t* scan);

@@ -13,6 +13,7 @@
 #include "types/label.h"
 #include "types/msgbox.h"
 #include "types/tab.h"
+#include "wine/wine.h"
 
 #define APP_IMAGES_DIR_NAME "temp.images" // TODO: change when its ready, together with the db
 
@@ -83,6 +84,10 @@ typedef struct app_t {
     msgbox_ptr_list_t msgboxes;
     app_exe_missing_list_t exes_missing;
     app_launches_t* launches;
+    // Found when first needed like Python, empty where Wine isn't supported
+    wine_runner_array_t wine_runners;
+    bool wine_loaded;
+    job_t* wine_refresh;
     // Opens files, folders and URIs with their default app, tests point it elsewhere
     const char* open_util;
     // Set by the gui, RenPy games are launched with X11 when native Wayland would be worse
@@ -255,6 +260,13 @@ float64_t app_game_playtime(app_t* app, const game_t* game);
 void app_game_open_folder(app_t* app, game_t* game, const char* executable);
 // With the browser from the settings
 void app_open_webpage(app_t* app, const char* url);
+
+// Finds the Wine runners in the background, nothing if already looking
+void app_wine_refresh(app_t* app);
+// Where Wine prefixes go
+void app_wine_prefix_root(app_t* app, m_string_ptr out);
+// Running %command% with the runner, in a prefix for the name like Python does for each type
+void app_wine_wrapper(app_t* app, const wine_runner_t* runner, const char* name, m_string_ptr out);
 
 tab_ptr app_tab_create(app_t* app);
 void app_tab_changed(app_t* app, tab_ptr tab, db_tabs_column_t column);

@@ -4,8 +4,7 @@
 
 #define APP_JOBS_THREADS (4)
 
-// Like Python's Path.home()
-static plat_path_t* app_home_dir() {
+plat_path_t* app_home_dir() {
 #if PLAT_OS == PLAT_OS_WINDOWS
     const char* home = getenv("USERPROFILE");
 #else

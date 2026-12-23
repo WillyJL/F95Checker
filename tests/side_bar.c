@@ -277,3 +277,66 @@ TEST(refresh_button_hovered) {
     CHECK(!hovered);
     CHECK_INT(refreshed, 1);
 }
+
+#if PLAT_OS != PLAT_OS_WINDOWS
+TEST(exe_wrappers) {
+    gui_env_t env;
+    gui_env_init(&env, side_bar_popups_draw);
+    plat_path_t* runner = plat_path_dup(env.dir);
+    plat_path_join(runner, "Runners/Fake");
+    plat_path_mkdir(runner, true);
+    plat_path_join(runner, "proton");
+    plat_path_write_raw(runner, "", 0);
+    plat_path_t* runners = plat_path_dup(env.dir);
+    plat_path_join(runners, "Runners");
+    m_string_set_cstr(
+        *m_string_list_push_back_new(env.app->settings->wine_extra_runners_dirs[PLAT_OS]),
+        plat_path_cstr(runners));
+
+    // Opening looks for runners the first time
+    const side_bar_row_t* row = side_bar_find_row(&side_bar_files, "Exe wrappers:");
+    row->action(&env.gui);
+    bool loaded = false;
+    for(int32_t i = 0; i < 1000 && !loaded; i++) {
+        plat_run_tick();
+        gui_env_frame(&env);
+        loaded = env.app->wine_loaded;
+        plat_time_sleep_ms(1);
+    }
+    const bool open = gui_ui_popup_is_open(&env.gui, "exe_wrappers");
+
+    // Picking it fills in a prefix for the type
+    wine_runner_t* fake = NULL;
+    for each(wine_runner_t*, found, wine_runner_array_t, env.app->wine_runners) {
+        if(m_string_equal_cstr_p((*found)->name, "Fake")) fake = found;
+    }
+    m_string_t wrapper;
+    m_string_init(wrapper);
+    if(fake != NULL) app_wine_wrapper(env.app, fake, game_type[GAME_TYPE_RENPY].name, wrapper);
+    m_string_set(env.app->settings->default_launch_wrapper[PLAT_OS][GAME_TYPE_RENPY], wrapper);
+    gui_env_frames(&env, 2);
+    const char* match = wine_match_runner(env.app->wine_runners, m_string_get_cstr(wrapper));
+    m_string_t expected;
+    m_string_init_printf(
+        expected,
+        "env WINEPREFIX=%s/prefixes/RenPy STEAM_COMPAT_DATA_PATH=%s/prefixes/RenPy "
+        "STEAM_COMPAT_CLIENT_INSTALL_PATH=%s/.steam/root %s run %%command%%",
+        plat_path_cstr(env.dir),
+        plat_path_cstr(env.dir),
+        getenv("HOME"),
+        plat_path_cstr(runner));
+    const bool matched = match != NULL && strcmp(match, "Fake") == 0;
+
+    plat_path_free(runner);
+    plat_path_free(runners);
+    gui_env_free(&env);
+    plat_run_tick();
+    CHECK(loaded);
+    CHECK(open);
+    CHECK(fake != NULL);
+    CHECK_STR(m_string_get_cstr(wrapper), m_string_get_cstr(expected));
+    CHECK(matched);
+    m_string_clear(wrapper);
+    m_string_clear(expected);
+}
+#endif
