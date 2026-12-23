@@ -3,7 +3,7 @@
 #include "gui.h"
 #include "images/decode.h"
 
-// Covers loaded on demand: decoded on a worker, uploaded to the GPU a few at a time on the main
+// Covers and previews loaded on demand: decoded on a worker, uploaded to the GPU a few at a time on the main
 // thread, and unloaded when offscreen if the setting is on, like Python's imagehelper
 
 typedef enum : uint8_t {
@@ -23,6 +23,13 @@ gui_image_status_t gui_images_use(gui_t* gui, game_id_t id, const char** error);
 
 // Texture of the current frame and its size, NULL unless ready. Animates once per frame.
 SDL_GPUTexture* gui_images_texture(gui_t* gui, game_id_t id, ImVec2* size);
+// Same for the previews of the game while they're loaded, only use the downloaded ones
+gui_image_status_t gui_images_use_preview(
+    gui_t* gui,
+    game_id_t id,
+    size_t index,
+    const char** error);
+SDL_GPUTexture* gui_images_texture_preview(gui_t* gui, game_id_t id, size_t index, ImVec2* size);
 
 // After drawing a frame: unloads the ones not used, then uploads decoded ones within a time budget
 void gui_images_tick(gui_t* gui);

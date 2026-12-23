@@ -95,6 +95,11 @@ typedef struct gui_t {
         float32_t refresh_ratio_smooth;
         // Smooth scrolling gives fractions of a step each frame, the whole steps go to zoom_area
         float32_t zoom_area_wheel;
+        // Previews gallery of the info popup: dragged to scroll, its scrollbar dragged down to
+        // resize it, like Python
+        bool previews_dragging;
+        bool previews_grabbing_scrollbar;
+        bool previews_resizing;
         // Stays after a successful refresh until the bar fills up, in place of Python's half second
         // wait, so short refreshes don't cut the animation
         bool refresh_bar_shown;

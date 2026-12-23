@@ -92,6 +92,24 @@ void gui_ui_image_crop(
     }
 }
 
+void gui_ui_image_error(gui_t* gui, const char* text, const char* hover_text, ImVec2 size) {
+    m_string_t full;
+    m_string_init(full);
+    ImVec2 text_size = ImGui_CalcTextSize(text);
+    if(text_size.x >= size.x) {
+        m_string_printf(full, "%s\n%s", text, hover_text);
+        hover_text = m_string_get_cstr(full);
+        text = "( ! )";
+        text_size = ImGui_CalcTextSize(text);
+    }
+    const ImVec2 pos = ImGui_GetCursorPos();
+    ImGui_SetCursorPos(
+        (ImVec2){pos.x + (size.x - text_size.x) / 2.0f, pos.y + (size.y - text_size.y) / 2.0f});
+    gui_ui_hover_text(gui, hover_text, text, false);
+    m_string_clear(full);
+    ImGui_SetCursorPos(pos);
+}
+
 // Like Python's draw_game_image_error()
 static void gui_ui_game_image_error(
     gui_t* gui,
@@ -118,24 +136,10 @@ static void gui_ui_game_image_error(
         text = "Image error!";
         hover_text = error[0] != '\0' ? error : "Unknown error";
     }
-    m_string_t full;
-    m_string_init(full);
-    ImVec2 text_size = ImGui_CalcTextSize(text);
-    if(text_size.x >= size.x) {
-        m_string_printf(full, "%s\n%s", text, hover_text);
-        hover_text = m_string_get_cstr(full);
-        text = "( ! )";
-        text_size = ImGui_CalcTextSize(text);
-    }
-    const ImVec2 pos = ImGui_GetCursorPos();
-    ImGui_SetCursorPos(
-        (ImVec2){pos.x + (size.x - text_size.x) / 2.0f, pos.y + (size.y - text_size.y) / 2.0f});
-    gui_ui_hover_text(gui, hover_text, text, false);
-    m_string_clear(full);
-    ImGui_SetCursorPos(pos);
+    gui_ui_image_error(gui, text, hover_text, size);
 }
 
-static void gui_ui_game_image_placeholder(ImVec2 size, float32_t rounding, ImDrawFlags flags) {
+void gui_ui_image_placeholder(ImVec2 size, float32_t rounding, ImDrawFlags flags) {
     const ImVec2 min = ImGui_GetCursorScreenPos();
     ImDrawList_AddRectFilledEx(
         ImGui_GetWindowDrawList(),
@@ -200,7 +204,7 @@ bool gui_ui_game_image(
         } else if(status == GUI_IMAGE_MISSING || status == GUI_IMAGE_ERROR) {
             gui_ui_game_image_error(gui, game, status, error, size);
         } else {
-            gui_ui_game_image_placeholder(size, rounding, flags);
+            gui_ui_image_placeholder(size, rounding, flags);
         }
     }
     ImGui_Dummy(size);

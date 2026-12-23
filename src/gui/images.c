@@ -10,8 +10,16 @@
 
 typedef struct gui_image_load_t gui_image_load_t;
 
+// Covers are 0, previews their index + 1
+typedef uint64_t gui_image_key_t;
+
+static gui_image_key_t gui_image_key(game_id_t id, size_t preview) {
+    return (uint64_t)(uint32_t)id | (uint64_t)preview << 32;
+}
+
 typedef struct {
     game_id_t id;
+    size_t preview;
     uint32_t version;
     gui_image_status_t status;
     m_string_t error;
@@ -31,8 +39,8 @@ typedef struct {
     gui_image_load_t* load;
 } gui_image_t;
 
-M_DICT_DEF2(gui_image_dict, game_id_t, M_OPL_game_id_t(), gui_image_t*, M_PTR_OPLIST)
-#define M_OPL_gui_image_dict_t() M_DICT_OPLIST(gui_image_dict, M_OPL_game_id_t(), M_PTR_OPLIST)
+M_DICT_DEF2(gui_image_dict, gui_image_key_t, M_BASIC_OPLIST, gui_image_t*, M_PTR_OPLIST)
+#define M_OPL_gui_image_dict_t() M_DICT_OPLIST(gui_image_dict, M_BASIC_OPLIST, M_PTR_OPLIST)
 
 M_ARRAY_DEF(gui_image_ptr_array, gui_image_t*, M_PTR_OPLIST)
 #define M_OPL_gui_image_ptr_array_t() M_ARRAY_OPLIST(gui_image_ptr_array, M_PTR_OPLIST)
@@ -188,7 +196,10 @@ static void gui_images_load_free(gui_image_load_t* load) {
 
 // Compress replace deletes the rest once the cache works, retroactively like Python. Covers shown
 // from the original are compressed first.
-static void gui_images_loaded(gui_t* gui, game_id_t id, gui_image_load_t* load) {
+static void gui_images_loaded(gui_t* gui, gui_image_t* image, gui_image_load_t* load) {
+    // Previews aren't compressed like Python
+    if(image->preview > 0) return;
+    const game_id_t id = image->id;
     const settings_t* settings = gui->app->settings;
     if(load->from_cache) {
         if(settings->tex_compress_replace && load->cache != NULL &&
@@ -218,9 +229,18 @@ static void gui_images_load_done(void* ctx, bool cancelled) {
             load->frames = (images_frames_t){};
             image->decoded = true;
             image->textures = calloc(image->frames.count, sizeof(SDL_GPUTexture*));
-            gui_images_loaded(gui, image->id, load);
+            gui_images_loaded(gui, image, load);
         } else {
-            PLAT_LOG_W(PFX, "Cover of game %d: %s", image->id, m_string_get_cstr(load->error));
+            if(image->preview > 0) {
+                PLAT_LOG_W(
+                    PFX,
+                    "Preview %zu of game %d: %s",
+                    image->preview,
+                    image->id,
+                    m_string_get_cstr(load->error));
+            } else {
+                PLAT_LOG_W(PFX, "Cover of game %d: %s", image->id, m_string_get_cstr(load->error));
+            }
             gui_images_release_previous(gui, image);
             image->status = GUI_IMAGE_ERROR;
             m_string_move(image->error, load->error);
@@ -237,7 +257,9 @@ static void gui_images_start_queued(gui_t* gui) {
     while(images->decoding < max && !gui_image_ptr_array_empty_p(images->queued)) {
         gui_image_t* image;
         gui_image_ptr_array_pop_at(&image, images->queued, 0);
-        plat_path_t* path = app_game_cover_path(gui->app, image->id);
+        plat_path_t* path = image->preview > 0 ?
+                                app_game_preview_path(gui->app, image->id, image->preview - 1) :
+                                app_game_cover_path(gui->app, image->id);
         if(path == NULL) {
             gui_images_release_previous(gui, image);
             image->status = GUI_IMAGE_MISSING;
@@ -248,7 +270,7 @@ static void gui_images_start_queued(gui_t* gui) {
         load->gui = gui;
         load->image = image;
         load->path = path;
-        load->cache = format != TEX_COMPRESS_DISABLED ?
+        load->cache = format != TEX_COMPRESS_DISABLED && image->preview == 0 ?
                           app_game_cache_path(gui->app, image->id, format) :
                           NULL;
         load->gpu = images->gpu;
@@ -263,14 +285,20 @@ static void gui_images_start_queued(gui_t* gui) {
     }
 }
 
-static gui_image_t* gui_images_get(gui_t* gui, game_id_t id) {
-    gui_image_t** found = gui_image_dict_get(gui->images->images, id);
+// Previews don't change while shown, their files are named after their url
+static uint32_t gui_images_version(gui_t* gui, game_id_t id, size_t preview) {
+    return preview > 0 ? 0 : app_game_cover_version(gui->app, id);
+}
+
+static gui_image_t* gui_images_get(gui_t* gui, game_id_t id, size_t preview) {
+    const gui_image_key_t key = gui_image_key(id, preview);
+    gui_image_t** found = gui_image_dict_get(gui->images->images, key);
     if(found != NULL) return *found;
     gui_image_t* image = malloc(sizeof(gui_image_t));
-    *image = (gui_image_t){.id = id, .status = GUI_IMAGE_LOADING};
+    *image = (gui_image_t){.id = id, .preview = preview, .status = GUI_IMAGE_LOADING};
     m_string_init(image->error);
-    image->version = app_game_cover_version(gui->app, id) - 1;
-    gui_image_dict_set_at(gui->images->images, id, image);
+    image->version = gui_images_version(gui, id, preview);
+    gui_image_dict_set_at(gui->images->images, key, image);
     return image;
 }
 
@@ -314,18 +342,22 @@ void gui_images_reload_all(gui_t* gui) {
     }
 }
 
-gui_image_status_t gui_images_use(gui_t* gui, game_id_t id, const char** error) {
+static gui_image_status_t gui_images_use_key(
+    gui_t* gui,
+    game_id_t id,
+    size_t preview,
+    const char** error) {
     // Until the covers are found, it's not known if it's missing
     if(!gui->app->images_loaded) return GUI_IMAGE_LOADING;
-    gui_image_t* image = gui_images_get(gui, id);
+    gui_image_t* image = gui_images_get(gui, id, preview);
     image->used = true;
-    const uint32_t version = app_game_cover_version(gui->app, id);
+    const uint32_t version = gui_images_version(gui, id, preview);
     if(image->version != version) {
         gui_images_reload(gui, image);
         image->version = version;
     }
     // Shown instead of the cover like Python
-    const char* compress_error = app_game_cover_error(gui->app, id);
+    const char* compress_error = preview == 0 ? app_game_cover_error(gui->app, id) : NULL;
     if(compress_error != NULL) {
         if(error != NULL) {
             *error = compress_error;
@@ -344,8 +376,24 @@ gui_image_status_t gui_images_use(gui_t* gui, game_id_t id, const char** error) 
     return image->status;
 }
 
-SDL_GPUTexture* gui_images_texture(gui_t* gui, game_id_t id, ImVec2* size) {
-    gui_image_t** found = gui_image_dict_get(gui->images->images, id);
+gui_image_status_t gui_images_use(gui_t* gui, game_id_t id, const char** error) {
+    return gui_images_use_key(gui, id, 0, error);
+}
+
+gui_image_status_t gui_images_use_preview(
+    gui_t* gui,
+    game_id_t id,
+    size_t index,
+    const char** error) {
+    return gui_images_use_key(gui, id, index + 1, error);
+}
+
+static SDL_GPUTexture* gui_images_texture_key(
+    gui_t* gui,
+    game_id_t id,
+    size_t preview,
+    ImVec2* size) {
+    gui_image_t** found = gui_image_dict_get(gui->images->images, gui_image_key(id, preview));
     if(found == NULL) return NULL;
     gui_image_t* image = *found;
     if(image->previous != NULL) {
@@ -369,6 +417,14 @@ SDL_GPUTexture* gui_images_texture(gui_t* gui, game_id_t id, ImVec2* size) {
         }
     }
     return image->textures[MIN(image->frame, image->uploaded - 1)];
+}
+
+SDL_GPUTexture* gui_images_texture(gui_t* gui, game_id_t id, ImVec2* size) {
+    return gui_images_texture_key(gui, id, 0, size);
+}
+
+SDL_GPUTexture* gui_images_texture_preview(gui_t* gui, game_id_t id, size_t index, ImVec2* size) {
+    return gui_images_texture_key(gui, id, index + 1, size);
 }
 
 static SDL_GPUTextureFormat gui_images_texture_format(images_pixels_t pixels) {
@@ -476,7 +532,27 @@ static void gui_images_upload(gui_t* gui) {
     }
 }
 
+// Previews are only kept while the game's are loaded, like Python
+static void gui_images_forget_previews(gui_t* gui) {
+    gui_image_ptr_array_t forget;
+    gui_image_ptr_array_init(forget);
+    for each(const gui_image_dict_itref_t*, pair, gui_image_dict_t, gui->images->images) {
+        gui_image_t* image = pair->value;
+        if(image->preview > 0 && !image->used &&
+           (gui->app->settings->unload_offscreen_images ||
+            app_game_previews(gui->app, image->id) == NULL)) {
+            gui_image_ptr_array_push_back(forget, image);
+        }
+    }
+    for each(gui_image_t**, image, gui_image_ptr_array_t, forget) {
+        gui_image_dict_erase(gui->images->images, gui_image_key((*image)->id, (*image)->preview));
+        gui_image_free(gui, *image);
+    }
+    gui_image_ptr_array_clear(forget);
+}
+
 void gui_images_tick(gui_t* gui) {
+    gui_images_forget_previews(gui);
     if(gui->app->settings->unload_offscreen_images) {
         for each(const gui_image_dict_itref_t*, pair, gui_image_dict_t, gui->images->images) {
             gui_image_t* image = pair->value;

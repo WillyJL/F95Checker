@@ -32,6 +32,10 @@ void gui_ui_game_last_updated(gui_t* gui, game_t* game);
 // Cover filling size, cropped to it unless fit images is on, like Python. Shows why if it's
 // missing. False when not drawn because it's offscreen.
 bool gui_ui_game_image(gui_t* gui, game_t* game, ImVec2 size, float32_t rounding, ImDrawFlags flags);
+// Centered text explaining why an image can't be shown, like Python's draw_game_image_error()
+void gui_ui_image_error(gui_t* gui, const char* text, const char* hover_text, ImVec2 size);
+// While it's loading
+void gui_ui_image_placeholder(ImVec2 size, float32_t rounding, ImDrawFlags flags);
 // Of the loaded cover in pixels, false until it is
 bool gui_ui_game_image_size(gui_t* gui, game_t* game, ImVec2* size);
 // Rect and uvs to draw an image of a size in out, from min to max

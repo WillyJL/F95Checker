@@ -31,6 +31,9 @@ void gui_ui_init(gui_t* gui) {
     gui->ui_state.add_box_valid = false;
     gui->ui_state.game_hitbox_click = false;
     gui->ui_state.hovered_game = 0;
+    gui->ui_state.previews_dragging = false;
+    gui->ui_state.previews_grabbing_scrollbar = false;
+    gui->ui_state.previews_resizing = false;
     gui->ui_state.default_style = *gui->style;
 #ifdef NDEBUG
     // Programmer errors are for us, users can't do anything about them

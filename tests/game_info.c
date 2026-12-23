@@ -207,3 +207,132 @@ TEST(tab_context_menu) {
     CHECK(found);
     CHECK_INT(open, 2);
 }
+
+static void game_info_previews(
+    gui_env_t* env,
+    game_t* game,
+    const char* const* samples,
+    size_t count) {
+    for(size_t i = 0; i < count; i++) {
+        char url[64];
+        snprintf(url, sizeof(url), "https://example.com/%d/%zu.png", game->id, i);
+        m_string_list_push_back_new(game->previews_urls);
+        m_string_set_cstr(*m_string_list_back(game->previews_urls), url);
+        char path_str[512];
+        snprintf(path_str, sizeof(path_str), "%s/%s", TEST_IMAGES_DIR, samples[i]);
+        plat_path_t* path = plat_path_init(path_str);
+        m_bstring_t data;
+        m_bstring_init(data);
+        plat_path_read_bytes(path, data);
+        images_preview_save(
+            env->app->images_dir,
+            game->id,
+            url,
+            m_bstring_view(data, 0, m_bstring_size(data)),
+            m_bstring_size(data),
+            NULL);
+        m_bstring_clear(data);
+        plat_path_free(path);
+    }
+}
+
+// Frames until the previews of the game are on the gpu, or a while
+static bool game_info_previews_ready(gui_env_t* env, game_id_t id, size_t count) {
+    for(int32_t i = 0; i < 2000; i++) {
+        gui_env_frame(env);
+        gui_images_tick(&env->gui);
+        plat_run_tick();
+        size_t ready = 0;
+        for(size_t j = 0; j < count; j++) {
+            ImVec2 size;
+            ready += gui_images_texture_preview(&env->gui, id, j, &size) != NULL;
+        }
+        if(ready == count) return true;
+        plat_time_sleep_ms(1);
+    }
+    return false;
+}
+
+static ImGuiWindow* game_info_gallery(void) {
+    ImGuiContext* ctx = ImGui_GetCurrentContext();
+    for(int32_t i = 0; i < ctx->Windows.Size; i++) {
+        ImGuiWindow* window = ctx->Windows.Data[i];
+        if(strstr(window->Name, "game_previews_gallery") != NULL && window->Active) return window;
+    }
+    return NULL;
+}
+
+static void game_info_drag(gui_env_t* env, ImVec2 from, ImVec2 to) {
+    ImGuiIO_AddMousePosEvent(env->gui.io, from.x, from.y);
+    gui_env_frame(env);
+    ImGuiIO_AddMouseButtonEvent(env->gui.io, 0, true);
+    gui_env_frame(env);
+    for(int32_t i = 1; i <= 4; i++) {
+        const float32_t t = (float32_t)i / 4.0f;
+        ImGuiIO_AddMousePosEvent(
+            env->gui.io,
+            from.x + (to.x - from.x) * t,
+            from.y + (to.y - from.y) * t);
+        gui_env_frame(env);
+    }
+    ImGuiIO_AddMouseButtonEvent(env->gui.io, 0, false);
+    gui_env_frames(env, 2);
+}
+
+TEST(previews) {
+    gui_env_t env;
+    gui_env_init(&env, game_info_draw);
+    for(int32_t i = 0; i < 5000 && !env.app->images_loaded; i++) {
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    env.app->settings->previews_enabled = true;
+    game_ptr_array_t shown;
+    game_ptr_array_init(shown);
+    game_t* game = game_info_game(&env, 1, "With previews");
+    const char* const samples[] = {"sample.png", "sample.jpg"};
+    game_info_previews(&env, game, samples, ARRAY_LEN(samples));
+    game_ptr_array_push_back(shown, game);
+    game_ptr_array_push_back(shown, game_info_game(&env, 2, "Without"));
+
+    gui_ui_game_info_open(&env.gui, game, shown);
+    const bool ready = game_info_previews_ready(&env, 1, ARRAY_LEN(samples));
+
+    // Dragging the gallery's scrollbar down makes it taller
+    const int32_t height = env.app->settings->previews_height;
+    ImGuiWindow* gallery = game_info_gallery();
+    ImVec2 from = {0.0f, 0.0f};
+    if(gallery != NULL) {
+        from = (ImVec2){
+            gallery->Pos.x + gallery->Size.x / 2.0f,
+            gallery->Pos.y + gallery->Size.y - env.gui.style->ScrollbarSize / 2.0f};
+    }
+    game_info_drag(&env, from, (ImVec2){from.x, from.y + 50.0f});
+    const int32_t resized = env.app->settings->previews_height;
+    // Dragging the previews themselves doesn't
+    game_info_drag(
+        &env,
+        (ImVec2){from.x, from.y - 40.0f},
+        (ImVec2){from.x - 100.0f, from.y - 40.0f});
+    const int32_t dragged = env.app->settings->previews_height;
+
+    // Unloaded once the carousel moves on, like Python
+    gui_env_key(&env, ImGuiKey_RightArrow);
+    // Ticked after each frame in the app
+    for(int32_t i = 0; i < 2; i++) {
+        gui_env_frame(&env);
+        gui_images_tick(&env.gui);
+    }
+    const bool unloaded = app_game_previews(env.app, 1) == NULL;
+    ImVec2 size;
+    const bool forgotten = gui_images_texture_preview(&env.gui, 1, 0, &size) == NULL;
+
+    game_ptr_array_clear(shown);
+    gui_env_free(&env);
+    CHECK(ready);
+    CHECK(gallery != NULL);
+    CHECK_INT(resized, height + 50);
+    CHECK_INT(dragged, resized);
+    CHECK(unloaded);
+    CHECK(forgotten);
+}

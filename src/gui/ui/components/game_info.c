@@ -4,6 +4,7 @@
 #define GAME_INFO_POPUP_ID "game_info"
 
 typedef struct {
+    app_t* app;
     game_id_t id;
     // Ids, so removed games don't leave dangling pointers behind
     game_id_array_t carousel;
@@ -11,6 +12,8 @@ typedef struct {
 
 static void gui_ui_game_info_free(void* ctx) {
     gui_game_info_t* info = ctx;
+    // Previews are kept loaded while shown, like Python
+    app_previews_unload(info->app, info->id);
     game_id_array_clear(info->carousel);
     free(info);
 }
@@ -1266,6 +1269,158 @@ static void gui_ui_game_info_image(gui_t* gui, game_t* game) {
     ImGui_Spacing();
 }
 
+// Python's resizing by dragging the gallery's scrollbar down, the height while dragging
+static float32_t gui_ui_game_info_previews_height(gui_t* gui) {
+    float32_t height = gui_ui_size(gui, (float32_t)gui->app->settings->previews_height);
+    if(!gui->ui_state.previews_grabbing_scrollbar) return height;
+    const ImVec2 drag = ImGui_GetMouseDragDelta(ImGuiMouseButton_Left, -1.0f);
+    if(gui->ui_state.previews_resizing || ABS(drag.y) > gui_ui_size(gui, 20.0f)) {
+        gui->ui_state.previews_resizing = true;
+        height = CLAMP(height + drag.y, gui_ui_size(gui, 20.0f), gui_ui_size(gui, 500.0f));
+    } else if(ABS(drag.x) > gui_ui_size(gui, 10.0f)) {
+        gui->ui_state.previews_grabbing_scrollbar = false;
+    }
+    return height;
+}
+
+static void gui_ui_game_info_previews_resize(gui_t* gui, float32_t height) {
+    const ImVec2 mouse = gui->io->MousePos;
+    const ImVec2 min = ImGui_GetItemRectMin();
+    const ImVec2 max = ImGui_GetItemRectMax();
+    const bool on_scrollbar = min.x < mouse.x && mouse.x < max.x &&
+                              max.y - gui->style->ScrollbarSize < mouse.y && mouse.y < max.y;
+    if(!gui->ui_state.previews_grabbing_scrollbar && !on_scrollbar) return;
+    if(ImGui_IsMouseClicked(ImGuiMouseButton_Left)) {
+        gui->ui_state.previews_grabbing_scrollbar = true;
+    }
+    if(ImGui_IsMouseReleased(ImGuiMouseButton_Left)) {
+        gui->ui_state.previews_grabbing_scrollbar = false;
+        if(gui->ui_state.previews_resizing) {
+            settings_t* settings = gui->app->settings;
+            settings->previews_height = (int32_t)(height / settings->interface_scaling);
+            app_setting_changed(gui->app, DB_SETTINGS_COLUMN_previews_height);
+            gui->ui_state.previews_resizing = false;
+        }
+    }
+}
+
+// One in the gallery, true when clicked without dragging
+static bool gui_ui_game_info_preview(
+    gui_t* gui,
+    game_t* game,
+    size_t index,
+    bool cover_loaded,
+    float32_t height) {
+    const app_preview_t* item = *app_preview_ptr_array_cget(
+        app_game_previews(gui->app, game->id)->items,
+        index);
+    gui_image_status_t status = GUI_IMAGE_LOADING;
+    const char* error = m_string_get_cstr(item->error);
+    SDL_GPUTexture* texture = NULL;
+    // Most are 16:9, so until it's loaded
+    ImVec2 image_size = {16.0f, 9.0f};
+    if(error[0] != '\0') {
+        status = GUI_IMAGE_ERROR;
+    } else if(cover_loaded && !m_string_empty_p(item->file)) {
+        // Only once the cover started loading, so it comes first
+        status = gui_images_use_preview(gui, game->id, index, &error);
+        texture = gui_images_texture_preview(gui, game->id, index, &image_size);
+    }
+    const ImVec2 size = {height * image_size.x / image_size.y, height};
+    const ImVec2 pos = ImGui_GetCursorPos();
+    if(texture != NULL) {
+        const ImVec2 min = ImGui_GetCursorScreenPos();
+        ImDrawList_AddImageRounded(
+            ImGui_GetWindowDrawList(),
+            (ImTextureRef){._TexID = (ImTextureID)(uintptr_t)texture},
+            min,
+            (ImVec2){min.x + size.x, min.y + size.y},
+            (ImVec2){0.0f, 0.0f},
+            (ImVec2){1.0f, 1.0f},
+            IM_COL32_WHITE,
+            gui_ui_size(gui, gui->app->settings->style_corner_radius),
+            ImDrawFlags_RoundCornersAll);
+    } else if(status == GUI_IMAGE_ERROR || status == GUI_IMAGE_MISSING) {
+        gui_ui_image_error(gui, "Image error!", error[0] != '\0' ? error : "Unknown error", size);
+    } else {
+        gui_ui_image_placeholder(
+            size,
+            gui_ui_size(gui, gui->app->settings->style_corner_radius),
+            ImDrawFlags_RoundCornersAll);
+    }
+    ImGui_SetCursorPos(pos);
+    ImGui_PushIDInt((int32_t)index);
+    ImGui_InvisibleButton("###game_preview", size, ImGuiButtonFlags_None);
+    ImGui_PopID();
+
+    bool clicked = false;
+    if(ImGui_IsItemActive()) {
+        const float32_t drag = ImGui_GetMouseDragDelta(
+                                   ImGuiMouseButton_Left,
+                                   gui->ui_state.previews_dragging ? 0.0f : -1.0f)
+                                   .x;
+        if(drag != 0.0f) {
+            gui->ui_state.previews_dragging = true;
+            // Twice as fast as the mouse doesn't feel natural, but it would be too much dragging
+            ImGui_SetScrollX(ImGui_GetScrollX() - drag * 2.0f);
+            ImGui_ResetMouseDragDelta();
+        }
+    } else if(ImGui_IsItemDeactivated()) {
+        clicked = !gui->ui_state.previews_dragging;
+        gui->ui_state.previews_dragging = false;
+    }
+    return clicked;
+}
+
+// Python's gallery under the cover, the index of the clicked one + 1, 0 if none
+static size_t gui_ui_game_info_previews(gui_t* gui, game_t* game) {
+    app_t* app = gui->app;
+    if(!app->settings->previews_enabled || m_string_list_empty_p(game->previews_urls)) return 0;
+    app_previews_load(app, game);
+    const app_previews_t* previews = app_game_previews(app, game->id);
+    const size_t count = app_preview_ptr_array_size(previews->items);
+
+    m_string_t text;
+    m_string_init_printf(
+        text,
+        "Previews (%zu/%zu)",
+        count,
+        m_string_list_size(game->previews_urls));
+    const size_t downloads = app->images_previews_downloads +
+                             app_image_download_ptr_array_size(app->refresh.downloads);
+    if(previews->loading && downloads > 0) {
+        m_string_cat_printf(
+            text,
+            " · Downloading %zu image%s...",
+            downloads,
+            downloads != 1 ? "s" : "");
+    }
+    ImGui_TextUnformatted(m_string_get_cstr(text));
+    m_string_clear(text);
+
+    const float32_t height = gui_ui_game_info_previews_height(gui);
+    // A child of its own, so it scrolls horizontally
+    ImGui_BeginChild(
+        "###game_previews_gallery",
+        (ImVec2){gui_ui_game_info_width(gui), height + 2.0f * gui->style->WindowPadding.y},
+        ImGuiChildFlags_None,
+        ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_AlwaysHorizontalScrollbar |
+            ImGuiWindowFlags_NoScrollbar);
+    const bool cover_loaded = gui_images_use(gui, game->id, NULL) != GUI_IMAGE_LOADING;
+    size_t clicked = 0;
+    for(size_t i = 0; i < count; i++) {
+        if(i > 0) {
+            ImGui_SameLine();
+        }
+        if(gui_ui_game_info_preview(gui, game, i, cover_loaded, height)) {
+            clicked = i + 1;
+        }
+    }
+    ImGui_EndChild();
+    gui_ui_game_info_previews_resize(gui, height);
+    return clicked;
+}
+
 static bool gui_ui_game_info_content(gui_t* gui, void* ctx) {
     gui_game_info_t* info = ctx;
     game_t* const* found = game_ptr_dict_get(gui->app->games, info->id);
@@ -1275,8 +1430,9 @@ static bool gui_ui_game_info_content(gui_t* gui, void* ctx) {
     ImGui_PushIDInt(game->id);
 
     ImGui_IndentEx(gui->style->ScrollbarSize);
-    // TODO: previews and the fullscreen viewer
+    // TODO: fullscreen viewer
     gui_ui_game_info_image(gui, game);
+    gui_ui_game_info_previews(gui, game);
     ImGui_PushTextWrapPos(ImGui_GetCursorPosX() + gui_ui_game_info_width(gui));
 
     ImGui_PushFont(gui->fonts.big);
@@ -1297,11 +1453,15 @@ static bool gui_ui_game_info_content(gui_t* gui, void* ctx) {
     info->id = game->id;
     // Switched in place, so the popup doesn't close and reopen
     info->id = gui_ui_game_info_carousel(gui, info);
+    if(info->id != game->id) {
+        app_previews_unload(gui->app, game->id);
+    }
     return false;
 }
 
 void gui_ui_game_info_open(gui_t* gui, game_t* game, game_ptr_array_ptr carousel) {
     gui_game_info_t* info = malloc(sizeof(gui_game_info_t));
+    info->app = gui->app;
     info->id = game->id;
     game_id_array_init(info->carousel);
     if(carousel != NULL) {
