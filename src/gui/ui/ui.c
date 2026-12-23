@@ -356,8 +356,11 @@ void gui_ui_draw(gui_t* gui) {
         gui_ui_msgbox_push(gui, msgbox, NULL, 0, NULL, NULL);
     }
     gui_ui_game_exes_missing(gui);
-    gui_ui_games_imports(gui);
     gui_ui_popups(gui);
+}
+
+void gui_ui_tick(gui_t* gui) {
+    gui_ui_games_imports(gui);
 }
 
 void gui_ui_free(gui_t* gui) {

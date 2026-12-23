@@ -48,6 +48,9 @@ void app_setting_changed(app_t* app, db_settings_column_t column) {
     case DB_SETTINGS_COLUMN_default_exe_dir:
         app_games_exes_validate(app);
         break;
+    case DB_SETTINGS_COLUMN_rpc_enabled:
+        app_rpc_update(app);
+        break;
     default:
         break;
     }

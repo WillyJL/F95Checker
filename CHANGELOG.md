@@ -2,6 +2,7 @@
 
 ### Added:
 - Chinese, Japanese and Korean text and emoji are displayed using fonts installed on the system (by @WillyJL)
+- `--rpc-port` command line option to run the browser extension server on another port, or on a free one with `0` (by @WillyJL)
 
 ### Updated:
 - Full rewrite in C, replacing the Python version (by @WillyJL):
@@ -31,6 +32,7 @@
 - Invisible characters, like the variation selectors in emoji, are no longer drawn as `?` (by @WillyJL)
 - The reason why the browser extension install buttons are disabled is shown when hovering them (by @WillyJL)
 - Search boxes in the tag highlight preferences and the tab icon picker keep what is typed in them, and tag search ignores case (by @WillyJL)
+- The RPC server error lists each common cause on its own line (by @WillyJL)
 - Picking an executable starts in the most similar type, developer and game subfolders, instead of only considering the alphabetically last folder at each level (by @WillyJL)
 
 ### Removed:

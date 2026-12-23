@@ -27,6 +27,25 @@ static void gui_load_styles_toml(gui_t* gui) {
     plat_path_free(path);
 }
 
+static void gui_window_requests(gui_t* gui) {
+    while(!app_window_request_list_empty_p(gui->app->window_requests)) {
+        app_window_request_t request;
+        app_window_request_list_pop_front(&request, gui->app->window_requests);
+        switch(request) {
+        case APP_WINDOW_SHOW:
+            gui_window_show(gui);
+            break;
+        case APP_WINDOW_HIDE:
+            gui_window_hide(gui);
+            break;
+        case APP_WINDOW_REFRESH_STYLES:
+            gui_load_styles_toml(gui);
+            gui_ui_apply_styles(gui);
+            break;
+        }
+    }
+}
+
 gui_t* gui_init(app_t* app) {
     PLAT_LOG_D(PFX, "Initializing...");
     gui_t* gui = malloc(sizeof(gui_t));
@@ -82,6 +101,8 @@ void gui_tick(gui_t* gui) {
     }
     // Apply results from other threads before drawing, also while in background
     plat_run_tick();
+    gui_window_requests(gui);
+    gui_ui_tick(gui);
     gui_background_tick(gui, time(NULL));
     gui_tray_update(gui);
     if(!gui_window_should_draw(gui)) {

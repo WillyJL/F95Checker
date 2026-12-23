@@ -23,15 +23,20 @@ static void main_print_usage(FILE* stream, void** argtable, const char* argv0) {
 }
 
 // Returns false if the app should exit with exit_code instead of starting
-static bool main_parse_args(int argc, char** argv, int* exit_code) {
+static bool main_parse_args(int argc, char** argv, int* exit_code, uint16_t* rpc_port) {
     struct arg_lit* help = arg_lit0("h", "help", "show this help and exit");
     struct arg_str* log_level = arg_str0(
         NULL,
         "log-level",
         "<level>",
         "none, error, warn, info, debug or trace (default: info)");
+    struct arg_int* rpc_port_arg = arg_int0(
+        NULL,
+        "rpc-port",
+        "<port>",
+        "port for the browser extensions, 0 picks a free one (default: 57095)");
     struct arg_end* end = arg_end(10);
-    void* argtable[] = {help, log_level, end};
+    void* argtable[] = {help, log_level, rpc_port_arg, end};
 
     bool ok = arg_nullcheck(argtable) == 0;
     plat_assert(ok);
@@ -64,6 +69,15 @@ static bool main_parse_args(int argc, char** argv, int* exit_code) {
         }
     }
 
+    if(ok && rpc_port_arg->count > 0) {
+        if(rpc_port_arg->ival[0] < 0 || rpc_port_arg->ival[0] > UINT16_MAX) {
+            fprintf(stderr, "%s: invalid rpc port %d\n", argv[0], rpc_port_arg->ival[0]);
+            ok = false;
+        } else {
+            *rpc_port = (uint16_t)rpc_port_arg->ival[0];
+        }
+    }
+
     if(ok) {
         plat_log_set_level(level);
     } else {
@@ -77,7 +91,8 @@ static bool main_parse_args(int argc, char** argv, int* exit_code) {
 
 int main(int argc, char** argv) {
     int exit_code;
-    if(!main_parse_args(argc, argv, &exit_code)) {
+    uint16_t rpc_port = APP_RPC_PORT;
+    if(!main_parse_args(argc, argv, &exit_code, &rpc_port)) {
         return exit_code;
     }
 
@@ -88,8 +103,9 @@ int main(int argc, char** argv) {
     plat_path_t* data_dir = app_default_data_dir();
     plat_path_lock_t* lock = app_lock(data_dir);
     if(lock == NULL) {
-        // TODO: show the window of the running one through RPC like Python
-        PLAT_LOG_I(PFX, "Already running");
+        // Like Python, it may have RPC disabled or not be done starting
+        const bool shown = rpc_port != 0 && rpc_post_local(rpc_port, "/window/show");
+        PLAT_LOG_I(PFX, "Already running%s", shown ? ", showed its window" : "");
         plat_path_free(data_dir);
         return 0;
     }
@@ -106,6 +122,8 @@ int main(int argc, char** argv) {
         plat_path_unlock(lock);
         return 1;
     }
+    app->rpc_port = rpc_port;
+    app_rpc_update(app);
 
     // Draw first frame while hidden to avoid flashbang
     gui_tick(gui);

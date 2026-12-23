@@ -76,6 +76,9 @@ app_t* app_init(plat_path_t* data_dir) {
 
     msgbox_ptr_list_init(app->msgboxes);
     app_import_list_init(app->imports);
+    app_window_request_list_init(app->window_requests);
+    app->rpc = NULL;
+    app->rpc_port = APP_RPC_PORT;
     app_launches_init(app);
     app_autostart_init(app);
 
@@ -91,6 +94,7 @@ app_t* app_init(plat_path_t* data_dir) {
 
 void app_free(app_t* app) {
     PLAT_LOG_D(PFX, "Freeing...");
+    if(app->rpc != NULL) rpc_free(app->rpc);
     // Finishing requests and jobs can still use the rest of the app
     net_free(app->net);
     jobs_free(app->jobs);
@@ -104,6 +108,7 @@ void app_free(app_t* app) {
     }
     msgbox_ptr_list_clear(app->msgboxes);
     app_import_list_clear(app->imports);
+    app_window_request_list_clear(app->window_requests);
 
     db_free(app->db);
 

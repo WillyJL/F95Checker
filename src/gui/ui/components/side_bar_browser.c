@@ -222,7 +222,6 @@ static const side_bar_row_t rows[] = {
     },
 
     SIDE_BAR_GROUP("Extension"),
-    // TODO: start or stop the RPC server when changed
     {
         SIDE_BAR_SETTING(SIDE_BAR_ROW_CHECKBOX, rpc_enabled),
         .label = "RPC enabled:",

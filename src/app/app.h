@@ -8,6 +8,7 @@
 #include "jobs/jobs.h"
 #include "net/net.h"
 #include "refresh.h"
+#include "rpc/rpc.h"
 #include "settings/settings.h"
 #include "types/cookie.h"
 #include "types/label.h"
@@ -62,6 +63,19 @@ M_TUPLE_DEF2(app_import, (threads, f95zone_thread_match_array_t), (force_summary
 M_LIST_DUALF_DEF(app_import_list, app_import_t)
 #define M_OPL_app_import_list_t() M_LIST_DUALF_OPLIST(app_import_list, M_OPL_app_import_t())
 
+// Same port as Python, so the browser extensions find either version
+#define APP_RPC_PORT (57095)
+
+// Asked through RPC, for the gui to do
+typedef enum : uint8_t {
+    APP_WINDOW_SHOW,
+    APP_WINDOW_HIDE,
+    APP_WINDOW_REFRESH_STYLES,
+} app_window_request_t;
+M_LIST_DUALF_DEF(app_window_request_list, app_window_request_t, M_POD_OPLIST)
+#define M_OPL_app_window_request_list_t() \
+    M_LIST_DUALF_OPLIST(app_window_request_list, M_POD_OPLIST)
+
 typedef struct app_t {
     plat_path_t* data_dir;
     plat_path_t* images_dir;
@@ -94,6 +108,7 @@ typedef struct app_t {
     msgbox_ptr_list_t msgboxes;
     app_exe_missing_list_t exes_missing;
     app_import_list_t imports;
+    app_window_request_list_t window_requests;
     app_launches_t* launches;
     // Found when first needed like Python, empty where Wine isn't supported
     wine_runner_array_t wine_runners;
@@ -109,6 +124,9 @@ typedef struct app_t {
     plat_path_t* autostart_path;
     m_string_t autostart_cmd;
     app_refresh_t refresh;
+    // Running while rpc_enabled, on rpc_port which tests and --rpc-port change
+    rpc_t* rpc;
+    uint16_t rpc_port;
 
     // Bumped whenever games change in a way that views built from them need to know about
     uint32_t games_generation;
@@ -228,6 +246,10 @@ void app_refresh_updates_clear(app_t* app);
 // end up in app->imports
 void app_import_bookmarks(app_t* app, const char* path);
 void app_import_url_shortcut(app_t* app, const char* path);
+
+// Starts or stops the server for the browser extensions to match rpc_enabled, telling the user
+// when it can't start like Python
+void app_rpc_update(app_t* app);
 
 // Logs out of F95zone
 void app_cookies_clear(app_t* app);
