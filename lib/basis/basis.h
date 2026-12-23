@@ -66,6 +66,23 @@ bool basis_decode(
     size_t error_size);
 void basis_image_free(basis_image_t* image);
 
+// Blocks of a BC7 or ASTC 6x6 texture, in rows, to tightly packed RGBA32 pixels. ASTC is decoded
+// as linear like the UNORM texture formats.
+bool basis_unpack(
+    basis_target_t format,
+    const uint8_t* blocks,
+    uint32_t width,
+    uint32_t height,
+    uint8_t* rgba);
+
+// Zstandard as bundled with Basis Universal. Returns a malloc'd buffer or NULL with the error.
+void* basis_zstd_decompress(
+    const void* data,
+    size_t size,
+    size_t* out_size,
+    char* error,
+    size_t error_size);
+
 #ifdef __cplusplus
 }
 #endif

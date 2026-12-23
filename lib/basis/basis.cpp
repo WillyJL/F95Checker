@@ -1,5 +1,6 @@
 #include "basis.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -7,7 +8,9 @@
 #include <string>
 
 #include "basisu/encoder/basisu_comp.h"
+#include "basisu/encoder/basisu_gpu_texture.h"
 #include "basisu/transcoder/basisu_transcoder.h"
+#include "basisu/zstd/zstd.h"
 
 #define BASIS_DURATIONS_KEY "durationsms"
 
@@ -203,4 +206,92 @@ bool basis_decode(
         }
     }
     return true;
+}
+
+bool basis_unpack(
+    basis_target_t format,
+    const uint8_t* blocks,
+    uint32_t width,
+    uint32_t height,
+    uint8_t* rgba) {
+    basisu::texture_format texture_format;
+    uint32_t block_size;
+    switch(format) {
+    case BASIS_TARGET_BC7:
+        texture_format = basisu::texture_format::cBC7;
+        block_size = 4;
+        break;
+    case BASIS_TARGET_ASTC_6X6:
+        texture_format = basisu::texture_format::cASTC_LDR_6x6;
+        block_size = 6;
+        break;
+    default:
+        return false;
+    }
+    const uint32_t blocks_x = (width + block_size - 1) / block_size;
+    const uint32_t blocks_y = (height + block_size - 1) / block_size;
+    basisu::color_rgba pixels[6 * 6];
+    for(uint32_t by = 0; by < blocks_y; by++) {
+        for(uint32_t bx = 0; bx < blocks_x; bx++) {
+            const uint8_t* block = blocks + ((size_t)by * blocks_x + bx) * 16;
+            if(!basisu::unpack_block(texture_format, block, pixels, false)) return false;
+            for(uint32_t y = 0; y < block_size && by * block_size + y < height; y++) {
+                for(uint32_t x = 0; x < block_size && bx * block_size + x < width; x++) {
+                    const basisu::color_rgba& pixel = pixels[y * block_size + x];
+                    uint8_t* out = rgba +
+                                   (((size_t)by * block_size + y) * width + bx * block_size + x) *
+                                       4;
+                    out[0] = pixel.r;
+                    out[1] = pixel.g;
+                    out[2] = pixel.b;
+                    out[3] = pixel.a;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+void* basis_zstd_decompress(
+    const void* data,
+    size_t size,
+    size_t* out_size,
+    char* error,
+    size_t error_size) {
+    ZSTD_DCtx* ctx = ZSTD_createDCtx();
+    if(ctx == nullptr) {
+        snprintf(error, error_size, "Out of memory");
+        return nullptr;
+    }
+    // Streamed, since the content size isn't always in the header
+    size_t capacity = std::max<size_t>(size * 4, 4096);
+    uint8_t* out = static_cast<uint8_t*>(malloc(capacity));
+    ZSTD_inBuffer in = {data, size, 0};
+    ZSTD_outBuffer buffer = {out, capacity, 0};
+    size_t remaining = 1;
+    while(remaining != 0) {
+        if(buffer.pos == buffer.size) {
+            capacity *= 2;
+            out = static_cast<uint8_t*>(realloc(out, capacity));
+            buffer.dst = out;
+            buffer.size = capacity;
+        }
+        remaining = ZSTD_decompressStream(ctx, &buffer, &in);
+        if(ZSTD_isError(remaining)) {
+            snprintf(error, error_size, "%s", ZSTD_getErrorName(remaining));
+            break;
+        }
+        if(remaining != 0 && in.pos == in.size && buffer.pos < buffer.size) {
+            snprintf(error, error_size, "Truncated data");
+            remaining = static_cast<size_t>(-1);
+            break;
+        }
+    }
+    ZSTD_freeDCtx(ctx);
+    if(remaining != 0) {
+        free(out);
+        return nullptr;
+    }
+    *out_size = buffer.pos;
+    return out;
 }
