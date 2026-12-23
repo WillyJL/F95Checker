@@ -41,6 +41,11 @@ M_ARRAY_DEF(f95zone_thread_match_array, f95zone_thread_match_t)
 // Thread links in text, like threads/title.123/ or threads/123/, the title is empty without one
 void f95zone_extract_thread_matches(const char* text, f95zone_thread_match_array_ptr out);
 
+// Threads linked by an exported bookmarks HTML file, like Python looks at every href
+void f95zone_extract_bookmarks(const void* data, size_t size, f95zone_thread_match_array_ptr out);
+// Thread of an .url Internet Shortcut file, read like Python's configparser does
+void f95zone_extract_url_shortcut(const char* text, f95zone_thread_match_array_ptr out);
+
 // Host of an http(s) url, empty if it isn't one
 void f95zone_url_domain(const char* url, m_string_ptr out);
 // On any F95zone domain or subdomain, with a path, like Python

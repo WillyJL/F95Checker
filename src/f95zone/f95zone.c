@@ -280,3 +280,50 @@ bool f95zone_is_url(const char* url) {
     }
     return false;
 }
+
+void f95zone_extract_bookmarks(const void* data, size_t size, f95zone_thread_match_array_ptr out) {
+    html_t* html = html_init(data, size);
+    if(html == NULL) return;
+    m_string_list_t hrefs;
+    m_string_list_init(hrefs);
+    html_select_attrs(html, "[href]", "href", hrefs);
+    for each(m_string_t*, href, m_string_list_t, hrefs) {
+        f95zone_extract_thread_matches(m_string_get_cstr(*href), out);
+    }
+    m_string_list_clear(hrefs);
+    html_free(html);
+}
+
+void f95zone_extract_url_shortcut(const char* text, f95zone_thread_match_array_ptr out) {
+    // Section names are case sensitive and option names aren't, the first = or : splits them
+    bool in_section = false;
+    m_string_t line;
+    m_string_init(line);
+    const char* c = text;
+    while(*c != '\0') {
+        const size_t len = strcspn(c, "\r\n");
+        m_string_set_cstrn(line, c, len);
+        c += len;
+        c += strspn(c, "\r\n");
+        m_string_strim(line);
+        const char* l = m_string_get_cstr(line);
+        if(l[0] == '\0' || l[0] == ';' || l[0] == '#') continue;
+        if(l[0] == '[') {
+            in_section = strcmp(l, "[InternetShortcut]") == 0;
+            continue;
+        }
+        if(!in_section) continue;
+        const size_t key_len = strcspn(l, "=:");
+        if(l[key_len] == '\0') continue;
+        size_t key_end = key_len;
+        while(key_end > 0 && isspace((uint8_t)l[key_end - 1]))
+            key_end--;
+        if(key_end != 3 || strncasecmp(l, "url", 3) != 0) continue;
+        const char* value = l + key_len + 1;
+        while(isspace((uint8_t)*value))
+            value++;
+        f95zone_extract_thread_matches(value, out);
+        break;
+    }
+    m_string_clear(line);
+}

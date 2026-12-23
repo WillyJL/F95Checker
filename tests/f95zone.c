@@ -254,3 +254,64 @@ TEST(urls) {
     CHECK(!f95zone_is_url("https://i.imgur.com/f95zone.to/a.png"));
     CHECK(!f95zone_is_url("https://f95zone.to.example.com/a"));
 }
+
+static void thread_ids(f95zone_thread_match_array_ptr matches, m_string_ptr out) {
+    m_string_reset(out);
+    for each(f95zone_thread_match_t*, match, f95zone_thread_match_array_t, matches) {
+        m_string_cat_printf(out, "[%d]", (*match)->id);
+    }
+}
+
+TEST(bookmarks) {
+    static const char html
+        [] = "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n"
+             "<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n"
+             "<DL><p>\n"
+             "    <DT><H3>Games</H3>\n"
+             "    <DL><p>\n"
+             "        <DT><A HREF=\"https://f95zone.to/threads/some-game.123/\">Some Game</A>\n"
+             "        <DT><A HREF=\"https://example.com/\">Other</A>\n"
+             "        <DT><A HREF=\"https://f95zone.to/threads/456/post-7\" ICON=\"data:x\">Id</A>\n"
+             "    </DL><p>\n"
+             "    <DT><LINK href=\"https://f95zone.to/threads/789\">\n"
+             "</DL>\n";
+    f95zone_thread_match_array_t matches;
+    f95zone_thread_match_array_init(matches);
+    f95zone_extract_bookmarks(html, sizeof(html) - 1, matches);
+    m_string_t ids;
+    m_string_init(ids);
+    thread_ids(matches, ids);
+    f95zone_extract_bookmarks("", 0, matches);
+    const size_t after_empty = f95zone_thread_match_array_size(matches);
+    f95zone_thread_match_array_clear(matches);
+    CHECK_MSTR(ids, "[123][456][789]");
+    CHECK_INT(after_empty, 3);
+    m_string_clear(ids);
+}
+
+TEST(url_shortcut) {
+    const char* shortcuts[] = {
+        ("[{000214A0-0000-0000-C000-000000000046}]\r\nProp3=19,11\r\n"
+         "[InternetShortcut]\r\nIDList=\r\nURL=https://f95zone.to/threads/some-game.123/\r\n"),
+        "[InternetShortcut]\n  url :  https://f95zone.to/threads/456/\n",
+        "[Other]\nURL=https://f95zone.to/threads/789/\n",
+        "[InternetShortcut]\nURL=https://example.com/\n",
+        "; just a comment\n",
+    };
+    m_string_t ids;
+    m_string_init(ids);
+    m_string_t all;
+    m_string_init(all);
+    f95zone_thread_match_array_t matches;
+    f95zone_thread_match_array_init(matches);
+    for(size_t i = 0; i < ARRAY_LEN(shortcuts); i++) {
+        f95zone_thread_match_array_reset(matches);
+        f95zone_extract_url_shortcut(shortcuts[i], matches);
+        thread_ids(matches, ids);
+        m_string_cat_printf(all, "%s|", m_string_get_cstr(ids));
+    }
+    f95zone_thread_match_array_clear(matches);
+    m_string_clear(ids);
+    CHECK_MSTR(all, "[123]|[456]||||");
+    m_string_clear(all);
+}

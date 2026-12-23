@@ -42,8 +42,11 @@ static lxb_status_t html_select_one_found(
     return LXB_STATUS_STOP;
 }
 
-const html_node_t* html_select_one(const html_t* html, const char* selector) {
-    lxb_dom_node_t* found = NULL;
+static void html_select(
+    const html_t* html,
+    const char* selector,
+    lxb_selectors_cb_f found,
+    void* ctx) {
     lxb_css_parser_t* parser = lxb_css_parser_create();
     lxb_selectors_t* selectors = lxb_selectors_create();
     plat_assert(lxb_css_parser_init(parser, NULL) == LXB_STATUS_OK);
@@ -60,17 +63,53 @@ const html_node_t* html_select_one(const html_t* html, const char* selector) {
         selectors,
         lxb_dom_interface_node(html->document),
         list,
-        html_select_one_found,
-        &found);
+        found,
+        ctx);
     if(status != LXB_STATUS_OK) {
         PLAT_LOG_E(PFX, "Failed selecting '%s': %u", selector, status);
-        found = NULL;
     }
 
     lxb_css_selector_list_destroy_memory(list);
     lxb_selectors_destroy(selectors, true);
     lxb_css_parser_destroy(parser, true);
+}
+
+const html_node_t* html_select_one(const html_t* html, const char* selector) {
+    lxb_dom_node_t* found = NULL;
+    html_select(html, selector, html_select_one_found, &found);
     return (const html_node_t*)found;
+}
+
+typedef struct {
+    const char* attr;
+    m_string_list_ptr out;
+} html_select_attrs_t;
+
+static lxb_status_t html_select_attrs_found(
+    lxb_dom_node_t* node,
+    lxb_css_selector_specificity_t spec,
+    void* ctx) {
+    UNUSED(spec);
+    const html_select_attrs_t* select = ctx;
+    size_t len = 0;
+    const lxb_char_t* value = lxb_dom_element_get_attribute(
+        lxb_dom_interface_element(node),
+        (const lxb_char_t*)select->attr,
+        strlen(select->attr),
+        &len);
+    if(value != NULL) {
+        m_string_set_cstrn(*m_string_list_push_back_new(select->out), (const char*)value, len);
+    }
+    return LXB_STATUS_OK;
+}
+
+void html_select_attrs(
+    const html_t* html,
+    const char* selector,
+    const char* attr,
+    m_string_list_ptr out) {
+    html_select_attrs_t select = {.attr = attr, .out = out};
+    html_select(html, selector, html_select_attrs_found, &select);
 }
 
 static lexbor_action_t html_node_text_walk(lxb_dom_node_t* node, void* ctx) {
