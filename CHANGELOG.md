@@ -14,7 +14,7 @@
   - The file picker lists folders in the background, so slow or network drives don't freeze the interface
   - Updates found by a refresh are listed by name within each type category
   - Covers are decoded on background threads and uploaded a little each frame, so scrolling through large libraries stays smooth
-  - Texture compression is built in using Basis Universal instead of needing ASTC-Encoder or Compressonator, so it works on every platform, BC7 included on macOS. The compressed copies are supercompressed `.ktx2` files, which the Python version can't read, and its `.ktx.zst` ones aren't used
+  - Texture compression is built in using Basis Universal instead of needing ASTC-Encoder or Compressonator, so it works on every platform, BC7 included on macOS. The compressed copies are supercompressed `.ktx2` files, which the Python version can't read. Its `.ktx.zst` ones are only kept when they're the only copy of a cover, and are converted to the new format when texture compression is on
   - When the GPU doesn't support the chosen texture compression, images are converted when loading instead of failing, and the settings say so
   - Covers being shown are compressed first
   - Preview images that can't be downloaded show why instead of staying empty

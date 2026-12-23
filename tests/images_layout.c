@@ -58,15 +58,16 @@ TEST(migrate) {
     const size_t moved = images_migrate(dir);
     const size_t again = images_migrate(dir);
 
-    CHECK_INT(moved, 4);
+    CHECK_INT(moved, 5);
     CHECK_INT(again, 0);
     CHECK_STR(layout_read(dir, "12/12.png"), "cover 12");
     CHECK(!layout_exists(dir, "12.png"));
     CHECK(!layout_exists(dir, "12.bc7.ktx.zst"));
     CHECK_STR(layout_read(dir, "-3/-3.gif"), "custom cover");
     CHECK_STR(layout_read(dir, "7/7.img"), "unknown format");
-    CHECK_STR(layout_read(dir, "5.astc.ktx.zst"), "only copy");
-    CHECK(!layout_exists(dir, "5"));
+    // Moved too, to be converted by texture compression
+    CHECK_STR(layout_read(dir, "5/5.astc.ktx.zst"), "only copy");
+    CHECK(!layout_exists(dir, "5.astc.ktx.zst"));
     CHECK_STR(layout_read(dir, "8/8.webp"), "new cover 8");
     CHECK(!layout_exists(dir, "8/8.jpeg"));
     CHECK(!layout_exists(dir, "8/8.bc7.ktx2"));
@@ -147,6 +148,9 @@ TEST(scan) {
     layout_write(dir, "previews/12/abc.png", "preview");
     layout_write(dir, "7.png", "not migrated");
     layout_write(dir, "8/8.bc7.ktx2.tmp", "compressing");
+    layout_write(dir, "9/9.bc7.ktx.zst", "only Python's cache");
+    layout_write(dir, "10/10.bc7.ktx.zst", "Python's cache");
+    layout_write(dir, "10/10.astc.ktx2", "converted");
 
     images_covers_t covers;
     images_covers_init(covers);
@@ -155,7 +159,11 @@ TEST(scan) {
     const m_string_t* a = images_covers_get(covers, 12);
     const m_string_t* b = images_covers_get(covers, -3);
     const m_string_t* c = images_covers_get(covers, 4);
-    CHECK_INT(count, 3);
+    const m_string_t* d = images_covers_get(covers, 9);
+    const m_string_t* e = images_covers_get(covers, 10);
+    CHECK_INT(count, 5);
+    CHECK(d != NULL && m_string_equal_cstr_p(*d, "9.bc7.ktx.zst"));
+    CHECK(e != NULL && m_string_equal_cstr_p(*e, "10.astc.ktx2"));
     CHECK(a != NULL && m_string_equal_cstr_p(*a, "12.png"));
     CHECK(b != NULL && m_string_equal_cstr_p(*b, "-3.gif"));
     // Left by compress replace

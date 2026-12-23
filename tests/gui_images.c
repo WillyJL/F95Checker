@@ -1,6 +1,8 @@
 #define TEST_SUITE "gui_images"
 #include "gui_env.h"
 
+#include <basis/basisu/zstd/zstd.h>
+
 typedef struct {
     game_t* game;
     bool draw;
@@ -68,6 +70,37 @@ TEST(load) {
     CHECK(texture);
     CHECK(size.x > 0.0f && size.y > 0.0f);
     CHECK(t.visible);
+}
+
+// Python's caches left as the only copy show like any cover
+TEST(python_cache) {
+    gui_env_t env;
+    images_env_t t;
+    images_env_init(&env, &t);
+    // A 4x4 BC7 texture in Python's zstd compressed KTX
+    uint8_t ktx[64 + 4 + 16] = {0xAB, 'K', 'T', 'X', ' ', '1', '1', 0xBB, '\r', '\n', 0x1A, '\n'};
+    const uint32_t header[] = {0x04030201, 0, 1, 0, 0x8E8C, 0x1908, 4, 4, 0, 0, 1, 1, 0, 16};
+    memcpy(ktx + 12, header, sizeof(header));
+    ktx[68] = 0x40;
+    uint8_t zst[256];
+    const size_t size = ZSTD_compress(zst, sizeof(zst), ktx, sizeof(ktx), 3);
+    plat_path_t* path = plat_path_dup(env.app->images_dir);
+    plat_path_join(path, "1");
+    plat_path_mkdir(path, false);
+    plat_path_join(path, "1.bc7.ktx.zst");
+    plat_path_write_raw(path, zst, size);
+    plat_path_free(path);
+    m_string_t name;
+    m_string_init_set_cstr(name, "1.bc7.ktx.zst");
+    images_covers_set_at(env.app->images_covers, 1, name);
+    m_string_clear(name);
+
+    const gui_image_status_t status = images_env_settle(&env, &t);
+    ImVec2 size_px = {};
+    gui_images_texture(&env.gui, 1, &size_px);
+    gui_env_free(&env);
+    CHECK_INT(status, GUI_IMAGE_READY);
+    CHECK(size_px.x == 4.0f && size_px.y == 4.0f);
 }
 
 TEST(missing_and_invalid) {

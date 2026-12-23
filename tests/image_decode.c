@@ -3,6 +3,8 @@
 
 #include "images/decode.h"
 
+#include <basis/basisu/zstd/zstd.h>
+
 // Frame count, 0 if it failed
 static size_t image_decode_count(const char* name, bool animated) {
     char path[512];
@@ -220,4 +222,159 @@ TEST(cache_quality) {
     PLAT_LOG_D("Test", "Average error BC7 %.2f ASTC %.2f", (double)bc7, (double)astc);
     CHECK(bc7 < 3.0f);
     CHECK(astc < 6.0f);
+}
+
+static void image_ktx_u32(m_bstring_ptr ktx, uint32_t value) {
+    m_bstring_push_back_bytes(ktx, 4, &value);
+}
+
+// Written like Python's _compress_ktx_encode(), from the frames of our own cache
+static bool image_python_cache_write(
+    const char* name,
+    tex_compress_t format,
+    plat_path_t* path,
+    images_frames_t* blocks) {
+    const bool bc7 = format == TEX_COMPRESS_BC7;
+    if(!image_decode_cache(
+           name,
+           format,
+           (images_gpu_formats_t){.bc7 = bc7, .astc_6x6 = !bc7},
+           blocks)) {
+        return false;
+    }
+    m_bstring_t ktx;
+    m_bstring_init(ktx);
+    m_bstring_push_back_bytes(ktx, 12, "\xABKTX 11\xBB\r\n\x1A\n");
+    const uint32_t header[] = {
+        0x04030201,
+        0,
+        1,
+        0,
+        bc7 ? 0x8E8C : 0x93B4,
+        0x1908,
+        blocks->width,
+        blocks->height,
+        0,
+        blocks->count > 1 ? (uint32_t)blocks->count : 0,
+        1,
+        1,
+    };
+    for(size_t i = 0; i < ARRAY_LEN(header); i++) {
+        image_ktx_u32(ktx, header[i]);
+    }
+    if(blocks->count > 1) {
+        image_ktx_u32(ktx, 16 + 4 * (uint32_t)blocks->count);
+        image_ktx_u32(ktx, 12 + 4 * (uint32_t)blocks->count);
+        m_bstring_push_back_bytes(ktx, 12, "durationsms");
+        for(size_t i = 0; i < blocks->count; i++) {
+            image_ktx_u32(ktx, (uint32_t)lroundf(blocks->durations[i] * 1000.0f));
+        }
+    } else {
+        image_ktx_u32(ktx, 0);
+    }
+    for(size_t i = 0; i < blocks->count; i++) {
+        image_ktx_u32(ktx, (uint32_t)blocks->frame_size);
+        m_bstring_push_back_bytes(ktx, blocks->frame_size, blocks->frames[i]);
+    }
+    const size_t size = m_bstring_size(ktx);
+    const size_t bound = ZSTD_compressBound(size);
+    void* zst = malloc(bound);
+    const size_t zst_size = ZSTD_compress(zst, bound, m_bstring_view(ktx, 0, size), size, 3);
+    const bool written = !ZSTD_isError(zst_size) && plat_path_write_raw(path, zst, zst_size);
+    free(zst);
+    m_bstring_clear(ktx);
+    return written;
+}
+
+static void image_python_cache_check(const char* name, tex_compress_t format) {
+    plat_path_t* dir = test_temp_dir_init();
+    plat_path_t* path = plat_path_dup(dir);
+    plat_path_join(path, format == TEX_COMPRESS_BC7 ? "1.bc7.ktx.zst" : "1.astc.ktx.zst");
+    images_frames_t blocks;
+    CHECK(image_python_cache_write(name, format, path, &blocks));
+    m_string_t error;
+    m_string_init(error);
+
+    // As is when the GPU supports it
+    images_frames_t frames;
+    const images_gpu_formats_t gpu = {
+        .bc7 = format == TEX_COMPRESS_BC7,
+        .astc_6x6 = format == TEX_COMPRESS_ASTC};
+    CHECK(images_decode_python_cache(plat_path_cstr(path), true, gpu, &frames, error));
+    CHECK_INT(frames.pixels, blocks.pixels);
+    CHECK_INT(frames.count, blocks.count);
+    CHECK_INT(frames.width, blocks.width);
+    bool same = frames.frame_size == blocks.frame_size;
+    for(size_t i = 0; same && i < frames.count; i++) {
+        same = memcmp(frames.frames[i], blocks.frames[i], frames.frame_size) == 0 &&
+               fabsf(frames.durations[i] - blocks.durations[i]) < 0.0015f;
+    }
+    CHECK(same);
+    images_frames_free(&frames);
+
+    // Else converted, close to the original
+    char source_path[512];
+    snprintf(source_path, sizeof(source_path), "%s/%s", TEST_IMAGES_DIR, name);
+    images_frames_t source;
+    CHECK(images_decode(source_path, false, &source, error));
+    CHECK(images_decode_python_cache(
+        plat_path_cstr(path),
+        false,
+        (images_gpu_formats_t){},
+        &frames,
+        error));
+    CHECK_INT(frames.pixels, IMAGES_PIXELS_RGBA32);
+    CHECK_INT(frames.count, 1);
+    CHECK_INT(frames.frame_size, source.frame_size);
+    uint64_t total = 0;
+    for(size_t i = 0; i < source.frame_size && frames.frame_size == source.frame_size; i++) {
+        total += (uint64_t)abs((int32_t)source.frames[0][i] - (int32_t)frames.frames[0][i]);
+    }
+    CHECK((float32_t)total / (float32_t)source.frame_size < 6.0f);
+    images_frames_free(&frames);
+    images_frames_free(&source);
+    images_frames_free(&blocks);
+    m_string_clear(error);
+    plat_path_free(path);
+    test_temp_dir_free(dir);
+}
+
+TEST(python_cache) {
+    image_python_cache_check("sample.png", TEX_COMPRESS_BC7);
+    image_python_cache_check("sample.png", TEX_COMPRESS_ASTC);
+    image_python_cache_check("rgbrgb.gif", TEX_COMPRESS_BC7);
+}
+
+TEST(python_cache_invalid) {
+    plat_path_t* dir = test_temp_dir_init();
+    plat_path_t* path = plat_path_dup(dir);
+    plat_path_join(path, "1.bc7.ktx.zst");
+    m_string_t error;
+    m_string_init(error);
+    images_frames_t frames;
+
+    plat_path_write_raw(path, "not zstd", 8);
+    const bool not_zstd = images_decode_python_cache(
+        plat_path_cstr(path),
+        true,
+        (images_gpu_formats_t){},
+        &frames,
+        error);
+    char zst[64];
+    const size_t size = ZSTD_compress(zst, sizeof(zst), "not a ktx", 9, 3);
+    plat_path_write_raw(path, zst, size);
+    const bool not_ktx = images_decode_python_cache(
+        plat_path_cstr(path),
+        true,
+        (images_gpu_formats_t){},
+        &frames,
+        error);
+    const bool explained = m_string_start_with_str_p(error, "KTX malformed");
+
+    m_string_clear(error);
+    plat_path_free(path);
+    test_temp_dir_free(dir);
+    CHECK(!not_zstd);
+    CHECK(!not_ktx);
+    CHECK(explained);
 }

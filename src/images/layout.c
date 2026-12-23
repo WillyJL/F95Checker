@@ -82,7 +82,7 @@ static bool images_ends_with(const char* name, const char* suffix) {
     return size > suffix_size && strcmp(name + size - suffix_size, suffix) == 0;
 }
 
-static bool images_is_python_cache(const char* name) {
+bool images_is_python_cache(const char* name) {
     return images_ends_with(name, IMAGES_PYTHON_CACHE_SUFFIX);
 }
 
@@ -138,7 +138,8 @@ size_t images_migrate(plat_path_t* images_dir) {
         }
     }
 
-    // Covers first, so a cache is only deleted once its image is safe in the new place
+    // Covers first, so a cache is only deleted once its image is safe in the new place. Caches
+    // that are the only copy are moved like covers, and converted by texture compression.
     size_t moved = 0;
     game_id_set_t cleared;
     game_id_set_init(cleared);
@@ -146,7 +147,8 @@ size_t images_migrate(plat_path_t* images_dir) {
         game_id_t id;
         const char* rest;
         if(!images_parse_name(m_string_get_cstr(*name), &id, &rest) ||
-           images_is_python_cache(m_string_get_cstr(*name))) {
+           (images_is_python_cache(m_string_get_cstr(*name)) &&
+            game_id_set_get(has_cover, id) != NULL)) {
             continue;
         }
         plat_path_t* dir = images_cover_dir(images_dir, id);
@@ -251,10 +253,11 @@ void images_cache_name(game_id_t id, tex_compress_t format, char* out, size_t si
 }
 
 // Animated ones first like Python without texture compression, caches only if they are the only
-// copy left by compress replace. Caches are found by name when loading.
+// copy left by compress replace, Python's last. Caches are found by name when loading.
 static int32_t images_cover_rank(const char* name) {
     if(images_ends_with(name, ".gif")) return 2;
     if(images_is_cache(name)) return 0;
+    if(images_is_python_cache(name)) return -1;
     return 1;
 }
 
@@ -277,7 +280,7 @@ void images_scan(plat_path_t* images_dir, images_covers_t covers) {
             game_id_t id;
             const char* rest;
             if(!images_parse_name(m_string_get_cstr(*name), &id, &rest) || id != dir_id ||
-               images_ends_with(rest, IMAGES_TEMP_SUFFIX) || images_is_python_cache(rest)) {
+               images_ends_with(rest, IMAGES_TEMP_SUFFIX)) {
                 continue;
             }
             m_string_t* current = images_covers_get(covers, id);

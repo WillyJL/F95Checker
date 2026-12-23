@@ -37,6 +37,14 @@ bool images_decode_cache(
     images_gpu_formats_t gpu,
     images_frames_t* out,
     m_string_ptr error);
+// Python's zstd compressed KTX files of BC7 or ASTC 6x6 frames, kept as is if the GPU supports
+// them, else to RGBA32
+bool images_decode_python_cache(
+    const char* path,
+    bool animated,
+    images_gpu_formats_t gpu,
+    images_frames_t* out,
+    m_string_ptr error);
 void images_frames_free(images_frames_t* frames);
 
 // Caches of RGBA32 frames, NULL with the error if it fails. Uses threads to compress.

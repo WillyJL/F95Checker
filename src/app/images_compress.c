@@ -45,10 +45,19 @@ static void app_compress_work(job_t* job, void* ctx) {
     for(; compress->checked < compress->count; compress->checked++) {
         if(job_is_cancelled(job)) return;
         const app_compress_item_t* item = &compress->items[compress->checked];
+        const char* cover = plat_path_cstr(item->cover);
         if(plat_path_is_file(item->cache)) continue;
 
         images_frames_t frames;
-        if(!images_decode(plat_path_cstr(item->cover), true, &frames, compress->error)) {
+        const bool decoded = images_is_python_cache(cover) ?
+                                 images_decode_python_cache(
+                                     cover,
+                                     true,
+                                     (images_gpu_formats_t){},
+                                     &frames,
+                                     compress->error) :
+                                 images_decode(cover, true, &frames, compress->error);
+        if(!decoded) {
             compress->checked++;
             return;
         }
@@ -104,9 +113,14 @@ static void app_compress_done(void* ctx, bool cancelled) {
     const bool current = item != NULL && app_game_cover_version(app, item->id) == item->version &&
                          app->settings->tex_compress == compress->format;
     if(compress->compressed && current) {
+        const bool python_cache = images_is_python_cache(plat_path_cstr(item->cover));
         if(SDL_RenamePath(plat_path_cstr(temp), plat_path_cstr(item->cache))) {
             PLAT_LOG_D(PFX, "Compressed cover of game %d", item->id);
-            if(app->settings->tex_compress_replace) {
+            if(python_cache) {
+                // Python's caches are only the cover when they're all there is, so the new one
+                // replaces them
+                app_game_cover_keep_only(app, item->id, plat_path_name(item->cache));
+            } else if(app->settings->tex_compress_replace) {
                 app_game_cover_keep_only(app, item->id, plat_path_name(item->cache));
             }
             // Reloaded from the cache

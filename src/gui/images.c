@@ -175,6 +175,13 @@ static void gui_images_load_work(job_t* job, void* ctx) {
     }
     if(load->from_cache) {
         load->ok = images_decode_cache(path, load->animated, load->gpu, &load->frames, load->error);
+    } else if(images_is_python_cache(path)) {
+        load->ok = images_decode_python_cache(
+            path,
+            load->animated,
+            load->gpu,
+            &load->frames,
+            load->error);
     } else {
         load->ok = images_decode(path, load->animated, &load->frames, load->error);
     }

@@ -3,6 +3,8 @@
 
 #include "app/app.h"
 
+#include <basis/basisu/zstd/zstd.h>
+
 typedef struct {
     plat_path_t* dir;
     app_t* app;
@@ -565,6 +567,56 @@ TEST(cover_compress) {
     CHECK(fixture_image_exists(&f, "3/3.astc.ktx2"));
 
     fixture_free(&f);
+}
+
+// A 4x4 BC7 texture in Python's zstd compressed KTX
+static void fixture_python_cache(plat_path_t* path) {
+    uint8_t ktx[64 + 4 + 16] = {0xAB, 'K', 'T', 'X', ' ', '1', '1', 0xBB, '\r', '\n', 0x1A, '\n'};
+    const uint32_t header[] = {0x04030201, 0, 1, 0, 0x8E8C, 0x1908, 4, 4, 0, 0, 1, 1, 0, 16};
+    memcpy(ktx + 12, header, sizeof(header));
+    // Mode 6, black
+    ktx[68] = 0x40;
+    uint8_t zst[256];
+    const size_t size = ZSTD_compress(zst, sizeof(zst), ktx, sizeof(ktx), 3);
+    plat_path_write_raw(path, zst, size);
+}
+
+// Python's caches that are the only copy are moved, shown, and converted to the current format
+TEST(python_cache_convert) {
+    fixture_t f;
+    f.dir = test_temp_dir_init();
+    plat_path_t* python_cache = plat_path_dup(f.dir);
+    plat_path_join(python_cache, APP_IMAGES_DIR_NAME);
+    plat_path_mkdir(python_cache, false);
+    plat_path_join(python_cache, "7.bc7.ktx.zst");
+    fixture_python_cache(python_cache);
+    plat_path_free(python_cache);
+    f.app = app_init(f.dir);
+    fixture_wait_jobs(&f);
+    plat_path_t* cover = app_game_cover_path(f.app, 7);
+    const bool moved = cover != NULL && strcmp(plat_path_name(cover), "7.bc7.ktx.zst") == 0 &&
+                       fixture_image_exists(&f, "7/7.bc7.ktx.zst");
+    if(cover != NULL) {
+        plat_path_free(cover);
+    }
+
+    f.app->settings->tex_compress = TEX_COMPRESS_ASTC;
+    app_images_compress_all(f.app);
+    fixture_wait_jobs(&f);
+    cover = app_game_cover_path(f.app, 7);
+    const bool converted = cover != NULL && strcmp(plat_path_name(cover), "7.astc.ktx2") == 0 &&
+                           fixture_image_exists(&f, "7/7.astc.ktx2");
+    if(cover != NULL) {
+        plat_path_free(cover);
+    }
+    const bool removed = !fixture_image_exists(&f, "7/7.bc7.ktx.zst");
+    const bool no_error = app_game_cover_error(f.app, 7) == NULL;
+
+    fixture_free(&f);
+    CHECK(moved);
+    CHECK(converted);
+    CHECK(removed);
+    CHECK(no_error);
 }
 
 TEST(status_text) {

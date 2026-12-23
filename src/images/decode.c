@@ -163,6 +163,177 @@ bool images_decode_cache(
     return true;
 }
 
+#define IMAGES_KTX_HEADER_SIZE   64
+#define IMAGES_KTX_ENDIANNESS    0x04030201
+#define IMAGES_GL_BC7            0x8E8C
+#define IMAGES_GL_ASTC_6X6       0x93B4
+#define IMAGES_KTX_DURATIONS_KEY "durationsms"
+
+typedef struct {
+    const uint8_t* data;
+    size_t size;
+    bool swap;
+} images_ktx_t;
+
+// 0 past the end
+static uint32_t images_ktx_u32(const images_ktx_t* ktx, size_t offset) {
+    if(offset + 4 > ktx->size) return 0;
+    uint32_t value;
+    memcpy(&value, ktx->data + offset, 4);
+    return ktx->swap ? SDL_Swap32(value) : value;
+}
+
+// Like Python's _load_ktx_zst()
+static bool images_ktx_parse(
+    const images_ktx_t* ktx,
+    bool animated,
+    images_frames_t* out,
+    m_string_ptr error) {
+    static const uint8_t magic[] =
+        {0xAB, 'K', 'T', 'X', ' ', '1', '1', 0xBB, '\r', '\n', 0x1A, '\n'};
+    if(ktx->size < IMAGES_KTX_HEADER_SIZE || memcmp(ktx->data, magic, sizeof(magic)) != 0) {
+        m_string_set_cstr(error, "KTX malformed:\nWrong KTX magic");
+        return false;
+    }
+    const uint32_t gl_type = images_ktx_u32(ktx, 16);
+    const uint32_t gl_type_size = images_ktx_u32(ktx, 20);
+    const uint32_t gl_format = images_ktx_u32(ktx, 24);
+    const uint32_t gl_internal_format = images_ktx_u32(ktx, 28);
+    if(gl_type != 0 || gl_type_size != 1 || gl_format != 0) {
+        m_string_set_cstr(
+            error,
+            "KTX malformed:\nUncompressed texture, only ASTC (6x6) and BC7 supported");
+        return false;
+    }
+    uint32_t block_size;
+    if(gl_internal_format == IMAGES_GL_BC7) {
+        out->pixels = IMAGES_PIXELS_BC7;
+        block_size = 4;
+    } else if(gl_internal_format == IMAGES_GL_ASTC_6X6) {
+        out->pixels = IMAGES_PIXELS_ASTC_6X6;
+        block_size = 6;
+    } else {
+        m_string_set_cstr(
+            error,
+            "KTX malformed:\nUnknown format, only ASTC (6x6) and BC7 supported");
+        return false;
+    }
+    out->width = images_ktx_u32(ktx, 36);
+    out->height = images_ktx_u32(ktx, 40);
+    if(out->width == 0 || out->height == 0 || out->width > 65536 || out->height > 65536 ||
+       images_ktx_u32(ktx, 44) != 0 || images_ktx_u32(ktx, 52) != 1 ||
+       images_ktx_u32(ktx, 56) != 1) {
+        m_string_set_cstr(error, "KTX malformed:\nOnly non-mipmapped 2D textures supported");
+        return false;
+    }
+    const uint32_t array_size = MAX(images_ktx_u32(ktx, 48), 1);
+    out->frame_size = (size_t)((out->width + block_size - 1) / block_size) *
+                      ((out->height + block_size - 1) / block_size) * 16;
+
+    // Durations are in the key/value data like Python writes them, each pair padded to 4 bytes
+    const size_t kv_size = images_ktx_u32(ktx, 60);
+    const uint32_t* durations = NULL;
+    size_t durations_count = 0;
+    for(size_t pos = IMAGES_KTX_HEADER_SIZE; pos + 4 <= IMAGES_KTX_HEADER_SIZE + kv_size;) {
+        const size_t pair_size = images_ktx_u32(ktx, pos);
+        const size_t key_size = sizeof(IMAGES_KTX_DURATIONS_KEY);
+        if(pos + 4 + pair_size > ktx->size) break;
+        if(pair_size >= key_size &&
+           memcmp(ktx->data + pos + 4, IMAGES_KTX_DURATIONS_KEY, key_size) == 0) {
+            durations = (const uint32_t*)(ktx->data + pos + 4 + key_size);
+            durations_count = (pair_size - key_size) / 4;
+        }
+        pos += 4 + ((pair_size + 3) & ~(size_t)3);
+    }
+
+    const size_t count = animated ? array_size : 1;
+    out->frames = calloc(count, sizeof(uint8_t*));
+    out->durations = calloc(count, sizeof(float32_t));
+    size_t pos = IMAGES_KTX_HEADER_SIZE + kv_size;
+    while(out->count < count && pos + 4 <= ktx->size) {
+        const size_t size = images_ktx_u32(ktx, pos);
+        pos += 4;
+        if(size != out->frame_size || pos + size > ktx->size) {
+            m_string_set_cstr(error, "KTX malformed:\nWrong texture size");
+            images_frames_free(out);
+            return false;
+        }
+        out->frames[out->count] = malloc(size);
+        memcpy(out->frames[out->count], ktx->data + pos, size);
+        pos += size;
+        uint32_t duration = 0;
+        if(out->count < durations_count) {
+            memcpy(&duration, &durations[out->count], 4);
+            duration = ktx->swap ? SDL_Swap32(duration) : duration;
+        }
+        out->durations[out->count] = images_duration(duration);
+        out->count++;
+    }
+    if(out->count == 0) {
+        m_string_set_cstr(error, "KTX malformed:\nNo textures");
+        images_frames_free(out);
+        return false;
+    }
+    return true;
+}
+
+// For GPUs without the format
+static bool images_unpack(images_frames_t* frames, m_string_ptr error) {
+    const size_t frame_size = (size_t)frames->width * frames->height * 4;
+    for(size_t i = 0; i < frames->count; i++) {
+        uint8_t* rgba = malloc(frame_size);
+        if(!basis_unpack(
+               frames->pixels == IMAGES_PIXELS_BC7 ? BASIS_TARGET_BC7 : BASIS_TARGET_ASTC_6X6,
+               frames->frames[i],
+               frames->width,
+               frames->height,
+               rgba)) {
+            free(rgba);
+            m_string_set_cstr(error, "KTX malformed:\nInvalid texture blocks");
+            return false;
+        }
+        free(frames->frames[i]);
+        frames->frames[i] = rgba;
+    }
+    frames->pixels = IMAGES_PIXELS_RGBA32;
+    frames->frame_size = frame_size;
+    return true;
+}
+
+bool images_decode_python_cache(
+    const char* path,
+    bool animated,
+    images_gpu_formats_t gpu,
+    images_frames_t* out,
+    m_string_ptr error) {
+    *out = (images_frames_t){};
+    size_t size;
+    void* data = SDL_LoadFile(path, &size);
+    if(data == NULL) {
+        m_string_printf(error, "Can't read the image: %s", SDL_GetError());
+        return false;
+    }
+    char zstd_error[128];
+    size_t ktx_size;
+    void* ktx_data = basis_zstd_decompress(data, size, &ktx_size, zstd_error, sizeof(zstd_error));
+    SDL_free(data);
+    if(ktx_data == NULL) {
+        m_string_printf(error, "KTX malformed:\nCan't decompress it: %s", zstd_error);
+        return false;
+    }
+    images_ktx_t ktx = {.data = ktx_data, .size = ktx_size};
+    ktx.swap = images_ktx_u32(&ktx, 12) != IMAGES_KTX_ENDIANNESS;
+    bool ok = images_ktx_parse(&ktx, animated, out, error);
+    free(ktx_data);
+    const bool supported = (out->pixels == IMAGES_PIXELS_BC7 && gpu.bc7) ||
+                           (out->pixels == IMAGES_PIXELS_ASTC_6X6 && gpu.astc_6x6);
+    if(ok && !supported && !images_unpack(out, error)) {
+        images_frames_free(out);
+        ok = false;
+    }
+    return ok;
+}
+
 void images_frames_free(images_frames_t* frames) {
     for(size_t i = 0; i < frames->count; i++) {
         free(frames->frames[i]);

@@ -45,6 +45,8 @@ bool images_set_cover(
 // Texture compressed caches, named after their format like Python's <id>.bc7.ktx.zst
 void images_cache_name(game_id_t id, tex_compress_t format, char* out, size_t size);
 bool images_is_cache(const char* name);
+// Python's <id>.bc7.ktx.zst and <id>.astc.ktx.zst, used when they're the only copy
+bool images_is_python_cache(const char* name);
 
 // Deletes every file of the cover but keep, for compress replace
 void images_keep_only(plat_path_t* images_dir, game_id_t id, const char* keep);
