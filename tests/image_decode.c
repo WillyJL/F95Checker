@@ -42,6 +42,23 @@ TEST(animations) {
     CHECK_INT(image_decode_count("rgbrgb.gif", false), 1);
 }
 
+TEST(broken_gif) {
+    plat_path_t* dir = test_temp_dir_init();
+    plat_path_t* path = plat_path_dup(dir);
+    plat_path_join(path, "broken.gif");
+    plat_path_write_raw(path, "GIF89a broken", 13);
+    m_string_t error;
+    m_string_init(error);
+    images_frames_t frames;
+    // Used to overflow the stack in SDL_image
+    const bool decoded = images_decode(plat_path_cstr(path), true, &frames, error);
+    CHECK(!decoded);
+    CHECK(!m_string_empty_p(error));
+    m_string_clear(error);
+    plat_path_free(path);
+    test_temp_dir_free(dir);
+}
+
 TEST(invalid) {
     m_string_t error;
     m_string_init(error);
