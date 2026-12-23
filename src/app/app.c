@@ -31,6 +31,15 @@ plat_path_t* app_default_downloads_dir() {
     return path;
 }
 
+plat_path_lock_t* app_lock(plat_path_t* data_dir) {
+    plat_path_mkdir(data_dir, true);
+    plat_path_t* path = plat_path_dup(data_dir);
+    plat_path_join(path, APP_LOCK_NAME);
+    plat_path_lock_t* lock = plat_path_lock(path);
+    plat_path_free(path);
+    return lock;
+}
+
 app_t* app_init(plat_path_t* data_dir) {
     PLAT_LOG_D(PFX, "Initializing...");
     app_t* app = malloc(sizeof(app_t));

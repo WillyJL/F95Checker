@@ -16,6 +16,9 @@
 #include "wine/wine.h"
 
 #define APP_IMAGES_DIR_NAME "temp.images" // TODO: change when its ready, together with the db
+// Python locks /tmp/Singleton-F95Checker.lock, which would keep this from running next to it while
+// it has its own db. TODO: use Python's lock when the db and images get their final names.
+#define APP_LOCK_NAME       "temp.lock"
 
 // Bumped when a game's cover changes, for reloading it
 M_DICT_DEF2(app_image_versions, game_id_t, M_OPL_game_id_t(), uint32_t, M_BASIC_OPLIST)
@@ -107,6 +110,8 @@ plat_path_t* app_default_data_dir();
 // Used when the downloads dir setting is unset
 plat_path_t* app_default_downloads_dir();
 
+// Only one instance can use the data dir at a time, NULL if another one is
+plat_path_lock_t* app_lock(plat_path_t* data_dir);
 // NULL if the app can't start
 app_t* app_init(plat_path_t* data_dir);
 void app_free(app_t* app);

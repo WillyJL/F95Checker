@@ -86,15 +86,24 @@ int main(int argc, char** argv) {
     const plat_time_ms_t init_start = plat_time_get_mono_ms();
 
     plat_path_t* data_dir = app_default_data_dir();
+    plat_path_lock_t* lock = app_lock(data_dir);
+    if(lock == NULL) {
+        // TODO: show the window of the running one through RPC like Python
+        PLAT_LOG_I(PFX, "Already running");
+        plat_path_free(data_dir);
+        return 0;
+    }
     app_t* app = app_init(data_dir);
     plat_path_free(data_dir);
     if(app == NULL) {
+        plat_path_unlock(lock);
         return 1;
     }
 
     gui_t* gui = gui_init(app);
     if(gui == NULL) {
         app_free(app);
+        plat_path_unlock(lock);
         return 1;
     }
 
@@ -115,5 +124,6 @@ int main(int argc, char** argv) {
 
     gui_free(gui);
     app_free(app);
+    plat_path_unlock(lock);
     return 0;
 }

@@ -973,3 +973,26 @@ TEST(start_with_system) {
     m_string_clear(expected);
 }
 #endif
+
+#if PLAT_OS != PLAT_OS_WINDOWS
+#include <sys/wait.h>
+#include <unistd.h>
+
+TEST(lock) {
+    plat_path_t* dir = test_temp_dir_init();
+    plat_path_t* data_dir = plat_path_dup(dir);
+    plat_path_join(data_dir, "data");
+    plat_path_lock_t* lock = app_lock(data_dir);
+    // Locks are per process
+    const pid_t pid = fork();
+    if(pid == 0) _exit(app_lock(data_dir) != NULL ? 0 : 1);
+    int status = 0;
+    waitpid(pid, &status, 0);
+    const bool second = WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    if(lock != NULL) plat_path_unlock(lock);
+    plat_path_free(data_dir);
+    test_temp_dir_free(dir);
+    CHECK(lock != NULL);
+    CHECK(!second);
+}
+#endif
