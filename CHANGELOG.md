@@ -24,6 +24,7 @@
 - Settings are reorganized into clearer sections with subheadings, and can be searched (by @WillyJL)
 - Updates found by a refresh that was cancelled or stopped by an error are still shown (by @WillyJL)
 - Image zoom area is resized by holding alt and scrolling, shift is no longer needed (by @WillyJL)
+- While compressing images, the text in place of the watermark counts the images left instead of the frames of the current one (by @WillyJL)
 
 ### Fixed:
 - Invisible characters, like the variation selectors in emoji, are no longer drawn as `?` (by @WillyJL)

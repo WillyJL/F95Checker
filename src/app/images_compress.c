@@ -2,34 +2,35 @@
 
 #include <SDL3/SDL_cpuinfo.h>
 #include <SDL3/SDL_filesystem.h>
-#include <stdatomic.h>
 
 #include "images/decode.h"
 #include "images/layout.h"
 
 #define PFX "App"
 
-// Checked per job, so covers that are already compressed don't each take a round trip
-#define APP_COMPRESS_BATCH 64
-
-typedef struct {
-    game_id_t id;
-    uint32_t version;
-    plat_path_t* cover;
-    plat_path_t* cache;
-} app_compress_item_t;
-
+// One cover at a time
 struct app_compress_t {
     app_t* app;
     job_t* job;
     tex_compress_t format;
-    app_compress_item_t items[APP_COMPRESS_BATCH];
-    size_t count;
+    game_id_t id;
+    uint32_t version;
+    plat_path_t* cover;
+    plat_path_t* cache;
     // Set by the worker
-    size_t checked;
     bool compressed;
     m_string_t error;
-    atomic_size_t frames;
+};
+
+// Finds the covers without a cache in the format on a worker, so only those are queued and
+// counted as left to compress
+struct app_compress_scan_t {
+    app_t* app;
+    job_t* job;
+    tex_compress_t format;
+    plat_path_t* images_dir;
+    images_covers_t covers;
+    game_id_array_t missing;
 };
 
 static plat_path_t* app_compress_temp_path(plat_path_t* cache) {
@@ -42,53 +43,40 @@ static plat_path_t* app_compress_temp_path(plat_path_t* cache) {
 
 static void app_compress_work(job_t* job, void* ctx) {
     app_compress_t* compress = ctx;
-    for(; compress->checked < compress->count; compress->checked++) {
-        if(job_is_cancelled(job)) return;
-        const app_compress_item_t* item = &compress->items[compress->checked];
-        const char* cover = plat_path_cstr(item->cover);
-        if(plat_path_is_file(item->cache)) continue;
-
-        images_frames_t frames;
-        const bool decoded = images_is_python_cache(cover) ?
-                                 images_decode_python_cache(
-                                     cover,
-                                     true,
-                                     (images_gpu_formats_t){},
-                                     &frames,
-                                     compress->error) :
-                                 images_decode(cover, true, &frames, compress->error);
-        if(!decoded) {
-            compress->checked++;
-            return;
+    if(job_is_cancelled(job) || plat_path_is_file(compress->cache)) return;
+    const char* cover = plat_path_cstr(compress->cover);
+    images_frames_t frames;
+    const bool decoded = images_is_python_cache(cover) ?
+                             images_decode_python_cache(
+                                 cover,
+                                 true,
+                                 (images_gpu_formats_t){},
+                                 &frames,
+                                 compress->error) :
+                             images_decode(cover, true, &frames, compress->error);
+    if(!decoded) return;
+    size_t size;
+    void* data = images_compress(
+        &frames,
+        compress->format,
+        (uint32_t)MAX(SDL_GetNumLogicalCPUCores(), 1),
+        &size,
+        compress->error);
+    images_frames_free(&frames);
+    if(data != NULL) {
+        plat_path_t* temp = app_compress_temp_path(compress->cache);
+        compress->compressed = plat_path_write_raw(temp, data, size);
+        if(!compress->compressed) {
+            m_string_printf(compress->error, "Can't write %s", plat_path_cstr(temp));
         }
-        atomic_store(&compress->frames, frames.count);
-        size_t size;
-        void* data = images_compress(
-            &frames,
-            compress->format,
-            (uint32_t)MAX(SDL_GetNumLogicalCPUCores(), 1),
-            &size,
-            compress->error);
-        images_frames_free(&frames);
-        if(data != NULL) {
-            plat_path_t* temp = app_compress_temp_path(item->cache);
-            compress->compressed = plat_path_write_raw(temp, data, size);
-            if(!compress->compressed) {
-                m_string_printf(compress->error, "Can't write %s", plat_path_cstr(temp));
-            }
-            plat_path_free(temp);
-            free(data);
-        }
-        compress->checked++;
-        return;
+        plat_path_free(temp);
+        free(data);
     }
 }
 
 static void app_compress_free(app_compress_t* compress) {
-    for(size_t i = 0; i < compress->count; i++) {
-        plat_path_free(compress->items[i].cover);
-        plat_path_free(compress->items[i].cache);
-    }
+    plat_path_free(compress->cover);
+    plat_path_free(compress->cache);
     m_string_clear(compress->error);
     free(compress);
 }
@@ -102,15 +90,9 @@ static void app_compress_done(void* ctx, bool cancelled) {
     }
     app->images_compress = NULL;
 
-    // The last one checked is the one compressed or failed
-    const app_compress_item_t* item = compress->checked > 0 ?
-                                          &compress->items[compress->checked - 1] :
-                                          NULL;
-    plat_path_t* temp = NULL;
-    if(item != NULL) {
-        temp = app_compress_temp_path(item->cache);
-    }
-    const bool current = item != NULL && app_game_cover_version(app, item->id) == item->version &&
+    const app_compress_t* item = compress;
+    plat_path_t* temp = app_compress_temp_path(item->cache);
+    const bool current = app_game_cover_version(app, item->id) == item->version &&
                          app->settings->tex_compress == compress->format;
     if(compress->compressed && current) {
         const bool python_cache = images_is_python_cache(plat_path_cstr(item->cover));
@@ -135,16 +117,7 @@ static void app_compress_done(void* ctx, bool cancelled) {
         PLAT_LOG_W(PFX, "Cover of game %d: %s", item->id, m_string_get_cstr(compress->error));
         app_image_errors_set_at(app->images_compress_errors, item->id, compress->error);
     }
-    if(temp != NULL) {
-        plat_path_free(temp);
-    }
-
-    // Back in line, unless the format changed meanwhile and it was all cleared
-    if(app->settings->tex_compress == compress->format) {
-        for(size_t i = compress->count; i > compress->checked; i--) {
-            game_id_array_push_at(app->images_compress_queue, 0, compress->items[i - 1].id);
-        }
-    }
+    plat_path_free(temp);
     app_compress_free(compress);
     app_images_compress_next(app);
 }
@@ -154,10 +127,7 @@ void app_images_compress_next(app_t* app) {
     if(app->images_compress != NULL || !app->images_loaded || format == TEX_COMPRESS_DISABLED) {
         return;
     }
-    app_compress_t* compress = NULL;
-    while(
-        !game_id_array_empty_p(app->images_compress_queue) &&
-        (compress == NULL || compress->count < APP_COMPRESS_BATCH)) {
+    while(!game_id_array_empty_p(app->images_compress_queue)) {
         game_id_t id;
         game_id_array_pop_at(&id, app->images_compress_queue, 0);
         const m_string_t* name = images_covers_get(app->images_covers, id);
@@ -166,21 +136,57 @@ void app_images_compress_next(app_t* app) {
            app_image_errors_get(app->images_compress_errors, id) != NULL) {
             continue;
         }
-        if(compress == NULL) {
-            compress = calloc(1, sizeof(app_compress_t));
-            compress->app = app;
-            compress->format = format;
-            m_string_init(compress->error);
-        }
-        app_compress_item_t* item = &compress->items[compress->count++];
-        item->id = id;
-        item->version = app_game_cover_version(app, id);
-        item->cover = app_game_cover_path(app, id);
-        item->cache = app_game_cache_path(app, id, format);
+        app_compress_t* compress = calloc(1, sizeof(app_compress_t));
+        compress->app = app;
+        compress->format = format;
+        m_string_init(compress->error);
+        compress->id = id;
+        compress->version = app_game_cover_version(app, id);
+        compress->cover = app_game_cover_path(app, id);
+        compress->cache = app_game_cache_path(app, id, format);
+        app->images_compress = compress;
+        compress->job = jobs_submit(app->jobs, app_compress_work, app_compress_done, compress);
+        return;
     }
-    if(compress == NULL) return;
-    app->images_compress = compress;
-    compress->job = jobs_submit(app->jobs, app_compress_work, app_compress_done, compress);
+}
+
+static void app_compress_scan_work(job_t* job, void* ctx) {
+    app_compress_scan_t* scan = ctx;
+    for each(const images_covers_itref_t*, pair, images_covers_t, scan->covers) {
+        if(job_is_cancelled(job)) return;
+        if(images_is_cache(m_string_get_cstr(pair->value))) continue;
+        char name[48];
+        images_cache_name(pair->key, scan->format, name, sizeof(name));
+        plat_path_t* cache = images_cover_dir(scan->images_dir, pair->key);
+        plat_path_join(cache, name);
+        if(!plat_path_is_file(cache)) {
+            game_id_array_push_back(scan->missing, pair->key);
+        }
+        plat_path_free(cache);
+    }
+}
+
+static void app_compress_scan_done(void* ctx, bool cancelled) {
+    app_compress_scan_t* scan = ctx;
+    app_t* app = scan->app;
+    if(!cancelled && app->images_compress_scan == scan) {
+        app->images_compress_scan = NULL;
+        // After the ones queued meanwhile, which are being shown
+        for each(game_id_t*, id, game_id_array_t, scan->missing) {
+            bool queued = false;
+            for each(game_id_t*, other, game_id_array_t, app->images_compress_queue) {
+                queued = queued || *other == *id;
+            }
+            if(!queued) {
+                game_id_array_push_back(app->images_compress_queue, *id);
+            }
+        }
+        app_images_compress_next(app);
+    }
+    game_id_array_clear(scan->missing);
+    images_covers_clear(scan->covers);
+    plat_path_free(scan->images_dir);
+    free(scan);
 }
 
 void app_images_compress_all(app_t* app) {
@@ -189,12 +195,20 @@ void app_images_compress_all(app_t* app) {
         job_cancel(app->images_compress->job);
         app->images_compress = NULL;
     }
+    if(app->images_compress_scan != NULL) {
+        job_cancel(app->images_compress_scan->job);
+        app->images_compress_scan = NULL;
+    }
     app_image_errors_reset(app->images_compress_errors);
     if(app->settings->tex_compress == TEX_COMPRESS_DISABLED) return;
-    for each(const images_covers_itref_t*, pair, images_covers_t, app->images_covers) {
-        game_id_array_push_back(app->images_compress_queue, pair->key);
-    }
-    app_images_compress_next(app);
+    app_compress_scan_t* scan = malloc(sizeof(app_compress_scan_t));
+    scan->app = app;
+    scan->format = app->settings->tex_compress;
+    scan->images_dir = plat_path_dup(app->images_dir);
+    images_covers_init_set(scan->covers, app->images_covers);
+    game_id_array_init(scan->missing);
+    app->images_compress_scan = scan;
+    scan->job = jobs_submit(app->jobs, app_compress_scan_work, app_compress_scan_done, scan);
 }
 
 void app_images_compress_first(app_t* app, game_id_t id) {
@@ -210,8 +224,7 @@ void app_images_compress_first(app_t* app, game_id_t id) {
 }
 
 size_t app_images_compressing(app_t* app) {
-    if(app->images_compress == NULL) return 0;
-    return MAX(atomic_load(&app->images_compress->frames), 1);
+    return game_id_array_size(app->images_compress_queue) + (app->images_compress != NULL ? 1 : 0);
 }
 
 const char* app_game_cover_error(app_t* app, game_id_t id) {

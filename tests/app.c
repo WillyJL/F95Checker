@@ -569,6 +569,40 @@ TEST(cover_compress) {
     fixture_free(&f);
 }
 
+// Only covers without a cache in the format are counted as left to compress
+TEST(compress_count) {
+    fixture_t f;
+    fixture_init(&f);
+    fixture_wait_jobs(&f);
+    for(game_id_t id = 1; id <= 3; id++) {
+        CHECK(fixture_set_sample_cover(&f, app_game_create(f.app, id), "sample.png"));
+    }
+    fixture_wait_jobs(&f);
+    plat_path_t* cache = app_game_cache_path(f.app, 2, TEX_COMPRESS_BC7);
+    plat_path_write_raw(cache, "compressed", 10);
+    plat_path_free(cache);
+
+    f.app->settings->tex_compress = TEX_COMPRESS_BC7;
+    app_images_compress_all(f.app);
+    for(int32_t i = 0; i < 5000 && f.app->images_compress_scan != NULL; i++) {
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    const size_t left = app_images_compressing(f.app);
+    m_string_t text;
+    m_string_init(text);
+    app_status_text(f.app, text);
+    const bool shown = m_string_equal_cstr_p(text, "Compressing 2 images...");
+    fixture_wait_jobs(&f);
+    const size_t done = app_images_compressing(f.app);
+
+    m_string_clear(text);
+    fixture_free(&f);
+    CHECK_INT(left, 2);
+    CHECK(shown);
+    CHECK_INT(done, 0);
+}
+
 // A 4x4 BC7 texture in Python's zstd compressed KTX
 static void fixture_python_cache(plat_path_t* path) {
     uint8_t ktx[64 + 4 + 16] = {0xAB, 'K', 'T', 'X', ' ', '1', '1', 0xBB, '\r', '\n', 0x1A, '\n'};

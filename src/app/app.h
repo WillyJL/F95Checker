@@ -27,6 +27,7 @@ M_DICT_DEF2(app_image_errors, game_id_t, M_OPL_game_id_t(), m_string_t, M_STRING
     M_DICT_OPLIST(app_image_errors, M_OPL_game_id_t(), M_STRING_OPLIST)
 
 typedef struct app_compress_t app_compress_t;
+typedef struct app_compress_scan_t app_compress_scan_t;
 
 typedef struct app_previews_t app_previews_t;
 M_DICT_DEF2(app_previews_dict, game_id_t, M_OPL_game_id_t(), app_previews_t*, M_PTR_OPLIST)
@@ -46,6 +47,7 @@ typedef struct app_t {
     uint32_t images_next_version;
     // Texture compression of covers, one at a time in the background like Python
     app_compress_t* images_compress;
+    app_compress_scan_t* images_compress_scan;
     game_id_array_t images_compress_queue;
     app_image_errors_t images_compress_errors;
     // Of the games whose previews are shown
@@ -114,7 +116,7 @@ const char* app_game_cover_error(app_t* app, game_id_t id);
 void app_images_compress_all(app_t* app);
 // Moves it to the front of the queue, for covers being shown
 void app_images_compress_first(app_t* app, game_id_t id);
-// Frames being compressed, 0 if none
+// Covers left to compress, 0 if none
 size_t app_images_compressing(app_t* app);
 
 typedef struct {

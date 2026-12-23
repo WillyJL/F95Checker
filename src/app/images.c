@@ -66,6 +66,7 @@ void app_images_init(app_t* app) {
     app_image_versions_init(app->images_versions);
     app->images_next_version = 0;
     app->images_compress = NULL;
+    app->images_compress_scan = NULL;
     game_id_array_init(app->images_compress_queue);
     app_image_errors_init(app->images_compress_errors);
     app_previews_init(app);
