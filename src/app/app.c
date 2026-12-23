@@ -61,6 +61,7 @@ app_t* app_init(plat_path_t* data_dir) {
     game_ptr_dict_init(app->games);
     db_load_games(app->db, app->games, app->labels, app->tabs);
     settings_after_games_load(app->settings, app->games);
+    app_games_exes_validate(app);
 
     cookie_dict_init(app->cookies);
     db_load_cookies(app->db, app->cookies);

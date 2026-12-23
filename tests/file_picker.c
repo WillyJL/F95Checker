@@ -356,3 +356,53 @@ TEST(typing_filters) {
     picker_env_free(&env, &result);
     CHECK(typed);
 }
+
+static void exes_env_draw(gui_env_t* env) {
+    gui_ui_popups(&env->gui);
+}
+
+// Picked for one game after the other, then the next picker opens
+TEST(game_exes_add) {
+    gui_env_t env;
+    gui_env_init(&env, exes_env_draw);
+    game_t* games[] = {app_game_create(env.app, 1), app_game_create(env.app, 2)};
+    game_t* comic = app_game_create(env.app, 3);
+    comic->type = GAME_TYPE_COMICS;
+    m_string_set(games[0]->version, "1.0");
+    plat_path_t* file = plat_path_dup(env.dir);
+    plat_path_join(file, "game.sh");
+    plat_path_write_raw(file, "", 0);
+
+    gui_ui_games_exe_add(&env.gui, games, ARRAY_LEN(games));
+    picker_env_wait(&env);
+    const bool first_file = env.gui.ui_state.file_picker != NULL &&
+                            !env.gui.ui_state.file_picker->dir_picker;
+    gui_ui_file_picker_drop(&env.gui, plat_path_cstr(file));
+    gui_env_frames(&env, 2);
+    picker_env_wait(&env);
+    const bool second_open = env.gui.ui_state.file_picker != NULL;
+    gui_ui_file_picker_drop(&env.gui, plat_path_cstr(file));
+    gui_env_frames(&env, 2);
+    const bool all_closed = env.gui.ui_state.file_picker == NULL;
+
+    // Comics pick folders
+    gui_ui_games_exe_add(&env.gui, &comic, 1);
+    picker_env_wait(&env);
+    const bool comic_dir = env.gui.ui_state.file_picker != NULL &&
+                           env.gui.ui_state.file_picker->dir_picker;
+
+    const size_t first_count = m_string_list_size(games[0]->executables);
+    const size_t second_count = m_string_list_size(games[1]->executables);
+    const bool installed = m_string_equal_cstr_p(games[0]->installed, "1.0");
+    plat_path_free(file);
+    gui_env_free(&env);
+    plat_run_tick();
+
+    CHECK(first_file);
+    CHECK(second_open);
+    CHECK(all_closed);
+    CHECK(comic_dir);
+    CHECK_INT(first_count, 1);
+    CHECK_INT(second_count, 1);
+    CHECK(installed);
+}

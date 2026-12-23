@@ -20,7 +20,6 @@ void gui_ui_game_developer(gui_t* gui, game_t* game);
 void gui_ui_game_set_finished(gui_t* gui, game_t* game, bool finished);
 void gui_ui_game_finished_checkbox(gui_t* gui, game_t* game, const char* label);
 // Adds the timeline event and saves, if it changed
-void gui_ui_game_set_installed(gui_t* gui, game_t* game, bool installed);
 void gui_ui_game_installed_checkbox(gui_t* gui, game_t* game, const char* label);
 // Small is for next to a line of text, and implies short names
 void gui_ui_game_labels(gui_t* gui, game_t* game, bool wrap, bool small, bool short_name);

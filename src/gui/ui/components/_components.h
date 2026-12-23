@@ -43,6 +43,8 @@ typedef struct {
 } gui_file_picker_params_t;
 // Only one at a time, opening another replaces it
 void gui_ui_file_picker_open(gui_t* gui, const gui_file_picker_params_t* params);
+// Picks a file, folder or URI to add like Python, for one game after the other
+void gui_ui_games_exe_add(gui_t* gui, game_t* const* games, size_t count);
 // For paths dropped on the window, true if the picker on top took it
 bool gui_ui_file_picker_drop(gui_t* gui, const char* path);
 void gui_ui_games_grid(gui_t* gui);

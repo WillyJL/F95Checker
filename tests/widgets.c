@@ -109,10 +109,10 @@ TEST(set_finished_installed_events) {
     // Only actual changes add events, setting many at once can hit games that already were
     gui_ui_game_set_finished(&env.gui, game, true);
     gui_ui_game_set_finished(&env.gui, game, true);
-    gui_ui_game_set_installed(&env.gui, game, true);
-    gui_ui_game_set_installed(&env.gui, game, true);
+    app_game_set_installed(env.gui.app, game, true);
+    app_game_set_installed(env.gui.app, game, true);
     gui_ui_game_set_finished(&env.gui, game, false);
-    gui_ui_game_set_installed(&env.gui, game, false);
+    app_game_set_installed(env.gui.app, game, false);
     const size_t events = game_timeline_event_list_size(game->timeline_events);
     const bool updated = game->updated;
     const bool empty = m_string_empty_p(game->finished) && m_string_empty_p(game->installed);

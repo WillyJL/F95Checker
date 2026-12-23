@@ -205,12 +205,12 @@ void gui_ui_game_context_menu(gui_t* gui, game_t* game) {
     }
     ImGui_Separator();
 
-    // TODO: add executables and open folders
-    ImGui_SelectableEx(
-        mdi_folder_edit_outline " Add Exe",
-        false,
-        ImGuiSelectableFlags_Disabled,
-        (ImVec2){});
+    // TODO: open folders
+    if(ImGui_SelectableEx(mdi_folder_edit_outline " Add Exe", false, 0, (ImVec2){})) {
+        if(!game_ptr_array_empty_p(games)) {
+            gui_ui_games_exe_add(gui, game_ptr_array_get(games, 0), game_ptr_array_size(games));
+        }
+    }
     const bool no_executables = game != NULL && m_string_list_empty_p(game->executables);
     if(ImGui_SelectableEx(
            mdi_folder_remove_outline " Clear Exes",
@@ -218,8 +218,7 @@ void gui_ui_game_context_menu(gui_t* gui, game_t* game) {
            no_executables ? ImGuiSelectableFlags_Disabled : ImGuiSelectableFlags_None,
            (ImVec2){})) {
         for each(game_ptr*, it, game_ptr_array_t, games) {
-            m_string_list_reset((*it)->executables);
-            app_game_changed(gui->app, *it, DB_GAMES_COLUMN_executables);
+            app_game_exes_clear(gui->app, *it);
         }
     }
     ImGui_SelectableEx(
@@ -245,7 +244,7 @@ void gui_ui_game_context_menu(gui_t* gui, game_t* game) {
         ImGui_PushID("installed");
         if(gui_ui_game_context_menu_set_buttons(mdi_download " Installed", &value)) {
             for each(game_ptr*, it, game_ptr_array_t, games) {
-                gui_ui_game_set_installed(gui, *it, value);
+                app_game_set_installed(gui->app, *it, value);
             }
         }
         ImGui_PopID();

@@ -2,6 +2,7 @@
 #include "test.h"
 
 #include "app/app.h"
+#include "game/exe.h"
 
 #include <basis/basisu/zstd/zstd.h>
 
@@ -850,4 +851,71 @@ TEST(games_added_msgbox_single) {
     msgbox_free(msgbox);
     m_string_list_clear(added);
     m_string_list_clear(dupes);
+}
+
+TEST(game_exes) {
+    fixture_t f;
+    fixture_init(&f);
+    plat_path_t* games_dir = plat_path_dup(f.dir);
+    plat_path_join(games_dir, "Games");
+    plat_path_t* exe = plat_path_dup(games_dir);
+    plat_path_join(exe, "Game/game.sh");
+    plat_path_t* exe_dir = plat_path_dup(exe);
+    plat_path_parent(exe_dir);
+    plat_path_mkdir(exe_dir, true);
+    plat_path_write_raw(exe, "", 0);
+    plat_path_free(exe_dir);
+
+    game_t* game = app_game_create(f.app, 1);
+    m_string_set(game->version, "1.0");
+    game->updated = true;
+    app_game_changed(f.app, game, DB_GAMES_COLUMN_version);
+
+    // Absolute without a default exe dir, installs the latest version with an event
+    app_game_exe_add(f.app, game, plat_path_cstr(exe));
+    app_game_exe_add(f.app, game, plat_path_cstr(exe));
+    app_game_exe_add(f.app, game, "Missing/game.sh");
+    const size_t events = game_timeline_event_list_size(game->timeline_events);
+    const bool installed = m_string_equal_cstr_p(game->installed, "1.0") && !game->updated;
+    const bool valid_before = game_exe_valid(game, 0) && !game_exe_valid(game, 1);
+
+    // Setting the default exe dir makes the one inside it relative, and the relative one valid
+    // once it exists
+    plat_path_set(f.app->settings->default_exe_dir[PLAT_OS], plat_path_cstr(games_dir));
+    app_setting_changed(f.app, DB_SETTINGS_COLUMN_default_exe_dir);
+    fixture_reopen(&f);
+    game = fixture_game(&f, 1);
+    m_string_t first;
+    m_string_init_set(first, *m_string_list_front(game->executables));
+    const bool valid_after = game_exe_valid(game, 0) && !game_exe_valid(game, 1);
+
+    app_game_exe_remove(f.app, game, "Game/game.sh");
+    app_game_exe_remove(f.app, game, "Not/there");
+    fixture_reopen(&f);
+    game = fixture_game(&f, 1);
+    m_string_t remaining;
+    m_string_init_set(remaining, *m_string_list_front(game->executables));
+    const size_t remaining_count = m_string_list_size(game->executables);
+    const bool remaining_invalid = !game->executables_valid;
+
+    app_game_exes_clear(f.app, game);
+    fixture_reopen(&f);
+    game = fixture_game(&f, 1);
+    const bool cleared = m_string_list_empty_p(game->executables) && game->executables_valid;
+
+    plat_path_free(exe);
+    plat_path_free(games_dir);
+    fixture_free(&f);
+
+    CHECK_INT(events, 1);
+    CHECK(installed);
+    CHECK(valid_before);
+    CHECK_MSTR(first, "Game/game.sh");
+    m_string_clear(first);
+    CHECK(valid_after);
+    CHECK_MSTR(remaining, "Missing/game.sh");
+    m_string_clear(remaining);
+    CHECK_INT(remaining_count, 1);
+    CHECK(remaining_invalid);
+    CHECK(cleared);
 }

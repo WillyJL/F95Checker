@@ -30,7 +30,6 @@ static void gui_ui_side_bar_dir_picked(gui_t* gui, const char* path, int32_t but
                                     settings->downloads_dir;
     plat_path_set(paths[PLAT_OS], path != NULL ? path : "");
     app_setting_changed(gui->app, column);
-    // TODO: validate executables after changing the games folder, like Python
 }
 
 static void gui_ui_side_bar_exe_dir_choose(gui_t* gui) {

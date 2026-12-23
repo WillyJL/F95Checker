@@ -123,17 +123,15 @@ static void gui_ui_game_info_executables(gui_t* gui, game_t* game) {
     ImGui_AlignTextToFramePadding();
     ImGui_TextDisabled("Executables:");
     ImGui_SameLine();
-    // TODO: add executables
-    ImGui_BeginDisabled(true);
-    ImGui_Button(mdi_folder_edit_outline " Add");
-    ImGui_EndDisabled();
+    if(ImGui_Button(mdi_folder_edit_outline " Add")) {
+        gui_ui_games_exe_add(gui, &game, 1);
+    }
     ImGui_SameLine();
     gui_ui_game_open_folder_button(gui, game, mdi_folder_open_outline " Open Folder");
     ImGui_SameLine();
     ImGui_BeginDisabled(m_string_list_empty_p(game->executables));
     if(ImGui_Button(mdi_folder_remove_outline " Clear")) {
-        m_string_list_reset(game->executables);
-        app_game_changed(gui->app, game, DB_GAMES_COLUMN_executables);
+        app_game_exes_clear(gui->app, game);
     }
     ImGui_EndDisabled();
 
@@ -157,15 +155,10 @@ static void gui_ui_game_info_executables(gui_t* gui, game_t* game) {
         ImGui_PopID();
     }
     if(remove != NULL) {
-        m_string_list_it_t it;
-        for(m_string_list_it(it, game->executables); !m_string_list_end_p(it);
-            m_string_list_next(it)) {
-            if(m_string_list_cref(it) == remove) {
-                m_string_list_remove(game->executables, it);
-                break;
-            }
-        }
-        app_game_changed(gui->app, game, DB_GAMES_COLUMN_executables);
+        m_string_t executable;
+        m_string_init_set(executable, *remove);
+        app_game_exe_remove(gui->app, game, m_string_get_cstr(executable));
+        m_string_clear(executable);
     }
 }
 

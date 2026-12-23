@@ -45,6 +45,9 @@ void app_setting_changed(app_t* app, db_settings_column_t column) {
     case DB_SETTINGS_COLUMN_request_timeout:
         app_net_configure(app);
         break;
+    case DB_SETTINGS_COLUMN_default_exe_dir:
+        app_games_exes_validate(app);
+        break;
     default:
         break;
     }

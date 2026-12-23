@@ -209,6 +209,18 @@ void app_game_add_timeline_event(
     game_timeline_event_type_t type,
     m_string_list_ptr arguments);
 
+// The default exe dir for this os, NULL when unset
+const char* app_exe_base(app_t* app);
+// Like Python, also when launching or opening folders and after the default exe dir changes
+void app_game_exes_validate(app_t* app, game_t* game);
+void app_games_exes_validate(app_t* app);
+// Installing marks the latest version with a timeline event
+void app_game_set_installed(app_t* app, game_t* game, bool installed);
+// Stored relative to the default exe dir when inside it, installs the latest version like Python
+void app_game_exe_add(app_t* app, game_t* game, const char* executable);
+void app_game_exe_remove(app_t* app, game_t* game, const char* executable);
+void app_game_exes_clear(app_t* app, game_t* game);
+
 tab_ptr app_tab_create(app_t* app);
 void app_tab_changed(app_t* app, tab_ptr tab, db_tabs_column_t column);
 void app_tab_move_after(app_t* app, tab_ptr tab, tab_ptr after);

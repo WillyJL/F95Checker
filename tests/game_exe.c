@@ -287,3 +287,148 @@ TEST(start_dir) {
     test_temp_dir_free(dir);
     CHECK(all);
 }
+
+static void join_list(m_string_list_ptr list, m_string_ptr out) {
+    m_string_reset(out);
+    for each(m_string_t*, item, m_string_list_t, list) {
+        m_string_cat_printf(out, "[%s]", m_string_get_cstr(*item));
+    }
+}
+
+TEST(split_args) {
+    // Python: shlex.split()
+    m_string_list_t args;
+    m_string_list_init(args);
+    m_string_t joined[4];
+    bool ok[4];
+    const char* inputs[] = {
+        "gamemoderun  %command% -x",
+        "a\\ b \"c \\\"d\\\" \\e\" 'f\\g' h\"\"i ''",
+        "\"open",
+        "end\\\\",
+    };
+    for(size_t i = 0; i < ARRAY_LEN(inputs); i++) {
+        ok[i] = game_exe_split_args(inputs[i], args);
+        m_string_init(joined[i]);
+        join_list(args, joined[i]);
+    }
+    m_string_list_clear(args);
+
+    CHECK(ok[0]);
+    CHECK_MSTR(joined[0], "[gamemoderun][%command%][-x]");
+    CHECK(ok[1]);
+    CHECK_MSTR(joined[1], "[a b][c \"d\" \\e][f\\g][hi][]");
+    CHECK(!ok[2]);
+    CHECK_MSTR(joined[2], "");
+    CHECK(ok[3]);
+    CHECK_MSTR(joined[3], "[end\\]");
+    for(size_t i = 0; i < ARRAY_LEN(joined); i++) {
+        m_string_clear(joined[i]);
+    }
+}
+
+TEST(join_args) {
+    // Python: shlex.join()
+    m_string_list_t args;
+    m_string_list_init(args);
+    const char* items[] = {"a b", "", "it's", "x=1,y@z/.-_%+:"};
+    for(size_t i = 0; i < ARRAY_LEN(items); i++) {
+        m_string_t item;
+        m_string_init_set(item, items[i]);
+        m_string_list_push_back(args, item);
+        m_string_clear(item);
+    }
+    m_string_t out;
+    m_string_init(out);
+    game_exe_join_args(args, out);
+    m_string_list_clear(args);
+
+    CHECK_MSTR(out, "'a b' '' 'it'\"'\"'s' x=1,y@z/.-_%+:");
+    m_string_clear(out);
+}
+
+TEST(wrapper) {
+    game_t* game = game_init();
+    game->type = GAME_TYPE_RENPY;
+    m_string_t defaults[_GAME_TYPE_MAX];
+    for(size_t i = 0; i < _GAME_TYPE_MAX; i++) {
+        m_string_init(defaults[i]);
+    }
+    m_string_set(defaults[GAME_TYPE_RENPY], "  gamemoderun ");
+    m_string_t out;
+    m_string_init(out);
+    m_string_list_t args;
+    m_string_list_init(args);
+
+    game_exe_wrapper(game, defaults, out);
+    m_string_t type_default;
+    m_string_init_set(type_default, out);
+    m_string_set(game->launch_wrapper[PLAT_OS], " \t");
+    game_exe_wrapper(game, defaults, out);
+    m_string_t blank_own;
+    m_string_init_set(blank_own, out);
+    m_string_set(game->launch_wrapper[PLAT_OS], " env A=1 %command% --x=%command% ");
+    game_exe_wrapper(game, defaults, out);
+    m_string_t own;
+    m_string_init_set(own, out);
+    game->type = (game_type_t)7;
+    m_string_reset(game->launch_wrapper[PLAT_OS]);
+    game_exe_wrapper(game, defaults, out);
+    m_string_t invalid_type;
+    m_string_init_set(invalid_type, out);
+
+    game_exe_wrapper_args(m_string_get_cstr(own), "/a b/game.sh", args);
+    m_string_t replaced;
+    m_string_init(replaced);
+    join_list(args, replaced);
+    game_exe_wrapper_args("gamemoderun", "/a b/game.sh", args);
+    m_string_t appended;
+    m_string_init(appended);
+    join_list(args, appended);
+    const bool unclosed = game_exe_wrapper_args("'", "game.sh", args);
+
+    game_free(game);
+    for(size_t i = 0; i < _GAME_TYPE_MAX; i++) {
+        m_string_clear(defaults[i]);
+    }
+    m_string_clear(out);
+    m_string_list_clear(args);
+
+    CHECK_MSTR(type_default, "gamemoderun");
+    CHECK_MSTR(blank_own, "gamemoderun");
+    CHECK_MSTR(own, "env A=1 %command% --x=%command%");
+    CHECK_MSTR(invalid_type, "");
+    CHECK_MSTR(replaced, "[env][A=1][/a b/game.sh][--x=/a b/game.sh]");
+    CHECK_MSTR(appended, "[gamemoderun][/a b/game.sh]");
+    CHECK(!unclosed);
+    m_string_clear(type_default);
+    m_string_clear(blank_own);
+    m_string_clear(own);
+    m_string_clear(invalid_type);
+    m_string_clear(replaced);
+    m_string_clear(appended);
+}
+
+#if PLAT_OS != PLAT_OS_WINDOWS
+TEST(launched_name) {
+    m_string_t out;
+    m_string_init(out);
+    m_string_list_t names;
+    m_string_list_init(names);
+    game_exe_launched_name("https://example.com/game", "/games", out);
+    m_string_list_push_back(names, out);
+    game_exe_launched_name("steam://run/1", NULL, out);
+    m_string_list_push_back(names, out);
+    game_exe_launched_name("RenPy/Game/game.sh", "/games", out);
+    m_string_list_push_back(names, out);
+    game_exe_launched_name("/other/Game/game.sh", "/games", out);
+    m_string_list_push_back(names, out);
+    game_exe_launched_name("RenPy/Game/", NULL, out);
+    m_string_list_push_back(names, out);
+    join_list(names, out);
+    m_string_list_clear(names);
+
+    CHECK_MSTR(out, "[example.com/game][steam://run/1][RenPy/Game/game.sh][game.sh][Game]");
+    m_string_clear(out);
+}
+#endif

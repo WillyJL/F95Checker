@@ -36,3 +36,16 @@ void game_exe_fuzzy_subdir(m_string_ptr where, const char* match, bool best_part
 // Where the executable picker starts for this game, like Python looks for type, developer and name
 // subfolders. Empty without base.
 void game_exe_start_dir(const game_t* game, const char* base, m_string_ptr out);
+
+// Like Python's shlex.split() without comments, false if a quote isn't closed
+bool game_exe_split_args(const char* text, m_string_list_ptr out);
+// Command line with each argument quoted when needed, like Python's shlex.join()
+void game_exe_join_args(m_string_list_ptr args, m_string_ptr out);
+// The game's own wrapper for this os, or the default one for its type, trimmed. Empty for none.
+// The defaults are the settings' wrappers for this os, indexed by type.
+void game_exe_wrapper(const game_t* game, const m_string_t* default_wrappers, m_string_ptr out);
+// Arguments to launch exe with the wrapper, in place of %command% or appended, false if the wrapper
+// can't be split
+bool game_exe_wrapper_args(const char* wrapper, const char* exe, m_string_list_ptr out);
+// For the launched timeline event, URIs without http(s):// and relative paths as they are
+void game_exe_launched_name(const char* executable, const char* base, m_string_ptr out);

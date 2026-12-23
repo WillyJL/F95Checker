@@ -362,3 +362,155 @@ void game_exe_start_dir(const game_t* game, const char* base, m_string_ptr out) 
     }
     game_exe_native_seps(out);
 }
+
+static bool game_exe_is_space(char c) {
+    return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+}
+
+bool game_exe_split_args(const char* text, m_string_list_ptr out) {
+    m_string_list_reset(out);
+    m_string_t token;
+    m_string_init(token);
+    bool in_token = false;
+    bool ok = true;
+    const char* c = text;
+    while(*c != '\0') {
+        if(game_exe_is_space(*c)) {
+            if(in_token) {
+                m_string_list_push_back(out, token);
+                m_string_reset(token);
+                in_token = false;
+            }
+            c++;
+        } else if(*c == '\\') {
+            if(c[1] == '\0') {
+                ok = false;
+                break;
+            }
+            m_string_push_back(token, c[1]);
+            in_token = true;
+            c += 2;
+        } else if(*c == '\'') {
+            const char* end = strchr(c + 1, '\'');
+            if(end == NULL) {
+                ok = false;
+                break;
+            }
+            m_string_cat_printf(token, "%.*s", (int)(end - c - 1), c + 1);
+            in_token = true;
+            c = end + 1;
+        } else if(*c == '"') {
+            c++;
+            while(*c != '\0' && *c != '"') {
+                if(*c == '\\' && (c[1] == '"' || c[1] == '\\')) c++;
+                m_string_push_back(token, *c);
+                c++;
+            }
+            if(*c == '\0') {
+                ok = false;
+                break;
+            }
+            in_token = true;
+            c++;
+        } else {
+            m_string_push_back(token, *c);
+            in_token = true;
+            c++;
+        }
+    }
+    if(ok && in_token) m_string_list_push_back(out, token);
+    m_string_clear(token);
+    if(!ok) m_string_list_reset(out);
+    return ok;
+}
+
+void game_exe_join_args(m_string_list_ptr args, m_string_ptr out) {
+    m_string_reset(out);
+    for each(m_string_t*, arg, m_string_list_t, args) {
+        if(!m_string_empty_p(out)) m_string_push_back(out, ' ');
+        const char* text = m_string_get_cstr(*arg);
+        bool safe = text[0] != '\0';
+        for(const char* c = text; *c != '\0' && safe; c++) {
+            safe = isascii(*c) && (isalnum(*c) || strchr("_@%+=:,./-", *c) != NULL);
+        }
+        if(safe) {
+            m_string_cat(out, *arg);
+            continue;
+        }
+        m_string_push_back(out, '\'');
+        for(const char* c = text; *c != '\0'; c++) {
+            if(*c == '\'') {
+                m_string_cat_cstr(out, "'\"'\"'");
+            } else {
+                m_string_push_back(out, *c);
+            }
+        }
+        m_string_push_back(out, '\'');
+    }
+}
+
+static void game_exe_strip(const char* text, m_string_ptr out) {
+    while(*text != '\0' && isascii(*text) && isspace(*text))
+        text++;
+    size_t len = strlen(text);
+    while(len > 0 && isascii(text[len - 1]) && isspace(text[len - 1]))
+        len--;
+    m_string_set_cstrn(out, text, len);
+}
+
+void game_exe_wrapper(const game_t* game, const m_string_t* default_wrappers, m_string_ptr out) {
+    game_exe_strip(m_string_get_cstr(game->launch_wrapper[PLAT_OS]), out);
+    if(!m_string_empty_p(out) || !game_type_is_valid(game->type)) return;
+    game_exe_strip(m_string_get_cstr(default_wrappers[game->type]), out);
+}
+
+bool game_exe_wrapper_args(const char* wrapper, const char* exe, m_string_list_ptr out) {
+    if(!game_exe_split_args(wrapper, out)) return false;
+    static const char command[] = "%command%";
+    bool replaced = false;
+    m_string_t arg_replaced;
+    m_string_init(arg_replaced);
+    for each(m_string_t*, arg, m_string_list_t, out) {
+        // M*LIB's replace_all overflows when the replacement is longer and it isn't at the end
+        const char* text = m_string_get_cstr(*arg);
+        const char* found = strstr(text, command);
+        if(found == NULL) continue;
+        m_string_reset(arg_replaced);
+        for(; found != NULL; found = strstr(text, command)) {
+            m_string_cat_printf(arg_replaced, "%.*s%s", (int)(found - text), text, exe);
+            text = found + sizeof(command) - 1;
+        }
+        m_string_cat_cstr(arg_replaced, text);
+        m_string_swap(*arg, arg_replaced);
+        replaced = true;
+    }
+    m_string_clear(arg_replaced);
+    if(!replaced) {
+        m_string_t exe_arg;
+        m_string_init_set(exe_arg, exe);
+        m_string_list_push_back(out, exe_arg);
+        m_string_clear(exe_arg);
+    }
+    return true;
+}
+
+void game_exe_launched_name(const char* executable, const char* base, m_string_ptr out) {
+    if(game_exe_is_uri(executable)) {
+        if(strncmp(executable, "https://", 8) == 0) {
+            executable += 8;
+        } else if(strncmp(executable, "http://", 7) == 0) {
+            executable += 7;
+        }
+        m_string_set(out, executable);
+    } else if(game_exe_has_base(base) && !game_exe_is_absolute(executable)) {
+        m_string_set(out, executable);
+    } else {
+        // Like pathlib's name, the last part ignoring trailing separators
+        m_string_t clean;
+        m_string_init(clean);
+        game_exe_clean_path(executable, clean);
+        const char* name = strrchr(m_string_get_cstr(clean), '/');
+        m_string_set(out, name != NULL ? name + 1 : m_string_get_cstr(clean));
+        m_string_clear(clean);
+    }
+}
