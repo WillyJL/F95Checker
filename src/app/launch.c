@@ -720,11 +720,11 @@ static void app_launch_done(void* ctx, bool cancelled) {
     case APP_LAUNCH_RESULT_OPENED:
         break;
     case APP_LAUNCH_RESULT_NOT_FOUND: {
-        app_exe_missing_list_emplace_back(
-            app->exes_missing,
-            launch->id,
-            launch->executable,
-            launch->folder);
+        // M*LIB's emplace_back pushes to the front of DUALF lists
+        app_exe_missing_t* missing = app_exe_missing_list_push_back_new(app->exes_missing);
+        (*missing)->id = launch->id;
+        m_string_set((*missing)->executable, launch->executable);
+        (*missing)->folder = launch->folder;
         break;
     }
     case APP_LAUNCH_RESULT_ERROR: {

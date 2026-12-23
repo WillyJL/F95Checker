@@ -343,21 +343,26 @@ TEST(missing) {
     fixture_init(&f);
     plat_path_t* exe = fixture_path(&f, "Gone/game.sh");
     app_game_launch(f.app, f.game, plat_path_cstr(exe));
+    const bool reported_launch = WAIT_FOR(app_exe_missing_list_size(f.app->exes_missing) == 1);
     app_game_open_folder(f.app, f.game, plat_path_cstr(exe));
     const bool reported = WAIT_FOR(app_exe_missing_list_size(f.app->exes_missing) == 2);
+    // Shown in the order they happened
     bool launch_missing = false;
     bool folder_missing = false;
-    for each(app_exe_missing_t*, missing, app_exe_missing_list_t, f.app->exes_missing) {
+    for(int32_t i = 0; !app_exe_missing_list_empty_p(f.app->exes_missing); i++) {
+        const app_exe_missing_t* missing = app_exe_missing_list_front(f.app->exes_missing);
         const bool same = m_string_equal_cstr_p((*missing)->executable, plat_path_cstr(exe)) &&
                           (*missing)->id == 1;
-        launch_missing |= same && !(*missing)->folder;
-        folder_missing |= same && (*missing)->folder;
+        launch_missing |= same && i == 0 && !(*missing)->folder;
+        folder_missing |= same && i == 1 && (*missing)->folder;
+        app_exe_missing_list_pop_front(NULL, f.app->exes_missing);
     }
     const size_t events = fixture_launched_events(&f, NULL);
     const bool never_launched = f.game->last_launched == 0;
     plat_path_free(exe);
     fixture_free(&f);
 
+    CHECK(reported_launch);
     CHECK(reported);
     CHECK(launch_missing);
     CHECK(folder_missing);
