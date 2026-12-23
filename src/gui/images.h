@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gui.h"
+#include "images/decode.h"
 
 // Covers loaded on demand: decoded on a worker, uploaded to the GPU a few at a time on the main
 // thread, and unloaded when offscreen if the setting is on, like Python's imagehelper
@@ -27,3 +28,7 @@ SDL_GPUTexture* gui_images_texture(gui_t* gui, game_id_t id, ImVec2* size);
 void gui_images_tick(gui_t* gui);
 // While hidden, nothing is drawn
 void gui_images_unload_all(gui_t* gui);
+// Compressed formats the GPU supports, none without one
+images_gpu_formats_t gui_images_gpu_formats(gui_t* gui);
+// After settings that change how they're loaded, keeping them shown until reloaded
+void gui_images_reload_all(gui_t* gui);

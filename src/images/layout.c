@@ -7,6 +7,7 @@
 #define PFX "Images"
 
 #define IMAGES_PYTHON_CACHE_SUFFIX ".ktx.zst"
+#define IMAGES_CACHE_SUFFIX        ".ktx2"
 
 plat_path_t* images_cover_dir(plat_path_t* images_dir, game_id_t id) {
     char name[16];
@@ -233,9 +234,25 @@ void images_game_delete(plat_path_t* images_dir, game_id_t id, bool cover_only) 
     }
 }
 
-// Animated ones first, like Python without texture compression
-static bool images_cover_better(const char* name, const char* than) {
-    return images_ends_with(name, ".gif") && !images_ends_with(than, ".gif");
+bool images_is_cache(const char* name) {
+    return images_ends_with(name, IMAGES_CACHE_SUFFIX);
+}
+
+void images_cache_name(game_id_t id, tex_compress_t format, char* out, size_t size) {
+    snprintf(
+        out,
+        size,
+        "%d.%s" IMAGES_CACHE_SUFFIX,
+        id,
+        format == TEX_COMPRESS_BC7 ? "bc7" : "astc");
+}
+
+// Animated ones first like Python without texture compression, caches only if they are the only
+// copy left by compress replace. Caches are found by name when loading.
+static int32_t images_cover_rank(const char* name) {
+    if(images_ends_with(name, ".gif")) return 2;
+    if(images_is_cache(name)) return 0;
+    return 1;
 }
 
 void images_scan(plat_path_t* images_dir, images_covers_t covers) {
@@ -257,13 +274,15 @@ void images_scan(plat_path_t* images_dir, images_covers_t covers) {
             game_id_t id;
             const char* rest;
             if(!images_parse_name(m_string_get_cstr(*name), &id, &rest) || id != dir_id ||
-               images_ends_with(rest, ".ktx2") || images_is_python_cache(rest)) {
+               images_ends_with(rest, IMAGES_TEMP_SUFFIX) || images_is_python_cache(rest)) {
                 continue;
             }
             m_string_t* current = images_covers_get(covers, id);
             if(current == NULL) {
                 images_covers_set_at(covers, id, *name);
-            } else if(images_cover_better(m_string_get_cstr(*name), m_string_get_cstr(*current))) {
+            } else if(
+                images_cover_rank(m_string_get_cstr(*name)) >
+                images_cover_rank(m_string_get_cstr(*current))) {
                 m_string_set(*current, *name);
             }
         }
@@ -296,4 +315,20 @@ bool images_set_cover(
     }
     plat_path_free(dir);
     return written;
+}
+
+void images_keep_only(plat_path_t* images_dir, game_id_t id, const char* keep) {
+    plat_path_t* dir = images_cover_dir(images_dir, id);
+    m_string_list_t names;
+    m_string_list_init(names);
+    images_list_files(dir, names);
+    for each(m_string_t*, name, m_string_list_t, names) {
+        if(m_string_equal_cstr_p(*name, keep)) continue;
+        plat_path_t* path = plat_path_dup(dir);
+        plat_path_join(path, m_string_get_cstr(*name));
+        images_remove(path);
+        plat_path_free(path);
+    }
+    m_string_list_clear(names);
+    plat_path_free(dir);
 }

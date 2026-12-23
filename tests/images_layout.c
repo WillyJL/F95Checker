@@ -146,6 +146,7 @@ TEST(scan) {
     layout_write(dir, "5/6.png", "wrong id");
     layout_write(dir, "previews/12/abc.png", "preview");
     layout_write(dir, "7.png", "not migrated");
+    layout_write(dir, "8/8.bc7.ktx2.tmp", "compressing");
 
     images_covers_t covers;
     images_covers_init(covers);
@@ -153,9 +154,12 @@ TEST(scan) {
     const size_t count = images_covers_size(covers);
     const m_string_t* a = images_covers_get(covers, 12);
     const m_string_t* b = images_covers_get(covers, -3);
-    CHECK_INT(count, 2);
+    const m_string_t* c = images_covers_get(covers, 4);
+    CHECK_INT(count, 3);
     CHECK(a != NULL && m_string_equal_cstr_p(*a, "12.png"));
     CHECK(b != NULL && m_string_equal_cstr_p(*b, "-3.gif"));
+    // Left by compress replace
+    CHECK(c != NULL && m_string_equal_cstr_p(*c, "4.astc.ktx2"));
     images_covers_clear(covers);
     test_temp_dir_free(dir);
 }
@@ -180,5 +184,25 @@ TEST(set_cover) {
     CHECK(!layout_exists(dir, "9"));
 
     m_string_clear(name);
+    test_temp_dir_free(dir);
+}
+
+TEST(caches) {
+    char name[48];
+    images_cache_name(-3, TEX_COMPRESS_BC7, name, sizeof(name));
+    CHECK_STR(name, "-3.bc7.ktx2");
+    images_cache_name(12, TEX_COMPRESS_ASTC, name, sizeof(name));
+    CHECK_STR(name, "12.astc.ktx2");
+    CHECK(images_is_cache("12.astc.ktx2"));
+    CHECK(!images_is_cache("12.png"));
+
+    plat_path_t* dir = test_temp_dir_init();
+    layout_write(dir, "12/12.png", "cover");
+    layout_write(dir, "12/12.astc.ktx2", "other cache");
+    layout_write(dir, "12/12.bc7.ktx2", "cache");
+    images_keep_only(dir, 12, "12.bc7.ktx2");
+    CHECK(!layout_exists(dir, "12/12.png"));
+    CHECK(!layout_exists(dir, "12/12.astc.ktx2"));
+    CHECK_STR(layout_read(dir, "12/12.bc7.ktx2"), "cache");
     test_temp_dir_free(dir);
 }

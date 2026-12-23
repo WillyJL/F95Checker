@@ -16,3 +16,7 @@ void app_images_free(app_t* app);
 void app_images_game_move(app_t* app, game_id_t old_id, game_id_t new_id);
 // With its previews, on a worker
 void app_images_game_delete(app_t* app, game_id_t id);
+// Its cover is known now even if the scan saw it differently, and gets reloaded
+void app_images_touch(app_t* app, game_id_t id);
+// Starts compressing the next queued cover unless one is being compressed
+void app_images_compress_next(app_t* app);

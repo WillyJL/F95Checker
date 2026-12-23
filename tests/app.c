@@ -506,6 +506,67 @@ TEST(game_set_cover) {
     fixture_free(&f);
 }
 
+static bool fixture_set_sample_cover(fixture_t* f, game_t* game, const char* sample) {
+    char path[512];
+    snprintf(path, sizeof(path), "%s/%s", TEST_IMAGES_DIR, sample);
+    plat_path_t* file = plat_path_init(path);
+    m_bstring_t data;
+    m_bstring_init(data);
+    bool set = plat_path_read_bytes(file, data);
+    if(set) {
+        const size_t size = m_bstring_size(data);
+        set = app_game_set_cover(f->app, game, m_bstring_view(data, 0, size), size);
+    }
+    m_bstring_clear(data);
+    plat_path_free(file);
+    return set;
+}
+
+// Covers are compressed in the background when they change, and reloaded from the cache
+TEST(cover_compress) {
+    fixture_t f;
+    fixture_init(&f);
+    fixture_wait_jobs(&f);
+    f.app->settings->tex_compress = TEX_COMPRESS_BC7;
+    game_t* game = app_game_create(f.app, 3);
+
+    CHECK(fixture_set_sample_cover(&f, game, "sample.png"));
+    const uint32_t set_version = app_game_cover_version(f.app, 3);
+    fixture_wait_jobs(&f);
+    CHECK(fixture_image_exists(&f, "3/3.png"));
+    CHECK(fixture_image_exists(&f, "3/3.bc7.ktx2"));
+    CHECK(!fixture_image_exists(&f, "3/3.bc7.ktx2.tmp"));
+    CHECK(app_game_cover_version(f.app, 3) != set_version);
+    CHECK_INT(app_images_compressing(f.app), 0);
+    CHECK(app_game_cover_error(f.app, 3) == NULL);
+
+    // Compress replace leaves only the cache, which is then the cover
+    f.app->settings->tex_compress_replace = true;
+    CHECK(fixture_set_sample_cover(&f, game, "sample.jpg"));
+    fixture_wait_jobs(&f);
+    CHECK(!fixture_image_exists(&f, "3/3.jpeg"));
+    CHECK(fixture_image_exists(&f, "3/3.bc7.ktx2"));
+    plat_path_t* cover = app_game_cover_path(f.app, 3);
+    CHECK(cover != NULL && strcmp(plat_path_name(cover), "3.bc7.ktx2") == 0);
+    plat_path_free(cover);
+
+    // Broken images can't be compressed, which is shown like Python
+    f.app->settings->tex_compress_replace = false;
+    app_game_set_cover(f.app, game, "GIF89a broken", 13);
+    fixture_wait_jobs(&f);
+    CHECK(app_game_cover_error(f.app, 3) != NULL);
+
+    // Switching format compresses them all again
+    CHECK(fixture_set_sample_cover(&f, game, "sample.png"));
+    fixture_wait_jobs(&f);
+    f.app->settings->tex_compress = TEX_COMPRESS_ASTC;
+    app_images_compress_all(f.app);
+    fixture_wait_jobs(&f);
+    CHECK(fixture_image_exists(&f, "3/3.astc.ktx2"));
+
+    fixture_free(&f);
+}
+
 TEST(game_timeline_event) {
     fixture_t f;
     fixture_init(&f);

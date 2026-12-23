@@ -1,4 +1,5 @@
 #include "_side_bar.h"
+#include "gui/images.h"
 
 static void gui_ui_side_bar_tex_compress(gui_t* gui) {
     static const char* names[] = {
@@ -11,8 +12,36 @@ static void gui_ui_side_bar_tex_compress(gui_t* gui) {
     if(ImGui_ComboChar("###tex_compress", &current, &names[TEX_COMPRESS_DISABLED], 3)) {
         settings->tex_compress = (tex_compress_t)(current + TEX_COMPRESS_DISABLED);
         app_setting_changed(gui->app, DB_SETTINGS_COLUMN_tex_compress);
-        // TODO: reload images and wake the compress thread
+        gui_images_reload_all(gui);
+        app_images_compress_all(gui->app);
     }
+}
+
+static bool gui_ui_side_bar_tex_compress_native(gui_t* gui) {
+    const images_gpu_formats_t gpu = gui_images_gpu_formats(gui);
+    switch(gui->app->settings->tex_compress) {
+    case TEX_COMPRESS_DISABLED:
+        return true;
+    case TEX_COMPRESS_ASTC:
+        return gpu.astc_6x6;
+    case TEX_COMPRESS_BC7:
+        return gpu.bc7;
+    }
+    return true;
+}
+
+static void gui_ui_side_bar_tex_compress_support(gui_t* gui, m_string_ptr out) {
+    const bool bc7 = gui_images_gpu_formats(gui).bc7;
+    m_string_printf(
+        out,
+        "%s isn't supported by this GPU, images are converted to %s when loading.",
+        gui->app->settings->tex_compress == TEX_COMPRESS_ASTC ? "ASTC" : "BC7",
+        gui->app->settings->tex_compress == TEX_COMPRESS_ASTC && bc7 ? "BC7" : "uncompressed");
+}
+
+// Like Python, reloads every image
+static void gui_ui_side_bar_images_reload(gui_t* gui) {
+    gui_images_reload_all(gui);
 }
 
 static void gui_ui_side_bar_decode_gif_max(gui_t* gui) {
@@ -73,10 +102,10 @@ static const side_bar_row_t rows[] = {
                    "start taking up a lot of space. Disabling this option will not delete "
                    "previously downloaded preview images from disk. Default is off.",
     },
-    // TODO: reload images when changed
     {
         SIDE_BAR_SETTING(SIDE_BAR_ROW_CHECKBOX, play_gifs),
         .label = "Play GIFs:",
+        .action = gui_ui_side_bar_images_reload,
     },
     {
         SIDE_BAR_SETTING(SIDE_BAR_ROW_CHECKBOX, play_gifs_unfocused),
@@ -133,34 +162,29 @@ static const side_bar_row_t rows[] = {
         .type = SIDE_BAR_ROW_CUSTOM,
         .label = "Tex compress:",
         .tooltip =
-            "Compress textures using ASTC (6x6/80) or BC7. If supported by GPU, results in "
-            "dramatically faster image loading with no perceptible loss in visual quality, at cost of "
-            "much larger space usage (for BC7). Depending on GPU model and drivers it might also "
-            "decrease VRAM usage.\n"
+            "Compress textures to ASTC (6x6) or BC7, stored with Basis Universal supercompression. "
+            "If supported by GPU, results in dramatically faster image loading with no perceptible "
+            "loss in visual quality, at cost of more disk space for the compressed copies. It also "
+            "decreases VRAM usage.\n"
             "\n"
             "ASTC:\n"
             "+ when supported takes 9x less VRAM\n"
-            "- very limited GPU support, may not work at all\n"
-            "- when unsupported may use same VRAM as uncompressed (decompressed on-the-fly)\n"
-            "+ takes ~10% less disk space than original images on average\n"
-            "+ compresses faster than BC7\n"
-            "- may heavily stutter when unsupported (due to decompressing on-the-fly)\n"
+            "- supported by few desktop GPUs, when unsupported it's converted to BC7 or uncompressed "
+            "while loading\n"
             "BC7:\n"
             "+ when supported takes 4x less VRAM\n"
             "+ supported by most GPUs\n"
             "+ more likely to decrease VRAM usage than ASTC\n"
-            "- takes ~80% more disk space than original images on average\n"
-            "- compresses slower than ASTC\n"
-            "- not supported on MacOS\n"
             "Visual quality tends to be equivalent.\n"
             "\n"
-            "Images are compressed in background, all game cover images will be compressed, in "
-            "\"random\" order. Compressing takes time, especially so for GIFs. However, F95Checker "
-            "remains fully usable while compressing, uncompressed images are displayed while they're "
-            "being / waiting to be compressed, then switched out seamlessly once compressed, and next "
-            "loads of this image will use the compressed version and thus be nearly instantaneous.\n"
+            "Images are compressed in background, all game cover images will be compressed, the "
+            "ones being shown first. Compressing takes time, especially so for GIFs. However, "
+            "F95Checker remains fully usable while compressing, uncompressed images are displayed "
+            "while they're being / waiting to be compressed, then switched out seamlessly once "
+            "compressed, and next loads of this image will use the compressed version and thus be "
+            "nearly instantaneous.\n"
             "\n"
-            "Due to all cover images being compressed in \"random\" order, comparing VRAM and space "
+            "Due to all cover images being compressed in background, comparing VRAM and space "
             "usage on a small sample size might be tricky. Generally speaking, your best bet is BC7. "
             "If you really want to compare but have more than 50-100 games, you can try:\n"
             "- Disable Startup > Refresh at start, disable Images > Compress Replace\n"
@@ -169,16 +193,22 @@ static const side_bar_row_t rows[] = {
             "- Open F95Checker\n"
             "- Select a small number of games (hold ctrl/shift and click on the games)\n"
             "- Right click > Full Recheck, this will download the images\n"
-            "- Wait 5 seconds for compression to start, then wait for all images to be compressed\n"
+            "- Wait for all images to be compressed\n"
             "- Toggle ASTC/BC7/Disabled, re-launching F95Checker each time, to compare VRAM\n"
             "- Check file sizes in your file browser to compare space usage\n"
             "- Close F95Checker\n"
             "- Delete the F95checker images directory and rename your images.bak back",
         .draw = gui_ui_side_bar_tex_compress,
     },
-    // TODO: reload images when changed
+    {
+        .type = SIDE_BAR_ROW_INFO,
+        .label = "GPU support:",
+        .info = gui_ui_side_bar_tex_compress_support,
+        .hidden = gui_ui_side_bar_tex_compress_native,
+    },
     {
         SIDE_BAR_SETTING(SIDE_BAR_ROW_CHECKBOX, tex_compress_replace),
+        .action = gui_ui_side_bar_images_reload,
         .label = "Compress replace:",
         .tooltip = "Remove original images after texture compression. Enabling this is "
                    "retro-active: it will delete source images for ones already compressed. Not "

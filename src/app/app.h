@@ -21,6 +21,13 @@ M_DICT_DEF2(app_image_versions, game_id_t, M_OPL_game_id_t(), uint32_t, M_BASIC_
 #define M_OPL_app_image_versions_t() \
     M_DICT_OPLIST(app_image_versions, M_OPL_game_id_t(), M_BASIC_OPLIST)
 
+// Why a cover couldn't be compressed
+M_DICT_DEF2(app_image_errors, game_id_t, M_OPL_game_id_t(), m_string_t, M_STRING_OPLIST)
+#define M_OPL_app_image_errors_t() \
+    M_DICT_OPLIST(app_image_errors, M_OPL_game_id_t(), M_STRING_OPLIST)
+
+typedef struct app_compress_t app_compress_t;
+
 typedef struct app_t {
     plat_path_t* data_dir;
     plat_path_t* images_dir;
@@ -32,6 +39,10 @@ typedef struct app_t {
     net_limit_t* images_attachments_limit;
     app_image_versions_t images_versions;
     uint32_t images_next_version;
+    // Texture compression of covers, one at a time in the background like Python
+    app_compress_t* images_compress;
+    game_id_array_t images_compress_queue;
+    app_image_errors_t images_compress_errors;
     browser_list_t browsers;
     db_t* db;
     jobs_t* jobs;
@@ -84,6 +95,19 @@ plat_path_t* app_game_cover_path(app_t* app, game_id_t id);
 uint32_t app_game_cover_version(app_t* app, game_id_t id);
 // Replaces it right away like Python's set_image_sync(), size 0 removes it
 bool app_game_set_cover(app_t* app, game_t* game, const void* data, size_t size);
+// Where its texture compressed cache is or would be, caller frees it
+plat_path_t* app_game_cache_path(app_t* app, game_id_t id, tex_compress_t format);
+// Deletes the other files of its cover, for compress replace
+void app_game_cover_keep_only(app_t* app, game_id_t id, const char* name);
+// Why it couldn't be compressed, NULL if it could. Shown in place of the cover like Python.
+const char* app_game_cover_error(app_t* app, game_id_t id);
+
+// Queues every cover without a cache in the current format, after it changes
+void app_images_compress_all(app_t* app);
+// Moves it to the front of the queue, for covers being shown
+void app_images_compress_first(app_t* app, game_id_t id);
+// Frames being compressed, 0 if none
+size_t app_images_compressing(app_t* app);
 
 // Valid until its done function runs
 typedef struct app_image_download_t app_image_download_t;

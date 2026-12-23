@@ -1,18 +1,48 @@
 #pragma once
 
 #include <plat/plat.h>
-#include <SDL3/SDL.h>
+
+#include "settings/types.h"
+
+typedef enum : uint8_t {
+    IMAGES_PIXELS_RGBA32,
+    IMAGES_PIXELS_BC7,
+    IMAGES_PIXELS_ASTC_6X6,
+} images_pixels_t;
 
 typedef struct {
-    int32_t width;
-    int32_t height;
-    // RGBA32, all the same size
-    SDL_Surface** frames;
+    uint32_t width;
+    uint32_t height;
+    images_pixels_t pixels;
+    // Each tightly packed, rows of blocks for compressed pixels
+    uint8_t** frames;
+    size_t frame_size;
     // In seconds
     float32_t* durations;
     size_t count;
 } images_frames_t;
 
-// Only the first frame unless animated. False with the error if it can't be decoded.
+// Pixel formats the GPU can use besides RGBA32
+typedef struct {
+    bool bc7;
+    bool astc_6x6;
+} images_gpu_formats_t;
+
+// To RGBA32, only the first frame unless animated. False with the error if it can't be decoded.
 bool images_decode(const char* path, bool animated, images_frames_t* out, m_string_ptr error);
+// A compressed cache, to its own format if the GPU supports it, else to one it can use
+bool images_decode_cache(
+    const char* path,
+    bool animated,
+    images_gpu_formats_t gpu,
+    images_frames_t* out,
+    m_string_ptr error);
 void images_frames_free(images_frames_t* frames);
+
+// Caches of RGBA32 frames, NULL with the error if it fails. Uses threads to compress.
+void* images_compress(
+    const images_frames_t* frames,
+    tex_compress_t format,
+    uint32_t threads,
+    size_t* size,
+    m_string_ptr error);

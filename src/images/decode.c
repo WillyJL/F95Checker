@@ -1,6 +1,12 @@
 #include "decode.h"
 
+#include <basis/basis.h>
 #include <SDL3_image/SDL_image.h>
+
+// Like Python, which follows browsers for missing durations
+static float32_t images_duration(int64_t ms) {
+    return (float32_t)(ms < 1 ? 100 : ms) / 1000.0f;
+}
 
 // SDL_image 3.4.10 recurses forever on GIFs its animation decoder rejects: it falls back to the
 // single image loader, which uses the animation decoder again. Every round rewinds the file and
@@ -71,33 +77,128 @@ bool images_decode(const char* path, bool animated, images_frames_t* out, m_stri
         return false;
     }
     const size_t count = animated ? (size_t)animation->count : 1;
-    out->width = animation->w;
-    out->height = animation->h;
-    out->frames = calloc(count, sizeof(SDL_Surface*));
+    out->width = (uint32_t)animation->w;
+    out->height = (uint32_t)animation->h;
+    out->pixels = IMAGES_PIXELS_RGBA32;
+    out->frame_size = (size_t)out->width * out->height * 4;
+    out->frames = calloc(count, sizeof(uint8_t*));
     out->durations = calloc(count, sizeof(float32_t));
     for(size_t i = 0; i < count; i++) {
         SDL_Surface* frame = SDL_ConvertSurface(animation->frames[i], SDL_PIXELFORMAT_RGBA32);
-        if(frame == NULL) {
+        if(frame == NULL || (uint32_t)frame->w != out->width ||
+           (uint32_t)frame->h != out->height) {
             m_string_printf(error, "Can't convert the image: %s", SDL_GetError());
+            SDL_DestroySurface(frame);
             IMG_FreeAnimation(animation);
             images_frames_free(out);
             return false;
         }
-        out->frames[i] = frame;
+        const size_t row = (size_t)out->width * 4;
+        uint8_t* pixels = malloc(out->frame_size);
+        for(uint32_t y = 0; y < out->height; y++) {
+            memcpy(
+                pixels + y * row,
+                (const uint8_t*)frame->pixels + (size_t)y * (size_t)frame->pitch,
+                row);
+        }
+        SDL_DestroySurface(frame);
+        out->frames[i] = pixels;
+        out->durations[i] = images_duration(animation->delays[i]);
         out->count++;
-        // Like Python, which follows browsers for missing durations
-        const int32_t delay = animation->delays[i];
-        out->durations[i] = (float32_t)(delay < 1 ? 100 : delay) / 1000.0f;
     }
     IMG_FreeAnimation(animation);
     return true;
 }
 
+bool images_decode_cache(
+    const char* path,
+    bool animated,
+    images_gpu_formats_t gpu,
+    images_frames_t* out,
+    m_string_ptr error) {
+    *out = (images_frames_t){};
+    size_t size;
+    void* data = SDL_LoadFile(path, &size);
+    if(data == NULL) {
+        m_string_printf(error, "Can't read the image: %s", SDL_GetError());
+        return false;
+    }
+    basis_image_t image;
+    char basis_error[128];
+    const bool decoded = basis_decode(
+        data,
+        size,
+        gpu.bc7,
+        gpu.astc_6x6,
+        animated ? 0 : 1,
+        &image,
+        basis_error,
+        sizeof(basis_error));
+    SDL_free(data);
+    if(!decoded) {
+        m_string_printf(error, "Compressed image malformed:\n%s", basis_error);
+        return false;
+    }
+    out->width = image.width;
+    out->height = image.height;
+    switch(image.target) {
+    case BASIS_TARGET_RGBA32:
+        out->pixels = IMAGES_PIXELS_RGBA32;
+        break;
+    case BASIS_TARGET_BC7:
+        out->pixels = IMAGES_PIXELS_BC7;
+        break;
+    case BASIS_TARGET_ASTC_6X6:
+        out->pixels = IMAGES_PIXELS_ASTC_6X6;
+        break;
+    }
+    out->frame_size = image.frame_size;
+    out->count = image.count;
+    out->frames = image.frames;
+    out->durations = calloc(image.count, sizeof(float32_t));
+    for(size_t i = 0; i < image.count; i++) {
+        out->durations[i] = images_duration(image.durations_ms[i]);
+    }
+    free(image.durations_ms);
+    return true;
+}
+
 void images_frames_free(images_frames_t* frames) {
     for(size_t i = 0; i < frames->count; i++) {
-        SDL_DestroySurface(frames->frames[i]);
+        free(frames->frames[i]);
     }
     free(frames->frames);
     free(frames->durations);
     *frames = (images_frames_t){};
+}
+
+void* images_compress(
+    const images_frames_t* frames,
+    tex_compress_t format,
+    uint32_t threads,
+    size_t* size,
+    m_string_ptr error) {
+    plat_assert(frames->pixels == IMAGES_PIXELS_RGBA32);
+    plat_assert(format == TEX_COMPRESS_BC7 || format == TEX_COMPRESS_ASTC);
+    uint32_t* durations = malloc(frames->count * sizeof(uint32_t));
+    for(size_t i = 0; i < frames->count; i++) {
+        durations[i] = (uint32_t)lroundf(frames->durations[i] * 1000.0f);
+    }
+    char basis_error[128];
+    void* data = basis_encode(
+        format == TEX_COMPRESS_BC7 ? BASIS_FORMAT_BC7 : BASIS_FORMAT_ASTC_6X6,
+        (const uint8_t* const*)frames->frames,
+        durations,
+        (uint32_t)frames->count,
+        frames->width,
+        frames->height,
+        threads,
+        size,
+        basis_error,
+        sizeof(basis_error));
+    free(durations);
+    if(data == NULL) {
+        m_string_printf(error, "Failed to compress this image:\n%s", basis_error);
+    }
+    return data;
 }

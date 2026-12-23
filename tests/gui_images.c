@@ -251,3 +251,39 @@ TEST(zoom_wheel) {
     CHECK(smaller);
     CHECK(smooth);
 }
+
+// Compressed in the background, then swapped for the cache without flickering like Python
+TEST(compressed_reload) {
+    gui_env_t env;
+    images_env_t t;
+    images_env_init(&env, &t);
+    images_env_set_cover(&env, &t, "sample.png");
+    const gui_image_status_t loaded = images_env_settle(&env, &t);
+
+    env.app->settings->tex_compress = TEX_COMPRESS_BC7;
+    app_images_compress_all(env.app);
+    const uint32_t version = app_game_cover_version(env.app, t.game->id);
+    bool always_shown = true;
+    bool reloaded = false;
+    for(int32_t i = 0; i < 5000 && !reloaded; i++) {
+        gui_env_frame(&env);
+        gui_images_tick(&env.gui);
+        plat_run_tick();
+        ImVec2 size;
+        always_shown &= gui_images_use(&env.gui, t.game->id, NULL) == GUI_IMAGE_READY &&
+                        gui_images_texture(&env.gui, t.game->id, &size) != NULL;
+        reloaded = app_game_cover_version(env.app, t.game->id) != version &&
+                   jobs_pending(env.app->jobs) == 0;
+        plat_time_sleep_ms(1);
+    }
+    const gui_image_status_t status = images_env_settle(&env, &t);
+    plat_path_t* cache = app_game_cache_path(env.app, t.game->id, TEX_COMPRESS_BC7);
+    const bool cached = plat_path_is_file(cache);
+    plat_path_free(cache);
+    gui_env_free(&env);
+    CHECK_INT(loaded, GUI_IMAGE_READY);
+    CHECK(reloaded);
+    CHECK(always_shown);
+    CHECK(cached);
+    CHECK_INT(status, GUI_IMAGE_READY);
+}

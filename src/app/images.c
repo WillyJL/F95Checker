@@ -49,6 +49,7 @@ static void app_images_load_done(void* ctx, bool cancelled) {
         game_id_set_reset(app->images_touched);
         app->images_loaded = true;
         PLAT_LOG_D(PFX, "Found %zu covers", images_covers_size(app->images_covers));
+        app_images_compress_all(app);
     }
     app_images_job_free(ctx, cancelled);
 }
@@ -64,22 +65,51 @@ void app_images_init(app_t* app) {
     game_id_set_init(app->images_touched);
     app_image_versions_init(app->images_versions);
     app->images_next_version = 0;
+    app->images_compress = NULL;
+    game_id_array_init(app->images_compress_queue);
+    app_image_errors_init(app->images_compress_errors);
     jobs_submit(app->jobs, app_images_load_work, app_images_load_done, app_images_job_init(app, 0));
 }
 
 void app_images_free(app_t* app) {
+    app_image_errors_clear(app->images_compress_errors);
+    game_id_array_clear(app->images_compress_queue);
     app_image_versions_clear(app->images_versions);
     game_id_set_clear(app->images_touched);
     images_covers_clear(app->images_covers);
     plat_path_free(app->images_dir);
 }
 
-// Its cover is known now, even if the scan saw it differently
-static void app_images_touch(app_t* app, game_id_t id) {
+void app_images_touch(app_t* app, game_id_t id) {
     if(!app->images_loaded) {
         game_id_set_push(app->images_touched, id);
     }
     app_image_versions_set_at(app->images_versions, id, ++app->images_next_version);
+}
+
+// A new cover gets compressed again
+static void app_images_cover_changed(app_t* app, game_id_t id) {
+    app_images_touch(app, id);
+    app_image_errors_erase(app->images_compress_errors, id);
+    if(app->images_loaded && images_covers_get(app->images_covers, id) != NULL) {
+        app_images_compress_first(app, id);
+    }
+}
+
+plat_path_t* app_game_cache_path(app_t* app, game_id_t id, tex_compress_t format) {
+    char name[48];
+    images_cache_name(id, format, name, sizeof(name));
+    plat_path_t* path = images_cover_dir(app->images_dir, id);
+    plat_path_join(path, name);
+    return path;
+}
+
+void app_game_cover_keep_only(app_t* app, game_id_t id, const char* name) {
+    images_keep_only(app->images_dir, id, name);
+    m_string_t cover;
+    m_string_init_set(cover, name);
+    images_covers_set_at(app->images_covers, id, cover);
+    m_string_clear(cover);
 }
 
 plat_path_t* app_game_cover_path(app_t* app, game_id_t id) {
@@ -107,7 +137,7 @@ void app_images_game_move(app_t* app, game_id_t old_id, game_id_t new_id) {
         images_covers_erase(app->images_covers, old_id);
     }
     app_images_touch(app, old_id);
-    app_images_touch(app, new_id);
+    app_images_cover_changed(app, new_id);
 }
 
 bool app_game_image_missing(app_t* app, const game_t* game) {
@@ -184,7 +214,7 @@ static void app_image_download_save_done(void* ctx, bool cancelled) {
         } else {
             images_covers_set_at(app->images_covers, download->id, download->cover);
         }
-        app_images_touch(app, download->id);
+        app_images_cover_changed(app, download->id);
         game_t** game = game_ptr_dict_get(app->games, download->id);
         if(game != NULL) {
             m_string_set((*game)->image_url, download->url);
@@ -341,7 +371,7 @@ bool app_game_set_cover(app_t* app, game_t* game, const void* data, size_t size)
     } else {
         images_covers_set_at(app->images_covers, game->id, cover);
     }
-    app_images_touch(app, game->id);
+    app_images_cover_changed(app, game->id);
     m_string_clear(cover);
     return written;
 }
