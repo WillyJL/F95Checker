@@ -1,0 +1,71 @@
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// Supercompressed GPU textures in KTX2 files, a small C API over Basis Universal
+
+typedef enum {
+    // XUBC7
+    BASIS_FORMAT_BC7,
+    // XUASTC LDR 6x6
+    BASIS_FORMAT_ASTC_6X6,
+} basis_format_t;
+
+// What the GPU gets
+typedef enum {
+    BASIS_TARGET_RGBA32,
+    BASIS_TARGET_BC7,
+    BASIS_TARGET_ASTC_6X6,
+} basis_target_t;
+
+typedef struct {
+    uint32_t width;
+    uint32_t height;
+    basis_target_t target;
+    // Each tightly packed, rows of blocks for compressed targets
+    uint8_t** frames;
+    size_t frame_size;
+    uint32_t* durations_ms;
+    uint32_t count;
+} basis_image_t;
+
+// Thread safe, done once
+void basis_init(void);
+
+// RGBA32 frames of the same size, tightly packed. Animated ones become texture array layers, with
+// the durations in the key/value data. Lossless on top of the GPU format. Returns a malloc'd file
+// or NULL with the error.
+void* basis_encode(
+    basis_format_t format,
+    const uint8_t* const* frames,
+    const uint32_t* durations_ms,
+    uint32_t count,
+    uint32_t width,
+    uint32_t height,
+    uint32_t threads,
+    size_t* size,
+    char* error,
+    size_t error_size);
+
+// Picks the format it was made with if the GPU supports it, else one it can be transcoded to that
+// is, else RGBA32. Up to max_frames frames, false with the error if it can't be read.
+bool basis_decode(
+    const void* data,
+    size_t size,
+    bool supports_bc7,
+    bool supports_astc_6x6,
+    uint32_t max_frames,
+    basis_image_t* out,
+    char* error,
+    size_t error_size);
+void basis_image_free(basis_image_t* image);
+
+#ifdef __cplusplus
+}
+#endif

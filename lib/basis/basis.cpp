@@ -1,0 +1,206 @@
+#include "basis.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <mutex>
+#include <string>
+
+#include "basisu/encoder/basisu_comp.h"
+#include "basisu/transcoder/basisu_transcoder.h"
+
+#define BASIS_DURATIONS_KEY "durationsms"
+
+void basis_init(void) {
+    static std::once_flag once;
+    std::call_once(once, [] {
+        basisu::basisu_encoder_init();
+        basist::basisu_transcoder_init();
+    });
+}
+
+static basist::basis_tex_format basis_tex_format(basis_format_t format) {
+    switch(format) {
+    case BASIS_FORMAT_BC7:
+        return basist::basis_tex_format::cXUBC7;
+    case BASIS_FORMAT_ASTC_6X6:
+        return basist::basis_tex_format::cXUASTC_LDR_6x6;
+    }
+    return basist::basis_tex_format::cXUBC7;
+}
+
+void* basis_encode(
+    basis_format_t format,
+    const uint8_t* const* frames,
+    const uint32_t* durations_ms,
+    uint32_t count,
+    uint32_t width,
+    uint32_t height,
+    uint32_t threads,
+    size_t* size,
+    char* error,
+    size_t error_size) {
+    basis_init();
+    if(count == 0 || width == 0 || height == 0) {
+        snprintf(error, error_size, "Empty image");
+        return nullptr;
+    }
+
+    basisu::basis_compressor_params params;
+    // Quality 100 is lossless on top of the GPU format, the cache can be the only copy
+    params.set_format_mode_and_quality_effort(basis_tex_format(format), 100);
+    params.set_srgb_options(true);
+    params.m_mip_gen = false;
+    params.m_status_output = false;
+    params.m_create_ktx2_file = true;
+    params.m_tex_type = count > 1 ? basist::cBASISTexType2DArray : basist::cBASISTexType2D;
+    for(uint32_t i = 0; i < count; i++) {
+        params.m_source_images.push_back(basisu::image(frames[i], width, height, 4));
+    }
+    if(count > 1) {
+        std::string durations;
+        for(uint32_t i = 0; i < count; i++) {
+            if(i > 0) durations += ",";
+            durations += std::to_string(durations_ms[i]);
+        }
+        basist::add_key_value(params.m_key_values, BASIS_DURATIONS_KEY, durations);
+    }
+
+    // Counts the calling thread
+    basisu::job_pool pool(threads > 0 ? threads : 1);
+    params.m_pJob_pool = &pool;
+    params.m_multithreading = threads > 1;
+
+    basisu::basis_compressor compressor;
+    if(!compressor.init(params)) {
+        snprintf(error, error_size, "Can't start compressing");
+        return nullptr;
+    }
+    const basisu::basis_compressor::error_code result = compressor.process();
+    if(result != basisu::basis_compressor::cECSuccess) {
+        snprintf(error, error_size, "Compressing failed with error %d", (int)result);
+        return nullptr;
+    }
+    const basisu::uint8_vec& file = compressor.get_output_ktx2_file();
+    void* out = malloc(file.size());
+    memcpy(out, file.data(), file.size());
+    *size = file.size();
+    return out;
+}
+
+static basist::transcoder_texture_format basis_transcoder_format(basis_target_t target) {
+    switch(target) {
+    case BASIS_TARGET_RGBA32:
+        return basist::transcoder_texture_format::cTFRGBA32;
+    case BASIS_TARGET_BC7:
+        return basist::transcoder_texture_format::cTFBC7_RGBA;
+    case BASIS_TARGET_ASTC_6X6:
+        return basist::transcoder_texture_format::cTFASTC_LDR_6x6_RGBA;
+    }
+    return basist::transcoder_texture_format::cTFRGBA32;
+}
+
+static basis_target_t basis_pick_target(
+    basist::basis_tex_format format,
+    bool supports_bc7,
+    bool supports_astc_6x6) {
+    const basis_target_t preferred[] = {
+        format == basist::basis_tex_format::cXUASTC_LDR_6x6 ? BASIS_TARGET_ASTC_6X6 :
+                                                              BASIS_TARGET_BC7,
+        BASIS_TARGET_BC7,
+        BASIS_TARGET_ASTC_6X6,
+    };
+    for(basis_target_t target : preferred) {
+        const bool supported = (target == BASIS_TARGET_BC7 && supports_bc7) ||
+                               (target == BASIS_TARGET_ASTC_6X6 && supports_astc_6x6);
+        if(supported &&
+           basist::basis_is_format_supported(basis_transcoder_format(target), format)) {
+            return target;
+        }
+    }
+    return BASIS_TARGET_RGBA32;
+}
+
+void basis_image_free(basis_image_t* image) {
+    for(uint32_t i = 0; i < image->count; i++) {
+        free(image->frames[i]);
+    }
+    free(image->frames);
+    free(image->durations_ms);
+    *image = {};
+}
+
+bool basis_decode(
+    const void* data,
+    size_t size,
+    bool supports_bc7,
+    bool supports_astc_6x6,
+    uint32_t max_frames,
+    basis_image_t* out,
+    char* error,
+    size_t error_size) {
+    basis_init();
+    *out = {};
+    basist::ktx2_transcoder transcoder;
+    if(size > UINT32_MAX || !transcoder.init(data, (uint32_t)size)) {
+        snprintf(error, error_size, "Not a valid KTX2 file");
+        return false;
+    }
+    const basist::basis_tex_format format = transcoder.get_basis_tex_format();
+    if(format != basist::basis_tex_format::cXUBC7 &&
+       format != basist::basis_tex_format::cXUASTC_LDR_6x6) {
+        snprintf(error, error_size, "Unknown texture format %u", (unsigned)format);
+        return false;
+    }
+    if(transcoder.get_faces() != 1 || transcoder.get_levels() < 1) {
+        snprintf(error, error_size, "Unsupported texture layout");
+        return false;
+    }
+    if(!transcoder.start_transcoding()) {
+        snprintf(error, error_size, "Can't start transcoding");
+        return false;
+    }
+
+    const basis_target_t target = basis_pick_target(format, supports_bc7, supports_astc_6x6);
+    const basist::transcoder_texture_format target_format = basis_transcoder_format(target);
+    const uint32_t width = transcoder.get_width();
+    const uint32_t height = transcoder.get_height();
+    uint32_t count = transcoder.get_layers() > 0 ? transcoder.get_layers() : 1;
+    if(max_frames > 0 && count > max_frames) count = max_frames;
+    const uint32_t frame_size = basist::basis_compute_transcoded_image_size_in_bytes(
+        target_format,
+        width,
+        height);
+    const uint32_t units = target == BASIS_TARGET_RGBA32 ?
+                               width * height :
+                               frame_size /
+                                   basist::basis_get_bytes_per_block_or_pixel(target_format);
+
+    out->width = width;
+    out->height = height;
+    out->target = target;
+    out->frame_size = frame_size;
+    out->frames = (uint8_t**)calloc(count, sizeof(uint8_t*));
+    out->durations_ms = (uint32_t*)calloc(count, sizeof(uint32_t));
+    const basisu::uint8_vec* durations = transcoder.find_key(BASIS_DURATIONS_KEY);
+    const char* next = durations != nullptr ? (const char*)durations->data() : nullptr;
+    for(uint32_t i = 0; i < count; i++) {
+        uint32_t duration = 0;
+        if(next != nullptr && *next != '\0') {
+            char* end;
+            duration = (uint32_t)strtoul(next, &end, 10);
+            next = *end == ',' ? end + 1 : end;
+        }
+        out->durations_ms[i] = duration;
+    }
+    for(uint32_t i = 0; i < count; i++) {
+        out->frames[i] = (uint8_t*)malloc(frame_size);
+        out->count = i + 1;
+        if(!transcoder.transcode_image_level(0, i, 0, out->frames[i], units, target_format)) {
+            snprintf(error, error_size, "Can't transcode frame %u", (unsigned)i);
+            basis_image_free(out);
+            return false;
+        }
+    }
+    return true;
+}

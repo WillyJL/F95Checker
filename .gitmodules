@@ -52,3 +52,6 @@
 [submodule "lib/dav1d"]
 	path = lib/dav1d
 	url = https://github.com/videolan/dav1d.git
+[submodule "lib/basis/basisu"]
+	path = lib/basis/basisu
+	url = https://github.com/BinomialLLC/basis_universal

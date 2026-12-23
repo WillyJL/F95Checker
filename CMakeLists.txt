@@ -305,6 +305,10 @@ unset(BUILD_SHARED_LIBS)
 target_compile_options(SDL3_image-static PRIVATE "-Wno-unused-function")
 target_link_libraries(${CORE} SDL3_image::SDL3_image-static)
 
+# Basis Universal (C++ wrapped to C), for the compressed texture caches
+add_subdirectory(lib/basis EXCLUDE_FROM_ALL)
+target_link_libraries(${CORE} basis)
+
 # shlex (port from Python to C++ and wrapped to C)
 add_subdirectory(lib/shlex EXCLUDE_FROM_ALL)
 target_link_libraries(shlex plat)
@@ -332,12 +336,12 @@ add_custom_target(gdb
 # Format sources
 add_custom_target(
     format
-    DEPENDS c7zip-format dcimgui-format plat-format shlex-format
+    DEPENDS basis-format c7zip-format dcimgui-format plat-format shlex-format
     COMMAND clang-format -i -- ${sources} ${test_sources}
 )
 # Check that formatting is correct
 add_custom_target(
     lint
-    DEPENDS c7zip-lint dcimgui-lint plat-lint shlex-lint
+    DEPENDS basis-lint c7zip-lint dcimgui-lint plat-lint shlex-lint
     COMMAND clang-format -n -Werror -- ${sources} ${test_sources}
 )
