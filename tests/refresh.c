@@ -291,9 +291,12 @@ TEST(images) {
                                                  (*game_ptr_dict_get(app->games, 5))->image_url,
                                                  "dead");
     const size_t msgboxes = msgbox_ptr_list_size(app->msgboxes);
+    // Back to the watermark
+    const bool idle = app->refresh.full_checks == 0 && app->refresh.fast_check_items == 0;
 
     env_free(&env);
     CHECK(done);
+    CHECK(idle);
     CHECK_INT(full, 5);
     CHECK_INT(images, 2);
     CHECK(downloaded);

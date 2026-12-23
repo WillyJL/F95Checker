@@ -24,6 +24,7 @@ void gui_ui_init(gui_t* gui) {
     gui->ui_state.scroll_percent = 0.0f;
     gui->ui_state.switched_display_mode = false;
     m_string_init(gui->ui_state.add_box_text);
+    m_string_init(gui->ui_state.status_text);
     m_string_init(gui->ui_state.settings_search);
     m_string_init(gui->ui_state.icon_search);
     m_string_init(gui->ui_state.tag_search);
@@ -297,9 +298,11 @@ void gui_ui_draw(gui_t* gui) {
     ImGui_EndChild();
 
     // Status text, sized before the sidebar so it can leave room for it
-    // TODO: show image downloads, full checks, cached items, update check and ratelimit status
     // TODO: drop " beta" and add " by WillyJL" in release builds, like Python
     const char* status_text = "F95Checker " PLAT_APP_VERSION " beta";
+    if(app_status_text(gui->app, gui->ui_state.status_text)) {
+        status_text = m_string_get_cstr(gui->ui_state.status_text);
+    }
     const float32_t _3 = gui_ui_size(gui, 3.0f);
     const float32_t _6 = gui_ui_size(gui, 6.0f);
     const ImVec2 text_size = ImGui_CalcTextSize(status_text);
@@ -346,6 +349,7 @@ void gui_ui_free(gui_t* gui) {
     game_selection_clear(&gui->ui_state.selection);
     gui_row_highlight_array_clear(gui->ui_state.row_highlights);
     m_string_clear(gui->ui_state.add_box_text);
+    m_string_clear(gui->ui_state.status_text);
     m_string_clear(gui->ui_state.settings_search);
     m_string_clear(gui->ui_state.icon_search);
     m_string_clear(gui->ui_state.tag_search);

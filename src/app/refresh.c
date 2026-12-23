@@ -59,6 +59,8 @@ void app_refresh_init(app_t* app) {
     refresh->failed = false;
     net_request_ptr_array_init(refresh->requests);
     app_image_download_ptr_array_init(refresh->downloads);
+    refresh->full_checks = 0;
+    refresh->fast_check_items = 0;
     refresh->fast_limit = net_limit_add(app->net, 1, 0);
     refresh->full_limit = net_limit_add(app->net, app->settings->max_connections, 0);
     app_updates_init(refresh->pending_updates);
@@ -234,6 +236,7 @@ static void app_refresh_full_done(void* ctx, net_response_t* response) {
     app_t* app = full->app;
     app_refresh_t* refresh = &app->refresh;
     app_refresh_request_done(app, full->request);
+    refresh->full_checks--;
 
     game_ptr* game_ptr = game_ptr_dict_get(app->games, full->id);
     if(response->error == NET_ERROR_CANCELLED || refresh->failed) {
@@ -314,6 +317,7 @@ static void app_refresh_submit_full(app_t* app, game_t* game, timestamp_t last_c
             .ctx = full,
         });
     net_request_ptr_array_push_back(app->refresh.requests, full->request);
+    app->refresh.full_checks++;
     m_string_clear(url);
 }
 
@@ -322,6 +326,7 @@ static void app_refresh_fast_done(void* ctx, net_response_t* response) {
     app_t* app = fast->app;
     app_refresh_t* refresh = &app->refresh;
     app_refresh_request_done(app, fast->request);
+    refresh->fast_check_items -= game_id_array_size(fast->ids);
 
     if(response->error != NET_ERROR_CANCELLED && !refresh->failed) {
         msgbox_t* error = app_refresh_response_error(response);
@@ -379,6 +384,7 @@ static void app_refresh_submit_fast(app_t* app, app_refresh_fast_t* fast) {
             .ctx = fast,
         });
     net_request_ptr_array_push_back(app->refresh.requests, fast->request);
+    app->refresh.fast_check_items += game_id_array_size(fast->ids);
     m_string_clear(url);
 }
 

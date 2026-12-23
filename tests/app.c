@@ -567,6 +567,36 @@ TEST(cover_compress) {
     fixture_free(&f);
 }
 
+TEST(status_text) {
+    fixture_t f;
+    fixture_init(&f);
+    fixture_wait_jobs(&f);
+    m_string_t text;
+    m_string_init(text);
+    const bool idle = app_status_text(f.app, text);
+
+    // In Python's order of importance
+    f.app->refresh.fast_check_items = 1;
+    app_status_text(f.app, text);
+    const bool fast = m_string_equal_cstr_p(text, "Validating 1 cached item...");
+    f.app->refresh.full_checks = 2;
+    app_status_text(f.app, text);
+    const bool full = m_string_equal_cstr_p(text, "Fetching 2 full threads...");
+    app_image_download_ptr_array_push_back(f.app->refresh.downloads, NULL);
+    app_status_text(f.app, text);
+    const bool downloads = m_string_equal_cstr_p(text, "Downloading 1 image...");
+    app_image_download_ptr_array_reset(f.app->refresh.downloads);
+    f.app->refresh.full_checks = 0;
+    f.app->refresh.fast_check_items = 0;
+
+    m_string_clear(text);
+    fixture_free(&f);
+    CHECK(!idle);
+    CHECK(fast);
+    CHECK(full);
+    CHECK(downloads);
+}
+
 TEST(game_timeline_event) {
     fixture_t f;
     fixture_init(&f);

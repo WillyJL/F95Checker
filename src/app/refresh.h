@@ -41,6 +41,9 @@ typedef struct {
     app_image_download_ptr_array_t downloads;
     net_limit_t* fast_limit;
     net_limit_t* full_limit;
+    // In flight, for the status text
+    size_t full_checks;
+    size_t fast_check_items;
     app_updates_t pending_updates;
     app_api_errors_t pending_api_errors;
     game_id_set_t pending_missing_threads;

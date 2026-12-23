@@ -1,0 +1,27 @@
+#include "_app.h"
+
+static const char* app_plural(size_t count) {
+    return count != 1 ? "s" : "";
+}
+
+bool app_status_text(app_t* app, m_string_ptr out) {
+    const app_refresh_t* refresh = &app->refresh;
+    size_t count;
+    if((count = app_image_download_ptr_array_size(refresh->downloads)) > 0) {
+        m_string_printf(out, "Downloading %zu image%s...", count, app_plural(count));
+    } else if((count = refresh->full_checks) > 0) {
+        m_string_printf(out, "Fetching %zu full thread%s...", count, app_plural(count));
+    } else if((count = refresh->fast_check_items) > 0) {
+        m_string_printf(out, "Validating %zu cached item%s...", count, app_plural(count));
+    } else if((count = app_images_compressing(app)) > 0) {
+        // TODO: update check and F95zone ratelimit waits come before, like Python
+        if(count == 1) {
+            m_string_set_cstr(out, "Compressing images...");
+        } else {
+            m_string_printf(out, "Compressing %zu frames...", count);
+        }
+    } else {
+        return false;
+    }
+    return true;
+}

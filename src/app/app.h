@@ -109,6 +109,10 @@ void app_images_compress_first(app_t* app, game_id_t id);
 // Frames being compressed, 0 if none
 size_t app_images_compressing(app_t* app);
 
+// What's running in the background, like Python's text in place of the watermark. False with
+// nothing to show.
+bool app_status_text(app_t* app, m_string_ptr out);
+
 // Valid until its done function runs
 typedef struct app_image_download_t app_image_download_t;
 // Error is NULL on success and owned by the callee, always NULL when cancelled

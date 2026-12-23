@@ -73,6 +73,8 @@ typedef struct gui_t {
         bool prev_manual_sort;
         game_selection_t selection;
         m_string_t add_box_text;
+        // Replaces the watermark while something runs in the background
+        m_string_t status_text;
         m_string_t settings_search;
         m_string_t icon_search;
         m_string_t tag_search;
