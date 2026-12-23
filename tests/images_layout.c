@@ -206,3 +206,77 @@ TEST(caches) {
     CHECK_STR(layout_read(dir, "12/12.bc7.ktx2"), "cache");
     test_temp_dir_free(dir);
 }
+
+TEST(preview_digest) {
+    char digest[IMAGES_DIGEST_SIZE];
+    // Same as Python's hashlib.sha1(url.encode("utf-8")).hexdigest()
+    images_preview_digest("https://attachments.f95zone.to/a.png", digest);
+    CHECK_STR(digest, "e6c7b1305e654e1fc787b588c506c2a961782e6c");
+}
+
+TEST(previews_scan) {
+    plat_path_t* dir = test_temp_dir_init();
+    m_string_list_t urls;
+    m_string_list_init(urls);
+    const char* const list[] =
+        {"https://a/1.png", "data:image/png", "http://a/2.png", "https://a/3.png"};
+    char digests[ARRAY_LEN(list)][IMAGES_DIGEST_SIZE];
+    for(size_t i = 0; i < ARRAY_LEN(list); i++) {
+        m_string_list_push_back_new(urls);
+        m_string_set_cstr(*m_string_list_back(urls), list[i]);
+        images_preview_digest(list[i], digests[i]);
+    }
+    char name[64];
+    snprintf(name, sizeof(name), "previews/4/%s.webp", digests[2]);
+    layout_write(dir, name, "preview 2");
+    // Unfinished download
+    snprintf(name, sizeof(name), "previews/4/%s.png.tmp", digests[0]);
+    layout_write(dir, name, "partial");
+    layout_write(dir, "previews/4/0123456789012345678901234567890123456789.png", "old preview");
+    layout_write(dir, "previews/4/notes.txt", "not a preview");
+
+    images_previews_t previews;
+    images_previews_init(previews);
+    images_previews_scan(dir, 4, urls, previews);
+    const size_t count = images_previews_size(previews);
+    m_string_t files;
+    m_string_init(files);
+    for each(images_preview_t*, preview, images_previews_t, previews) {
+        m_string_cat_printf(
+            files,
+            "%s=%s,",
+            m_string_get_cstr((*preview)->url),
+            m_string_empty_p((*preview)->file) ? "" : "found");
+    }
+    const bool temp_deleted = !layout_exists(dir, name);
+    snprintf(name, sizeof(name), "previews/4/%s.webp", digests[2]);
+    const bool kept = layout_exists(dir, name);
+    const bool old_deleted = !layout_exists(
+        dir,
+        "previews/4/0123456789012345678901234567890123456789.png");
+    const bool other_kept = layout_exists(dir, "previews/4/notes.txt");
+
+    // Saved under the digest of the url, with the extension of its format
+    m_string_t saved;
+    m_string_init(saved);
+    const bool written = images_preview_save(dir, 4, list[0], "GIF89a", 6, saved);
+    images_previews_scan(dir, 4, urls, previews);
+    const bool rescanned = !m_string_empty_p((*images_previews_get(previews, 0))->file);
+
+    images_previews_clear(previews);
+    m_string_list_clear(urls);
+    test_temp_dir_free(dir);
+    // Non http urls are skipped like Python
+    CHECK_INT(count, 3);
+    CHECK_MSTR(files, "https://a/1.png=,http://a/2.png=found,https://a/3.png=,");
+    CHECK(kept);
+    CHECK(temp_deleted);
+    CHECK(old_deleted);
+    CHECK(other_kept);
+    CHECK(written);
+    CHECK(m_string_end_with_str_p(saved, ".gif"));
+    CHECK(m_string_start_with_str_p(saved, digests[0]));
+    CHECK(rescanned);
+    m_string_clear(saved);
+    m_string_clear(files);
+}

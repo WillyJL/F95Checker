@@ -2,7 +2,10 @@
 
 #include "format.h"
 
+#include <ctype.h>
 #include <SDL3/SDL.h>
+#include <wolfssl/options.h>
+#include <wolfssl/wolfcrypt/hash.h>
 
 #define PFX "Images"
 
@@ -331,4 +334,109 @@ void images_keep_only(plat_path_t* images_dir, game_id_t id, const char* keep) {
     }
     m_string_list_clear(names);
     plat_path_free(dir);
+}
+
+void images_preview_digest(const char* url, char out[IMAGES_DIGEST_SIZE]) {
+    uint8_t hash[WC_SHA_DIGEST_SIZE];
+    plat_assert(wc_ShaHash((const uint8_t*)url, (word32)strlen(url), hash) == 0);
+    for(size_t i = 0; i < sizeof(hash); i++) {
+        snprintf(out + i * 2, 3, "%02x", hash[i]);
+    }
+}
+
+static bool images_is_digest(const char* name) {
+    for(size_t i = 0; i < IMAGES_DIGEST_SIZE - 1; i++) {
+        if(!isxdigit((unsigned char)name[i])) return false;
+    }
+    return name[IMAGES_DIGEST_SIZE - 1] == '.';
+}
+
+static bool images_is_web_url(const char* url) {
+    return strncmp(url, "http://", 7) == 0 || strncmp(url, "https://", 8) == 0;
+}
+
+void images_previews_scan(
+    plat_path_t* images_dir,
+    game_id_t id,
+    m_string_list_ptr urls,
+    images_previews_t out) {
+    images_previews_reset(out);
+    m_string_list_t digests;
+    m_string_list_init(digests);
+    for each(m_string_t*, url, m_string_list_t, urls) {
+        char digest[IMAGES_DIGEST_SIZE];
+        images_preview_digest(m_string_get_cstr(*url), digest);
+        m_string_list_push_back_new(digests);
+        m_string_set_cstr(*m_string_list_back(digests), digest);
+    }
+
+    plat_path_t* dir = images_previews_dir(images_dir, id);
+    m_string_list_t names;
+    m_string_list_init(names);
+    images_list_files(dir, names);
+    for each(m_string_t*, name, m_string_list_t, names) {
+        const char* cstr = m_string_get_cstr(*name);
+        if(!images_is_digest(cstr)) continue;
+        // Unfinished downloads are deleted too, nothing else writes there while scanning
+        bool wanted = false;
+        for each(m_string_t*, digest, m_string_list_t, digests) {
+            if(images_ends_with(cstr, IMAGES_TEMP_SUFFIX)) break;
+            wanted = wanted ||
+                     strncmp(cstr, m_string_get_cstr(*digest), IMAGES_DIGEST_SIZE - 1) == 0;
+        }
+        if(wanted) continue;
+        plat_path_t* path = plat_path_dup(dir);
+        plat_path_join(path, cstr);
+        images_remove(path);
+        plat_path_free(path);
+        m_string_reset(*name);
+    }
+
+    m_string_list_it_t digest;
+    m_string_list_it(digest, digests);
+    for each(m_string_t*, url, m_string_list_t, urls) {
+        const char* digest_cstr = m_string_get_cstr(*m_string_list_cref(digest));
+        m_string_list_next(digest);
+        if(!images_is_web_url(m_string_get_cstr(*url))) continue;
+        images_preview_t* preview = images_previews_push_new(out);
+        m_string_set((*preview)->url, *url);
+        for each(m_string_t*, name, m_string_list_t, names) {
+            const char* cstr = m_string_get_cstr(*name);
+            if(images_is_digest(cstr) && strncmp(cstr, digest_cstr, IMAGES_DIGEST_SIZE - 1) == 0) {
+                m_string_set((*preview)->file, *name);
+                break;
+            }
+        }
+    }
+    m_string_list_clear(names);
+    plat_path_free(dir);
+    m_string_list_clear(digests);
+}
+
+bool images_preview_save(
+    plat_path_t* images_dir,
+    game_id_t id,
+    const char* url,
+    const void* data,
+    size_t size,
+    m_string_ptr out) {
+    char digest[IMAGES_DIGEST_SIZE];
+    images_preview_digest(url, digest);
+    char name[IMAGES_DIGEST_SIZE + 8];
+    snprintf(name, sizeof(name), "%s.%s", digest, images_format_ext(data, size));
+    plat_path_t* path = images_previews_dir(images_dir, id);
+    plat_path_mkdir(path, true);
+    plat_path_join(path, name);
+    m_string_t temp;
+    m_string_init_printf(temp, "%s" IMAGES_TEMP_SUFFIX, plat_path_cstr(path));
+    plat_path_t* temp_path = plat_path_init(m_string_get_cstr(temp));
+    const bool written = plat_path_write_raw(temp_path, data, size) &&
+                         images_rename(temp_path, path);
+    if(written && out != NULL) {
+        m_string_set_cstr(out, name);
+    }
+    plat_path_free(temp_path);
+    m_string_clear(temp);
+    plat_path_free(path);
+    return written;
 }

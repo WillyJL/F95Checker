@@ -48,3 +48,31 @@ bool images_is_cache(const char* name);
 
 // Deletes every file of the cover but keep, for compress replace
 void images_keep_only(plat_path_t* images_dir, game_id_t id, const char* keep);
+
+// Previews are named after the SHA1 of their url like Python, so changed urls don't reuse them
+#define IMAGES_DIGEST_SIZE 41
+void images_preview_digest(const char* url, char out[IMAGES_DIGEST_SIZE]);
+
+// File name empty until downloaded
+M_TUPLE_DEF2(images_preview, (url, m_string_t), (file, m_string_t))
+#define M_OPL_images_preview_t() \
+    M_TUPLE_OPLIST(images_preview, M_OPL_m_string_t(), M_OPL_m_string_t())
+M_ARRAY_DEF(images_previews, images_preview_t, M_OPL_images_preview_t())
+#define M_OPL_images_previews_t() M_ARRAY_OPLIST(images_previews, M_OPL_images_preview_t())
+
+// Deletes the previews no longer in urls, then lists the http ones in order with their files,
+// like Python
+void images_previews_scan(
+    plat_path_t* images_dir,
+    game_id_t id,
+    m_string_list_ptr urls,
+    images_previews_t out);
+
+// Writes out the file name unless NULL. False if it couldn't be written.
+bool images_preview_save(
+    plat_path_t* images_dir,
+    game_id_t id,
+    const char* url,
+    const void* data,
+    size_t size,
+    m_string_ptr out);
