@@ -19,6 +19,7 @@
   - When the GPU doesn't support the chosen texture compression, images are converted when loading instead of failing, and the settings say so
   - Covers being shown are compressed first
   - Preview images that can't be downloaded show why instead of staying empty
+  - Desktop notifications are sent over D-Bus directly on Linux instead of through a separate background process
   - Playtime of games still running when closing is saved, instead of losing up to a minute of it
   - Covers are stored in a folder for each game, so finding them stays fast with large libraries. Going back to the Python version after this downloads covers again, and custom covers set by hand would need to be set again
 - While games are selected, clicking a game only changes the selection, so buttons and checkboxes can't be pressed by accident (by @WillyJL)

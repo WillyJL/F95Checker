@@ -39,6 +39,8 @@ static void window_env_init(window_env_t* env) {
     env->app->open_util = "true";
     // Never the real port, a real instance may be running
     env->app->rpc_port = 0;
+    // Never real desktop notifications
+    env->app->notify_bus = "";
     env->gui = (gui_t){.app = env->app};
     window_env_context_init(env);
 }

@@ -4,6 +4,7 @@
 #include "background.h"
 #include "icons.h"
 #include "images.h"
+#include "notify.h"
 #include "tray.h"
 #include "ui/ui.h"
 #include "window.h"
@@ -54,6 +55,8 @@ gui_t* gui_init(app_t* app) {
     gui->background_mode = gui->app->settings->start_in_background;
     gui->bg_state.paused = false;
     gui->bg_state.refresh_time = 0;
+    gui->notify = NULL;
+    gui->notify_unavailable = false;
 
     if(!gui_backend_init(gui)) {
         free(gui);
@@ -118,6 +121,7 @@ void gui_tick(gui_t* gui) {
 
 void gui_free(gui_t* gui) {
     PLAT_LOG_D(PFX, "Freeing...");
+    gui_notify_free(gui);
     gui_images_free(gui);
     gui_ui_free(gui);
     gui_window_free(gui);

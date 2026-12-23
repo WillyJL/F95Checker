@@ -140,6 +140,11 @@ typedef struct gui_t {
         SDL_Surface* refreshing[16];
     } icons;
 
+    // Created when first needed
+    struct notify_t* notify;
+    bool notify_unavailable;
+    m_string_t notify_icon;
+
     bool should_close;
     bool background_mode;
 } gui_t;

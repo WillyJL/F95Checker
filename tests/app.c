@@ -18,6 +18,8 @@ static void fixture_init(fixture_t* f) {
     f->app->open_util = "true";
     // Never the real port, a real instance may be running
     f->app->rpc_port = 0;
+    // Never real desktop notifications
+    f->app->notify_bus = "";
 }
 
 // Everything checked after this came back from the db

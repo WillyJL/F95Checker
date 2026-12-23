@@ -1,5 +1,7 @@
 #include "../_ui.h"
 
+#include "gui/notify.h"
+
 typedef struct {
     msgbox_t* msgbox;
     void* ctx;
@@ -110,6 +112,32 @@ void gui_ui_msgbox_push_id(
     void* ctx,
     void (*ctx_free)(void* ctx)) {
     static const gui_popup_button_t ok = {.text = mdi_check " Ok"};
+
+    if(gui_notify_wanted(gui)) {
+        switch(
+            gui_notify_msgbox_action(
+                msgbox->level,
+                m_string_get_cstr(msgbox->title),
+                gui_notify_hidden(gui),
+                false)) {
+        case GUI_NOTIFY_MSGBOX_SHOW:
+            break;
+        case GUI_NOTIFY_MSGBOX_NOTIFY:
+            // Python uses its error.png, which isn't embedded
+            gui_notify(
+                gui,
+                "Oops",
+                "Something went wrong! Click to view the error.",
+                "dialog-error",
+                NULL);
+            break;
+        case GUI_NOTIFY_MSGBOX_DROP:
+            PLAT_LOG_D(PFX, "Dropped '%s' while hidden", m_string_get_cstr(msgbox->title));
+            msgbox_free(msgbox);
+            if(ctx_free != NULL) ctx_free(ctx);
+            return;
+        }
+    }
 
     gui_msgbox_t* state = malloc(sizeof(gui_msgbox_t));
     state->msgbox = msgbox;

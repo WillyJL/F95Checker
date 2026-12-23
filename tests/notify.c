@@ -1,0 +1,358 @@
+#define TEST_SUITE "notify"
+#include "test.h"
+
+#include "gui/notify.h"
+#include "notify/_notify.h"
+
+#include <signal.h>
+#include <stdatomic.h>
+
+// A private bus with only a fake notification server on it, without service activation so no real
+// notification daemon can be started on it
+
+typedef struct {
+    plat_path_t* dir;
+    plat_proc_t* daemon;
+    m_string_t address;
+} bus_t;
+
+static bool bus_init(bus_t* bus) {
+    bus->dir = test_temp_dir_init();
+    m_string_init(bus->address);
+    plat_path_t* socket = plat_path_dup(bus->dir);
+    plat_path_join(socket, "bus");
+    plat_path_t* config = plat_path_dup(bus->dir);
+    plat_path_join(config, "bus.conf");
+    m_string_t text;
+    m_string_init_printf(
+        text,
+        "<!DOCTYPE busconfig PUBLIC \"-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN\"\n"
+        " \"http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd\">\n"
+        "<busconfig><type>session</type><listen>unix:path=%s</listen>"
+        "<auth>EXTERNAL</auth><policy context=\"default\"><allow send_destination=\"*\"/>"
+        "<allow eavesdrop=\"true\"/><allow own=\"*\"/></policy></busconfig>\n",
+        plat_path_cstr(socket));
+    plat_path_write_raw(config, m_string_get_cstr(text), m_string_size(text));
+    m_string_printf(text, "--config-file=%s", plat_path_cstr(config));
+    const char* argv[] = {"dbus-daemon", m_string_get_cstr(text), "--nofork", NULL};
+    bus->daemon = plat_proc_spawn(&(plat_proc_params_t){.argv = argv, .quiet = true});
+    m_string_clear(text);
+    bool ready = false;
+    for(int32_t i = 0; bus->daemon != NULL && i < 5000 && !ready; i++) {
+        struct stat info;
+        ready = stat(plat_path_cstr(socket), &info) == 0;
+        if(!ready) plat_time_sleep_ms(1);
+    }
+    m_string_printf(bus->address, "unix:path=%s", plat_path_cstr(socket));
+    plat_path_free(socket);
+    plat_path_free(config);
+    return ready;
+}
+
+static void bus_free(bus_t* bus) {
+    if(bus->daemon != NULL) {
+        kill((pid_t)plat_proc_pid(bus->daemon), SIGTERM);
+        plat_proc_wait(bus->daemon, 5000, NULL);
+        plat_proc_free(bus->daemon);
+    }
+    m_string_clear(bus->address);
+    test_temp_dir_free(bus->dir);
+}
+
+typedef struct {
+    const notify_dbus_t* dbus;
+    DBusConnection* connection;
+    plat_thread_t* thread;
+    atomic_bool quit;
+    atomic_int calls;
+    // Sent back after each call, NULL for none
+    const char* invoke;
+    // Only read after the thread is joined
+    m_string_t recorded;
+} server_t;
+
+static void server_record_iter(server_t* server, DBusMessageIter* iter) {
+    const notify_dbus_t* dbus = server->dbus;
+    do {
+        const int type = dbus->dbus_message_iter_get_arg_type(iter);
+        if(type == DBUS_TYPE_STRING) {
+            const char* text;
+            dbus->dbus_message_iter_get_basic(iter, &text);
+            m_string_cat_printf(server->recorded, "'%s'", text);
+        } else if(type == DBUS_TYPE_UINT32 || type == DBUS_TYPE_INT32) {
+            int32_t value;
+            dbus->dbus_message_iter_get_basic(iter, &value);
+            m_string_cat_printf(server->recorded, "%d", value);
+        } else if(type == DBUS_TYPE_BYTE) {
+            uint8_t value;
+            dbus->dbus_message_iter_get_basic(iter, &value);
+            m_string_cat_printf(server->recorded, "y%u", value);
+        } else if(
+            type == DBUS_TYPE_ARRAY || type == DBUS_TYPE_DICT_ENTRY || type == DBUS_TYPE_VARIANT) {
+            DBusMessageIter sub;
+            dbus->dbus_message_iter_recurse(iter, &sub);
+            m_string_cat_cstr(server->recorded, "[");
+            if(dbus->dbus_message_iter_get_arg_type(&sub) != 0) server_record_iter(server, &sub);
+            m_string_cat_cstr(server->recorded, "]");
+        }
+        m_string_cat_cstr(server->recorded, " ");
+    } while(dbus->dbus_message_iter_next(iter));
+}
+
+static void server_signal(server_t* server, const char* name, uint32_t id, const char* action) {
+    const notify_dbus_t* dbus = server->dbus;
+    DBusMessage* signal = dbus->dbus_message_new_signal(
+        NOTIFY_DBUS_PATH,
+        NOTIFY_DBUS_INTERFACE,
+        name);
+    DBusMessageIter args;
+    dbus->dbus_message_iter_init_append(signal, &args);
+    dbus->dbus_message_iter_append_basic(&args, DBUS_TYPE_UINT32, &id);
+    if(action != NULL) {
+        dbus->dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &action);
+    } else {
+        const uint32_t reason = 2;
+        dbus->dbus_message_iter_append_basic(&args, DBUS_TYPE_UINT32, &reason);
+    }
+    dbus->dbus_connection_send(server->connection, signal, NULL);
+    dbus->dbus_message_unref(signal);
+}
+
+static plat_thread_result_t server_thread(void* ctx) {
+    server_t* server = ctx;
+    const notify_dbus_t* dbus = server->dbus;
+    while(
+        !atomic_load(&server->quit) && dbus->dbus_connection_read_write(server->connection, 20)) {
+        DBusMessage* message;
+        while((message = dbus->dbus_connection_pop_message(server->connection)) != NULL) {
+            if(dbus->dbus_message_is_method_call(message, NOTIFY_DBUS_INTERFACE, "Notify")) {
+                DBusMessageIter iter;
+                if(dbus->dbus_message_iter_init(message, &iter)) server_record_iter(server, &iter);
+                m_string_cat_cstr(server->recorded, "|");
+                const uint32_t id = (uint32_t)atomic_fetch_add(&server->calls, 1) + 10;
+                DBusMessage* reply = dbus->dbus_message_new_method_return(message);
+                DBusMessageIter args;
+                dbus->dbus_message_iter_init_append(reply, &args);
+                dbus->dbus_message_iter_append_basic(&args, DBUS_TYPE_UINT32, &id);
+                dbus->dbus_connection_send(server->connection, reply, NULL);
+                dbus->dbus_message_unref(reply);
+                // Another notification's events must not be confused with this one
+                server_signal(server, "ActionInvoked", id + 100, "default");
+                if(server->invoke != NULL) {
+                    server_signal(server, "ActionInvoked", id, server->invoke);
+                    server_signal(server, "NotificationClosed", id, NULL);
+                }
+                dbus->dbus_connection_flush(server->connection);
+            }
+            dbus->dbus_message_unref(message);
+        }
+    }
+    return 0;
+}
+
+static bool server_init(server_t* server, const char* address, const char* invoke) {
+    server->dbus = notify_dbus();
+    atomic_init(&server->quit, false);
+    atomic_init(&server->calls, 0);
+    server->invoke = invoke;
+    m_string_init(server->recorded);
+    DBusError error;
+    server->dbus->dbus_error_init(&error);
+    server->connection = server->dbus->dbus_connection_open_private(address, &error);
+    bool ok = server->connection != NULL &&
+              server->dbus->dbus_bus_register(server->connection, &error) &&
+              server->dbus->dbus_bus_request_name(
+                  server->connection,
+                  NOTIFY_DBUS_NAME,
+                  DBUS_NAME_FLAG_DO_NOT_QUEUE,
+                  &error) == 1;
+    server->dbus->dbus_error_free(&error);
+    if(ok) {
+        server->dbus->dbus_connection_set_exit_on_disconnect(server->connection, false);
+        server->thread = plat_thread_start("server", server_thread, server, 256 * 1024);
+    }
+    return ok;
+}
+
+static void server_free(server_t* server) {
+    if(server->connection != NULL) {
+        atomic_store(&server->quit, true);
+        if(server->thread != NULL) plat_thread_join(server->thread, NULL, PLAT_TIMEOUT_FOREVER);
+        server->dbus->dbus_connection_close(server->connection);
+        server->dbus->dbus_connection_unref(server->connection);
+    }
+    m_string_clear(server->recorded);
+}
+
+typedef struct {
+    int32_t calls;
+    m_string_t action;
+} clicked_t;
+
+static void clicked(void* ctx, const char* action) {
+    clicked_t* clicked = ctx;
+    clicked->calls++;
+    m_string_set_cstr(clicked->action, action);
+}
+
+static bool wait_until(atomic_int* value, int32_t expected) {
+    for(int32_t i = 0; i < 5000 && atomic_load(value) < expected; i++) {
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    return atomic_load(value) >= expected;
+}
+
+#define SKIP_WITHOUT_DBUS()                                        \
+    do {                                                           \
+        if(notify_dbus() == NULL) {                                \
+            PLAT_LOG_W("Test", "libdbus not available, skipping"); \
+            return;                                                \
+        }                                                          \
+    } while(0)
+
+TEST(send) {
+    SKIP_WITHOUT_DBUS();
+    bus_t bus;
+    const bool bus_ok = bus_init(&bus);
+    server_t server;
+    const bool server_ok = bus_ok && server_init(&server, m_string_get_cstr(bus.address), "open");
+    clicked_t result = {0};
+    m_string_init(result.action);
+    m_string_t recorded;
+    m_string_init(recorded);
+    bool sent = false;
+    if(server_ok) {
+        notify_t* notify = notify_init(m_string_get_cstr(bus.address));
+        static const char* const actions[][2] = {{"open", "Open in Browser"}, {"view", "View"}};
+        notify_send(
+            notify,
+            &(notify_params_t){
+                .title = "Updates",
+                .body = "1 item has received updates!",
+                .icon = "/icons/icon.png",
+                .image_path = "/images/1/cover.webp",
+                .actions = actions,
+                .actions_count = ARRAY_LEN(actions),
+                .timeout_ms = 5000,
+                .callback = clicked,
+                .ctx = &result,
+            });
+        notify_send(notify, &(notify_params_t){.title = "Plain", .timeout_ms = -1});
+        sent = wait_until(&server.calls, 2);
+        for(int32_t i = 0; i < 2000 && result.calls == 0; i++) {
+            plat_run_tick();
+            plat_time_sleep_ms(1);
+        }
+        notify_free(notify);
+        atomic_store(&server.quit, true);
+        plat_thread_join(server.thread, NULL, PLAT_TIMEOUT_FOREVER);
+        server.thread = NULL;
+        m_string_swap(recorded, server.recorded);
+        server_free(&server);
+    }
+    bus_free(&bus);
+
+    CHECK(bus_ok);
+    CHECK(server_ok);
+    CHECK(sent);
+    CHECK_MSTR(
+        recorded,
+        "'F95Checker' 0 '/icons/icon.png' 'Updates' '1 item has received updates!' "
+        "['open' 'Open in Browser' 'view' 'View' ] "
+        "[['urgency' [y1 ] ] ['image-path' ['/images/1/cover.webp' ] ] ] 5000 |"
+        "'F95Checker' 0 '' 'Plain' '' [] [['urgency' [y1 ] ] ] -1 |");
+    // Only the action for this notification, once
+    CHECK_INT(result.calls, 1);
+    CHECK_MSTR(result.action, "open");
+    m_string_clear(result.action);
+    m_string_clear(recorded);
+}
+
+// Without a server or a bus, notifications are dropped and nothing hangs
+TEST(no_server) {
+    SKIP_WITHOUT_DBUS();
+    bus_t bus;
+    const bool bus_ok = bus_init(&bus);
+    notify_t* notify = notify_init(m_string_get_cstr(bus.address));
+    notify_send(notify, &(notify_params_t){.title = "Nobody"});
+    plat_time_sleep_ms(200);
+    const plat_time_ms_t start = plat_time_get_mono_ms();
+    notify_free(notify);
+    const plat_time_ms_t took = plat_time_get_mono_ms() - start;
+
+    notify_t* nowhere = notify_init("unix:path=/nonexistent/bus");
+    notify_send(nowhere, &(notify_params_t){.title = "Nowhere"});
+    notify_send(nowhere, &(notify_params_t){.title = "Nowhere"});
+    plat_time_sleep_ms(100);
+    notify_free(nowhere);
+    bus_free(&bus);
+    CHECK(bus_ok);
+    CHECK(took < 3000);
+}
+
+// Callbacks already handed to the main thread don't run after notify_free()
+TEST(free_pending) {
+    SKIP_WITHOUT_DBUS();
+    bus_t bus;
+    const bool bus_ok = bus_init(&bus);
+    server_t server;
+    const bool server_ok = bus_ok && server_init(&server, m_string_get_cstr(bus.address), "view");
+    clicked_t result = {0};
+    m_string_init(result.action);
+    if(server_ok) {
+        notify_t* notify = notify_init(m_string_get_cstr(bus.address));
+        notify_send(
+            notify,
+            &(notify_params_t){.title = "Late", .callback = clicked, .ctx = &result});
+        // Without running the main thread queue
+        for(int32_t i = 0; i < 5000 && atomic_load(&server.calls) < 1; i++) {
+            plat_time_sleep_ms(1);
+        }
+        plat_time_sleep_ms(200);
+        notify_free(notify);
+        plat_run_tick();
+        server_free(&server);
+    }
+    bus_free(&bus);
+    CHECK(server_ok);
+    CHECK_INT(result.calls, 0);
+    m_string_clear(result.action);
+}
+
+TEST(msgbox_action) {
+    // Shown as usual while visible and focused
+    CHECK_INT(
+        gui_notify_msgbox_action(MSGBOX_LEVEL_ERROR, "Rate limit", false, true),
+        GUI_NOTIFY_MSGBOX_SHOW);
+    // Only warnings and errors are notified about
+    CHECK_INT(
+        gui_notify_msgbox_action(MSGBOX_LEVEL_INFO, "Added games", true, false),
+        GUI_NOTIFY_MSGBOX_SHOW);
+    CHECK_INT(
+        gui_notify_msgbox_action(MSGBOX_LEVEL_WARN, "RPC server error", false, false),
+        GUI_NOTIFY_MSGBOX_NOTIFY);
+    CHECK_INT(
+        gui_notify_msgbox_action(MSGBOX_LEVEL_ERROR, "Oops", true, false),
+        GUI_NOTIFY_MSGBOX_NOTIFY);
+    // Temporary errors are dropped only while hidden, unfocused they're still notified about
+    CHECK_INT(
+        gui_notify_msgbox_action(MSGBOX_LEVEL_WARN, "Rate limit", true, false),
+        GUI_NOTIFY_MSGBOX_DROP);
+    CHECK_INT(
+        gui_notify_msgbox_action(MSGBOX_LEVEL_ERROR, "Login expired", true, true),
+        GUI_NOTIFY_MSGBOX_DROP);
+    CHECK_INT(
+        gui_notify_msgbox_action(MSGBOX_LEVEL_WARN, "Rate limit", false, false),
+        GUI_NOTIFY_MSGBOX_NOTIFY);
+}
+
+TEST(updates_text) {
+    m_string_t text;
+    m_string_init(text);
+    gui_notify_updates_text(1, text);
+    CHECK_MSTR(text, "1 item in your library has received updates!");
+    gui_notify_updates_text(3, text);
+    CHECK_MSTR(text, "3 items in your library have received updates!");
+    m_string_clear(text);
+}

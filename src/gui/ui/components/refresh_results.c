@@ -1,5 +1,7 @@
 #include "../_ui.h"
 
+#include "gui/notify.h"
+
 #define GUI_UPDATES_ID         "updates"
 #define GUI_API_ERRORS_ID      "api_errors"
 #define GUI_MISSING_THREADS_ID "missing_threads"
@@ -190,6 +192,37 @@ static void gui_ui_updates_closed(gui_t* gui, void* ctx) {
     app_refresh_updates_clear(gui->app);
 }
 
+// The banner is the cover of the first game in the popup, Python picked the first one the refresh
+// found which is in no particular order
+static void gui_ui_updates_notify(gui_t* gui) {
+    m_string_t body;
+    m_string_init(body);
+    gui_notify_updates_text(app_updates_size(gui->app->refresh.updates), body);
+    plat_path_t* image = NULL;
+    if(gui->app->settings->notifs_show_update_banner) {
+        game_ptr_array_t sorted;
+        game_ptr_array_init(sorted);
+        gui_ui_updates_sorted(gui, sorted);
+        const game_id_t id = (*game_ptr_array_front(sorted))->id;
+        game_ptr_array_clear(sorted);
+        const m_string_t* cover = images_covers_cget(gui->app->images_covers, id);
+        // Notification servers can't show texture compressed caches
+        if(cover != NULL && !images_is_cache(m_string_get_cstr(*cover)) &&
+           !images_is_python_cache(m_string_get_cstr(*cover))) {
+            image = images_cover_dir(gui->app->images_dir, id);
+            plat_path_join(image, m_string_get_cstr(*cover));
+        }
+    }
+    gui_notify(
+        gui,
+        "Updates",
+        m_string_get_cstr(body),
+        NULL,
+        image != NULL ? plat_path_cstr(image) : NULL);
+    if(image != NULL) plat_path_free(image);
+    m_string_clear(body);
+}
+
 static void gui_ui_updates_open(gui_t* gui) {
     static const gui_popup_button_t ok = {.text = mdi_check " Ok"};
     const size_t count = app_updates_size(gui->app->refresh.updates);
@@ -362,7 +395,7 @@ void gui_ui_refresh_results(gui_t* gui) {
         gui_ui_popup_close(gui, GUI_UPDATES_ID);
         if(!app_updates_empty_p(refresh->updates)) {
             gui_ui_updates_open(gui);
-            // TODO: notify about the updates when the window is hidden or unfocused
+            if(gui_notify_wanted(gui)) gui_ui_updates_notify(gui);
         }
     }
     if(gui->ui_state.refresh_results_generation == refresh->results_generation) return;

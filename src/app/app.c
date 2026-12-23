@@ -79,6 +79,7 @@ app_t* app_init(plat_path_t* data_dir) {
     app_window_request_list_init(app->window_requests);
     app->rpc = NULL;
     app->rpc_port = APP_RPC_PORT;
+    app->notify_bus = NULL;
     app_launches_init(app);
     app_autostart_init(app);
 

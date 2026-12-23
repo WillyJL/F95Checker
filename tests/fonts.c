@@ -44,6 +44,8 @@ static void fonts_env_init(fonts_env_t* env, const sysfont_fallbacks_t* fallback
     env->app->open_util = "true";
     // Never the real port, a real instance may be running
     env->app->rpc_port = 0;
+    // Never real desktop notifications
+    env->app->notify_bus = "";
     env->gui = (gui_t){.app = env->app};
     fonts_env_context_init(env, fallbacks);
 }

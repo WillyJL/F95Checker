@@ -116,6 +116,8 @@ typedef struct app_t {
     job_t* wine_refresh;
     // Opens files, folders and URIs with their default app, tests point it elsewhere
     const char* open_util;
+    // D-Bus address for desktop notifications, NULL for the session bus, empty to disable them
+    const char* notify_bus;
     // Set by the gui, RenPy games are launched with X11 when native Wayland would be worse
     bool display_wayland;
     bool display_wayland_decorations;

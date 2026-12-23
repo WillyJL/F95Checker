@@ -349,17 +349,16 @@ void gui_ui_draw(gui_t* gui) {
     ImGui_SetCursorScreenPos((ImVec2){text_x, text_y});
     ImGui_TextUnformatted(status_text);
 
-    gui_ui_refresh_results(gui);
-    // TODO: when hidden, skip temporary errors and notify about others like Python
-    msgbox_t* msgbox;
-    while((msgbox = app_msgbox_pop(gui->app)) != NULL) {
-        gui_ui_msgbox_push(gui, msgbox, NULL, 0, NULL, NULL);
-    }
     gui_ui_game_exes_missing(gui);
     gui_ui_popups(gui);
 }
 
 void gui_ui_tick(gui_t* gui) {
+    gui_ui_refresh_results(gui);
+    msgbox_t* msgbox;
+    while((msgbox = app_msgbox_pop(gui->app)) != NULL) {
+        gui_ui_msgbox_push(gui, msgbox, NULL, 0, NULL, NULL);
+    }
     gui_ui_games_imports(gui);
 }
 
