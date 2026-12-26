@@ -29,6 +29,7 @@
 - Settings are reorganized into clearer sections with subheadings, and can be searched (by @WillyJL)
 - Updates found by a refresh that was cancelled or stopped by an error are still shown (by @WillyJL)
 - Image zoom area is resized by holding alt and scrolling, shift is no longer needed (by @WillyJL)
+- The downloads tab has a button to open the thread, and masked download links open the thread instead of being unmasked with the integrated browser, as F95zone is phasing out regular downloads (by @WillyJL)
 - While compressing images, the text in place of the watermark counts the images left instead of the frames of the current one (by @WillyJL)
 
 ### Fixed:

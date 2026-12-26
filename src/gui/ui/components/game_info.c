@@ -293,9 +293,11 @@ static void gui_ui_game_info_download_link(gui_t* gui, game_t* game, game_downlo
     const char* icon = mdi_link;
     bool copyable = true;
     if(strncmp(url, "//", 2) == 0) {
-        // XPath expressions for masked links need the integrated browser to resolve
+        // Unlike Python, XPath expressions for masked links aren't resolved with the integrated
+        // browser, as F95zone is dropping regular downloads. The thread has them for now.
+        url = m_string_get_cstr(game->url);
         copyable = false;
-        if(strstr(url, GAME_INFO_F95ZONE_HOST "/dl/") != NULL) {
+        if(strstr(m_string_get_cstr(link->url), GAME_INFO_F95ZONE_HOST "/dl/") != NULL) {
             icon = mdi_domino_mask;
         }
     } else if(strncmp(url, GAME_INFO_F95ZONE_HOST "/", strlen(GAME_INFO_F95ZONE_HOST "/")) == 0) {
@@ -307,11 +309,10 @@ static void gui_ui_game_info_download_link(gui_t* gui, game_t* game, game_downlo
     if(ImGui_GetContentRegionAvail().x < ImGui_CalcTextSize(text).x + gui_ui_size(gui, 20.0f)) {
         ImGui_NewLine();
     }
-    // TODO: resolve the XPath expressions with the integrated browser
     const bool clicked = ImGui_SmallButton(text);
     if(copyable && ImGui_IsItemClickedEx(ImGuiMouseButton_Middle)) {
         ImGui_SetClipboardText(url);
-    } else if(copyable && clicked) {
+    } else if(clicked) {
         app_open_webpage(gui->app, url);
     }
 }
@@ -338,10 +339,14 @@ static void gui_ui_game_info_downloads(gui_t* gui, game_t* game) {
         "Left clicking opens the webpage in your chosen browser.\n"
         "Middle clicking copies the link to your clipboard.\n\n"
         "There's 2 types of links that work slightly different:\n" mdi_domino_mask
-        "Masked: CAPTCHA protected link, unmasked with automated integrated browser\n" mdi_open_in_app
+        "Masked: CAPTCHA protected link, opens the thread to find it there\n" mdi_open_in_app
         "Forum: Link internal to F95zone, no special processing\n",
         "(?)",
         false);
+    ImGui_SameLine();
+    if(ImGui_SmallButton(mdi_open_in_new "Open thread")) {
+        app_open_webpage(gui->app, m_string_get_cstr(game->url));
+    }
     ImGui_Spacing();
 
     if(game_download_list_empty_p(game->downloads)) {

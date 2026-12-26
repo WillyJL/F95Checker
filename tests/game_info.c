@@ -112,7 +112,10 @@ static void game_info_sweep(bool custom) {
             game_download_link_t link;
             game_download_link_init(link);
             m_string_set(link->label, "Mirror");
-            m_string_set(link->url, "https://f95zone.to/x");
+            // Masked links too, which open the thread
+            m_string_set(
+                link->url,
+                j == 0 ? "https://f95zone.to/x" : "//a[@href='https://f95zone.to/dl/1']");
             game_download_link_list_push_back_move(download->links, &link);
         }
         game_download_list_push_back_move(game->downloads, &download);
