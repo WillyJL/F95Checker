@@ -67,6 +67,8 @@ void gui_ui_games_add(
 void gui_ui_games_imports(gui_t* gui);
 // Asks for confirmation if the settings or the count want it
 void gui_ui_games_remove(gui_t* gui, game_t* const* games, size_t count);
+// Python's open_search_popup(), searching F95zone's Latest Updates for the query right away
+void gui_ui_search_open(gui_t* gui, const char* query);
 // Shows and closes the captcha prompt of F95zone requests, and shows the notifications found
 void gui_ui_f95zone(gui_t* gui);
 // Opens the updates, API errors and missing threads popups after a refresh

@@ -43,6 +43,7 @@ M_DICT_DEF2(app_previews_dict, game_id_t, M_OPL_game_id_t(), app_previews_t*, M_
 typedef struct app_launches_t app_launches_t;
 
 typedef struct app_f95zone_t app_f95zone_t;
+typedef struct app_search_t app_search_t;
 typedef struct app_f95zone_request_t app_f95zone_request_t;
 
 typedef struct app_webview_t app_webview_t;
@@ -149,6 +150,7 @@ typedef struct app_t {
     // F95zone itself, tests point it to a local server
     const char* f95zone_host;
     app_f95zone_t* f95zone;
+    app_search_t* search;
     // The integrated browser, NULL for the one next to the executable, tests point it elsewhere
     const char* webview_exe;
     // Closed with the app unless detached
@@ -383,6 +385,38 @@ typedef void (*app_f95zone_login_done_t)(app_t* app, void* ctx, app_f95zone_logi
 void app_f95zone_login(app_t* app, app_f95zone_login_done_t done, void* ctx);
 // Python's assert_login(), checks the login and logs in if needed
 void app_f95zone_assert_login(app_t* app, bool refresh, app_f95zone_login_done_t done, void* ctx);
+typedef enum : uint8_t {
+    APP_SEARCH_NONE,
+    APP_SEARCH_RUNNING,
+    APP_SEARCH_DONE,
+    // Latest Updates wants a login, which wasn't done
+    APP_SEARCH_LOGIN,
+    // The user was told why
+    APP_SEARCH_FAILED,
+} app_search_state_t;
+
+typedef enum : uint8_t {
+    APP_SEARCH_GAMES,
+    APP_SEARCH_COMICS,
+    APP_SEARCH_ANIMATIONS,
+    APP_SEARCH_ASSETS,
+    _APP_SEARCH_CATEGORY_MAX,
+} app_search_category_t;
+
+// Python's latest_updates_search() with the query sanitized first, logging in when Latest Updates
+// wants it and do_login is set. Replaces the last search.
+void app_search(
+    app_t* app,
+    app_search_category_t category,
+    bool creator,
+    const char* query,
+    bool do_login);
+// Of the last search, the results are valid until the next one
+app_search_state_t app_search_state(app_t* app);
+// What was really searched for
+const char* app_search_query(app_t* app);
+const f95zone_search_result_array_t* app_search_results(app_t* app);
+
 // Replaces all cookies, like Python's db.update_cookies()
 void app_cookies_set(app_t* app, const cookie_dict_t cookies);
 

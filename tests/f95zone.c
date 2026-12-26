@@ -480,3 +480,66 @@ TEST(list_threads) {
 
     m_string_clear(ids);
 }
+
+// Outputs of Python's latest_updates_search_sanitize_query()
+TEST(search_sanitize) {
+    m_string_t out;
+    m_string_init(out);
+    static const char* const cases[][2] = {
+        {"The Witcher's Tale: Part 1", "Witcher Tale Part 1"},
+        {"H\u00e9llo  w\u00f6rld ... the end", "H llo w rld end"},
+        {"a an the", ""},
+        {"", ""},
+        {"Summertime Saga!!! (v0.20) [DarkCookie]", "Summertime Saga v0 20 [DarkCoo"},
+        {"Rock\u2019s band", "Rock band"},
+        {"one two three four five six seven eight", "one two three four five six"},
+        {"Thisisaverylongwordthatgoesonandonforever more", "Thisisaverylongwordthatgoesona"},
+        {"abcdefghijklmnopqrstuvwxyz abcd efgh", "abcdefghijklmnopqrstuvwxyz abc"},
+        {"abcdefghijklmnopqrstuvwxyz the", "abcdefghijklmnopqrstuvwxyz"},
+        {"x.. y ..z", "x y z"},
+        {"tab\there\nnew", "tab here new"},
+        {"\u65e5\u672c\u8a9e game", "game"},
+    };
+    for(size_t i = 0; i < ARRAY_LEN(cases); i++) {
+        f95zone_search_sanitize(cases[i][0], out);
+        CHECK_STR(m_string_get_cstr(out), cases[i][1]);
+    }
+    m_string_clear(out);
+}
+
+TEST(search_results) {
+    json_object* login = json_tokener_parse(
+        "{\"status\":\"error\",\"msg\":\"You have to be logged in to see Latest Updates.\"}");
+    json_object* other_error = json_tokener_parse("{\"status\":\"error\",\"msg\":\"Other\"}");
+    json_object* results = json_tokener_parse(
+        "{\"status\":\"ok\",\"msg\":{\"data\":[{\"title\":\"A\",\"creator\":\"Dev\","
+        "\"thread_id\":12},{\"title\":\"B\",\"creator\":null,\"thread_id\":\"34\"}]}}");
+    json_object* invalid = json_tokener_parse(
+        "{\"status\":\"ok\",\"msg\":{\"data\":[{\"title\":\"A\",\"thread_id\":\"x\"}]}}");
+    f95zone_search_result_array_t out;
+    f95zone_search_result_array_init(out);
+
+    CHECK(f95zone_search_needs_login(login));
+    CHECK(!f95zone_search_needs_login(other_error));
+    CHECK(!f95zone_search_needs_login(results));
+    CHECK(!f95zone_search_results(login, out));
+    CHECK(f95zone_search_results(results, out));
+    CHECK_INT(f95zone_search_result_array_size(out), 2);
+    if(f95zone_search_result_array_size(out) == 2) {
+        const f95zone_search_result_t* a = f95zone_search_result_array_get(out, 0);
+        const f95zone_search_result_t* b = f95zone_search_result_array_get(out, 1);
+        CHECK_STR(m_string_get_cstr((*a)->title), "A");
+        CHECK_STR(m_string_get_cstr((*a)->creator), "Dev");
+        CHECK_INT((*a)->id, 12);
+        CHECK_STR(m_string_get_cstr((*b)->creator), "");
+        CHECK_INT((*b)->id, 34);
+    }
+    f95zone_search_result_array_reset(out);
+    CHECK(!f95zone_search_results(invalid, out));
+
+    f95zone_search_result_array_clear(out);
+    json_object_put(login);
+    json_object_put(other_error);
+    json_object_put(results);
+    json_object_put(invalid);
+}

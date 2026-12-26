@@ -67,6 +67,10 @@ void app_open_webpage_url(app_t* app, const char* url);
 // Like Python at exit, removes the temp files of all instances, but only once this one made some
 void app_temp_files_cleanup(app_t* app);
 
+void app_search_init(app_t* app);
+// After the requests are done
+void app_search_free(app_t* app);
+
 void app_webviews_init(app_t* app);
 // Closes the ones not detached
 void app_webviews_free(app_t* app);

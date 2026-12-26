@@ -38,6 +38,8 @@ typedef struct {
     // Watched threads and bookmarks pages by path, pairs of path and body, others are empty
     const char* const* lists;
     size_t lists_count;
+    // Latest Updates searches that say to log in, before the results
+    int32_t search_logged_out;
 } server_t;
 
 static int32_t server_handler(void* ctx, const char* path, m_string_ptr body) {
@@ -46,6 +48,25 @@ static int32_t server_handler(void* ctx, const char* path, m_string_ptr body) {
         server->served++;
         const size_t i = MIN(server->notifs_served++, server->notifs_count - 1);
         m_string_set_cstr(body, server->notifs[i]);
+        return 200;
+    }
+    if(strncmp(path, "/sam/latest_alpha/latest_data.php?", 34) == 0) {
+        if(server->mode == SERVER_RATELIMIT && server->served++ < server->count) {
+            return 429;
+        }
+        if(server->mode != SERVER_RATELIMIT) server->served++;
+        if(server->search_logged_out > 0) {
+            server->search_logged_out--;
+            m_string_set_cstr(
+                body,
+                "{\"status\":\"error\",\"msg\":\"You have to be logged in to see Latest "
+                "Updates.\"}");
+        } else {
+            m_string_set_cstr(
+                body,
+                "{\"status\":\"ok\",\"msg\":{\"data\":[{\"title\":\"Found\",\"creator\":"
+                "\"Dev\",\"thread_id\":42}]}}");
+        }
         return 200;
     }
     if(strncmp(path, "/watched/threads?", 17) == 0) {
@@ -1150,6 +1171,81 @@ TEST(import_errors) {
     CHECK_INT(login_served, 2);
     CHECK(msgbox_ptr_list_empty_p(f.app->msgboxes));
     CHECK(app_import_list_empty_p(f.app->imports));
+    fixture_free(&f);
+}
+
+// Python's latest_updates_search() with the sanitized query
+TEST(search) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    app_search(f.app, APP_SEARCH_COMICS, true, "The #1 Witcher's tale", false);
+    const bool running = app_search_state(f.app) == APP_SEARCH_RUNNING;
+    const bool done = WAIT_FOR(f.app, app_search_state(f.app) != APP_SEARCH_RUNNING);
+    const f95zone_search_result_array_t* results = app_search_results(f.app);
+    const char* path = m_string_get_cstr(f.http.requests);
+    const char* expected =
+        "/sam/latest_alpha/latest_data.php?cmd=list&cat=comics&page=1&creator=%231%20Witcher%20"
+        "tale&sort=likes&rows=15&_=";
+
+    CHECK(running);
+    CHECK(done);
+    CHECK_INT(app_search_state(f.app), APP_SEARCH_DONE);
+    CHECK_STR(app_search_query(f.app), "#1 Witcher tale");
+    CHECK(strncmp(path, expected, strlen(expected)) == 0);
+    CHECK_INT(f95zone_search_result_array_size(*results), 1);
+    if(f95zone_search_result_array_size(*results) == 1) {
+        const f95zone_search_result_t* result = f95zone_search_result_array_get(*results, 0);
+        CHECK_STR(m_string_get_cstr((*result)->title), "Found");
+        CHECK_INT((*result)->id, 42);
+    }
+    fixture_free(&f);
+}
+
+// The first search doesn't log in like Python, searching again does and then retries
+TEST(search_login) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    f.server.search_logged_out = 2;
+    fixture_write(
+        &f,
+        "events.txt",
+        "{\"event\":\"cookie\",\"name\":\"xf_user\",\"value\":\"new\"}\n");
+    fixture_write(&f, "hold", "");
+    m_string_t configs;
+    m_string_init(configs);
+
+    app_search(f.app, APP_SEARCH_GAMES, false, "game", false);
+    const bool needs_login = WAIT_FOR(f.app, app_search_state(f.app) == APP_SEARCH_LOGIN);
+    fixture_configs(&f, configs);
+    const bool no_window = m_string_empty_p(configs);
+    app_search(f.app, APP_SEARCH_GAMES, false, "game", true);
+    const bool done = WAIT_FOR(f.app, app_search_state(f.app) == APP_SEARCH_DONE);
+    fixture_configs(&f, configs);
+
+    CHECK(needs_login);
+    CHECK(no_window);
+    CHECK(done);
+    CHECK(strstr(m_string_get_cstr(configs), "Login to F95zone") != NULL);
+    CHECK_INT(fixture_served(&f), 3);
+    CHECK_INT(f95zone_search_result_array_size(*app_search_results(f.app)), 1);
+    m_string_clear(configs);
+    fixture_free(&f);
+}
+
+// Only the last search counts
+TEST(search_replaced) {
+    fixture_t f;
+    fixture_init(&f, SERVER_RATELIMIT, 1);
+    app_f95zone_set_waits(f.app, 5000, 120000, 0);
+    app_search(f.app, APP_SEARCH_GAMES, false, "first", false);
+    const bool sleeping = WAIT_FOR(f.app, app_f95zone_ratelimited(f.app));
+    app_search(f.app, APP_SEARCH_GAMES, false, "second", false);
+    const bool done = WAIT_FOR(f.app, app_search_state(f.app) == APP_SEARCH_DONE);
+    CHECK(sleeping);
+    CHECK(done);
+    CHECK(!app_f95zone_ratelimited(f.app));
+    CHECK_STR(app_search_query(f.app), "second");
+    CHECK_INT(fixture_served(&f), 2);
     fixture_free(&f);
 }
 

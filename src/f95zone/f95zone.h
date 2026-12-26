@@ -82,6 +82,27 @@ bool f95zone_list_threads(
     f95zone_list_t list,
     f95zone_thread_match_array_ptr out);
 
+// Python's latest_updates_search_sanitize_query(), Latest Updates struggles with some words and
+// symbols and only uses the first 30 characters
+void f95zone_search_sanitize(const char* query, m_string_ptr out);
+
+M_TUPLE_DEF2(f95zone_search_result, (title, m_string_t), (creator, m_string_t), (id, int32_t))
+#define M_OPL_f95zone_search_result_t() \
+    M_TUPLE_OPLIST(                     \
+        f95zone_search_result,          \
+        M_OPL_m_string_t(),             \
+        M_OPL_m_string_t(),             \
+        M_INT_OPLIST(int32_t))
+
+M_ARRAY_DEF(f95zone_search_result_array, f95zone_search_result_t)
+#define M_OPL_f95zone_search_result_array_t() \
+    M_ARRAY_OPLIST(f95zone_search_result_array, M_OPL_f95zone_search_result_t())
+
+// Latest Updates wants a login to search, then Python logs in and searches again
+bool f95zone_search_needs_login(json_object* json);
+// Results of a Latest Updates search, false if the response isn't one
+bool f95zone_search_results(json_object* json, f95zone_search_result_array_ptr out);
+
 // Host of an http(s) url, empty if it isn't one
 void f95zone_url_domain(const char* url, m_string_ptr out);
 // On any F95zone domain or subdomain, with a path, like Python

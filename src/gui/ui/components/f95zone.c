@@ -101,3 +101,194 @@ void gui_ui_f95zone(gui_t* gui) {
     gui_ui_popup_close(gui, GUI_CAPTCHA_ID);
     if(prompt != 0) gui_ui_captcha_open(gui, prompt);
 }
+
+static const char* const gui_search_categories[] = {
+    [APP_SEARCH_GAMES] = "Games",
+    [APP_SEARCH_COMICS] = "Comics",
+    [APP_SEARCH_ANIMATIONS] = "Animations",
+    [APP_SEARCH_ASSETS] = "Assets",
+};
+static_assert(ARRAY_LEN(gui_search_categories) == _APP_SEARCH_CATEGORY_MAX);
+
+static const char* const gui_search_searches[] = {"Title", "Creator"};
+
+typedef struct {
+    m_string_t query;
+    int32_t category;
+    int32_t search;
+    // Of the last search, the query as typed
+    m_string_t ran_query;
+    int32_t ran_category;
+    int32_t ran_search;
+} gui_search_t;
+
+static void gui_ui_search_free(void* ctx) {
+    gui_search_t* search = ctx;
+    m_string_clear(search->query);
+    m_string_clear(search->ran_query);
+    free(search);
+}
+
+static void gui_ui_search_run(gui_t* gui, gui_search_t* search, bool do_login) {
+    m_string_set(search->ran_query, search->query);
+    search->ran_category = search->category;
+    search->ran_search = search->search;
+    app_search(
+        gui->app,
+        (app_search_category_t)search->category,
+        search->search == 1,
+        m_string_get_cstr(search->query),
+        do_login);
+}
+
+static void gui_ui_search_lowercase(const char* text, char* out, size_t size) {
+    size_t i = 0;
+    for(; text[i] != '\0' && i < size - 1; i++) {
+        out[i] = (char)tolower((uint8_t)text[i]);
+    }
+    out[i] = '\0';
+}
+
+static void gui_ui_search_result(gui_t* gui, const f95zone_search_result_t* result) {
+    const bool added = game_ptr_dict_get(gui->app->games, (*result)->id) != NULL;
+    ImGui_PushIDInt((*result)->id);
+    ImGui_BeginDisabled(added);
+    m_string_t text;
+    m_string_init_set(text, (*result)->title);
+    if(!m_string_empty_p((*result)->creator)) {
+        m_string_cat_printf(text, " [%s]", m_string_get_cstr((*result)->creator));
+    }
+    const bool clicked = ImGui_SelectableEx(
+        m_string_get_cstr(text),
+        false,
+        ImGuiSelectableFlags_NoAutoClosePopups,
+        (ImVec2){0.0f, 0.0f});
+    m_string_clear(text);
+    ImGui_EndDisabled();
+    ImGui_PopID();
+    if(clicked) {
+        f95zone_thread_match_array_t threads;
+        f95zone_thread_match_array_init(threads);
+        f95zone_thread_match_t* thread = f95zone_thread_match_array_push_new(threads);
+        m_string_set((*thread)->title, (*result)->title);
+        (*thread)->id = (*result)->id;
+        gui_ui_games_add(gui, threads, false, false);
+        f95zone_thread_match_array_clear(threads);
+    }
+}
+
+// Like Python's open_search_popup()
+static bool gui_ui_search_content(gui_t* gui, void* ctx) {
+    gui_search_t* search = ctx;
+    ImGui_SetNextItemWidth(gui_ui_size(gui, 115.0f));
+    if(ImGui_ComboChar(
+           "###category",
+           &search->category,
+           gui_search_categories,
+           ARRAY_LEN(gui_search_categories))) {
+        gui_ui_search_run(gui, search, true);
+    }
+    ImGui_SameLine();
+    ImGui_SetNextItemWidth(gui_ui_size(gui, 85.0f));
+    if(ImGui_ComboChar(
+           "###search",
+           &search->search,
+           gui_search_searches,
+           ARRAY_LEN(gui_search_searches))) {
+        gui_ui_search_run(gui, search, true);
+    }
+    ImGui_SameLine();
+    const char* button = mdi_magnify " Search";
+    ImGui_SetNextItemWidth(
+        -(ImGui_CalcTextSize(button).x + 2.0f * gui->style->FramePadding.x) -
+        gui->style->ItemSpacing.x);
+    const bool entered = gui_ui_input_text(
+        gui,
+        "###query",
+        "Search threads...",
+        search->query,
+        ImGuiInputTextFlags_EnterReturnsTrue);
+    ImGui_SameLine();
+    if(ImGui_Button(button) || entered) {
+        gui_ui_search_run(gui, search, true);
+    }
+
+    app_t* app = gui->app;
+    const char* real_query = app_search_query(app);
+    if(strcmp(real_query, m_string_get_cstr(search->ran_query)) != 0) {
+        ImGui_TextDisabled(
+            "Note: the real search query is different because Latest Updates struggles "
+            "searching some words/symbols");
+    }
+    char search_name[16];
+    char category_name[16];
+    gui_ui_search_lowercase(
+        gui_search_searches[search->ran_search],
+        search_name,
+        sizeof(search_name));
+    gui_ui_search_lowercase(
+        gui_search_categories[search->ran_category],
+        category_name,
+        sizeof(category_name));
+    const app_search_state_t state = app_search_state(app);
+    const f95zone_search_result_array_t* results = app_search_results(app);
+    if(state != APP_SEARCH_DONE || f95zone_search_result_array_empty_p(*results)) {
+        ImGui_Text(
+            "Running F95zone search for %s '%s' in %s category...",
+            search_name,
+            real_query,
+            category_name);
+        ImGui_TextUnformatted("Status:");
+        ImGui_SameLine();
+        switch(state) {
+        case APP_SEARCH_NONE:
+        case APP_SEARCH_RUNNING:
+            ImGui_TextUnformatted("Searching...");
+            break;
+        case APP_SEARCH_DONE:
+            ImGui_TextUnformatted("No results!");
+            break;
+        case APP_SEARCH_LOGIN:
+            ImGui_TextUnformatted("Login to F95zone necessary, click Search to continue");
+            break;
+        case APP_SEARCH_FAILED:
+            ImGui_TextUnformatted("Search failed!");
+            break;
+        }
+        return false;
+    }
+    ImGui_TextUnformatted("Click on any of the results to add it, click Ok when you're finished.");
+    ImGui_Text(
+        "Latest Updates search results for %s '%s' in %s category:",
+        search_name,
+        real_query,
+        category_name);
+    ImGui_TextUnformatted("\n");
+    for each(const f95zone_search_result_t*, result, f95zone_search_result_array_t, *results) {
+        gui_ui_search_result(gui, result);
+    }
+    return false;
+}
+
+void gui_ui_search_open(gui_t* gui, const char* query) {
+    static const gui_popup_button_t ok = {.text = mdi_check " Ok"};
+    gui_search_t* search = malloc(sizeof(gui_search_t));
+    *search = (gui_search_t){};
+    m_string_init_set_cstr(search->query, query);
+    m_string_init(search->ran_query);
+    gui_ui_popup_push(
+        gui,
+        &(gui_popup_params_t){
+            .title = "F95zone thread search",
+            .id = "search",
+            .content = gui_ui_search_content,
+            .ctx = search,
+            .ctx_free = gui_ui_search_free,
+            .buttons = &ok,
+            .buttons_count = 1,
+            .closable = true,
+            .weak = true,
+        });
+    // Like Python, the first search doesn't ask to log in
+    gui_ui_search_run(gui, search, false);
+}

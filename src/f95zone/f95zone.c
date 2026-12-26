@@ -461,3 +461,118 @@ bool f95zone_list_threads(
     html_free(html);
     return more;
 }
+
+static const char* const f95zone_redis_stopwords[] = {
+    "a",    "is",    "the",  "an",    "and",   "are",  "as",   "at", "be",  "but",  "by",
+    "for",  "if",    "in",   "into",  "it",    "no",   "not",  "of", "on",  "or",   "such",
+    "that", "their", "then", "there", "these", "they", "this", "to", "was", "will", "with",
+};
+
+static bool f95zone_is_redis_stopword(const char* word, size_t len) {
+    for(size_t i = 0; i < ARRAY_LEN(f95zone_redis_stopwords); i++) {
+        const char* stopword = f95zone_redis_stopwords[i];
+        if(strlen(stopword) == len && strncasecmp(word, stopword, len) == 0) return true;
+    }
+    return false;
+}
+
+void f95zone_search_sanitize(const char* query, m_string_ptr out) {
+    // Possessives, then anything that isn't ASCII becomes ? like Python's encode() with replace
+    m_string_t text;
+    m_string_init(text);
+    for(const char* c = query; *c != '\0';) {
+        const bool apostrophe = strncmp(c, "'s ", 3) == 0;
+        if(apostrophe || strncmp(c, "\u2019s ", 5) == 0) {
+            m_string_push_back(text, ' ');
+            c += apostrophe ? 3 : 5;
+        } else if((uint8_t)*c < 0x80) {
+            m_string_push_back(text, *c++);
+        } else {
+            m_string_push_back(text, '?');
+            c++;
+            while(((uint8_t)*c & 0xC0) == 0x80)
+                c++;
+        }
+    }
+    // Python also turns runs of dots next to spaces into a space first, which these cover
+    m_string_t words;
+    m_string_init(words);
+    for(const char* c = m_string_get_cstr(text); *c != '\0'; c++) {
+        if(strchr("?&/':;-.+!~(),*", *c) != NULL || isspace((uint8_t)*c)) {
+            if(!m_string_empty_p(words) &&
+               m_string_get_char(words, m_string_size(words) - 1) != ' ') {
+                m_string_push_back(words, ' ');
+            }
+        } else {
+            m_string_push_back(words, *c);
+        }
+    }
+    m_string_reset(out);
+    const char* c = m_string_get_cstr(words);
+    while(*c != '\0') {
+        const size_t len = strcspn(c, " ");
+        const char* word = c;
+        c += len;
+        c += *c == ' ';
+        if(len == 0 || f95zone_is_redis_stopword(word, len)) continue;
+        const size_t space = m_string_empty_p(out) ? 0 : 1;
+        if(m_string_size(out) + space + len > 30) {
+            // Python keeps the cut part, with its space, if it's longer than 3 and not a stopword
+            const size_t keep = 30 - m_string_size(out);
+            const size_t keep_word = keep - MIN(space, keep);
+            if(keep > 3 && !f95zone_is_redis_stopword(word, keep_word)) {
+                if(space) m_string_push_back(out, ' ');
+                m_string_cat_printf(out, "%.*s", (int)keep_word, word);
+            }
+            break;
+        }
+        if(space) m_string_push_back(out, ' ');
+        m_string_cat_printf(out, "%.*s", (int)len, word);
+    }
+    m_string_clear(words);
+    m_string_clear(text);
+}
+
+bool f95zone_search_needs_login(json_object* json) {
+    const char* status = json_object_get_string(json_object_object_get(json, "status"));
+    const char* msg = json_object_get_string(json_object_object_get(json, "msg"));
+    return json_object_is_type(json_object_object_get(json, "status"), json_type_string) &&
+           json_object_is_type(json_object_object_get(json, "msg"), json_type_string) &&
+           strcmp(status, "error") == 0 &&
+           strcmp(msg, "You have to be logged in to see Latest Updates.") == 0;
+}
+
+bool f95zone_search_results(json_object* json, f95zone_search_result_array_ptr out) {
+    json_object* msg = json_object_object_get(json, "msg");
+    json_object* data = json_object_object_get(msg, "data");
+    if(!json_object_is_type(data, json_type_array)) return false;
+    for(size_t i = 0; i < json_object_array_length(data); i++) {
+        json_object* result = json_object_array_get_idx(data, i);
+        json_object* title = json_object_object_get(result, "title");
+        json_object* creator = json_object_object_get(result, "creator");
+        json_object* thread_id = json_object_object_get(result, "thread_id");
+        // Python's int() takes numbers and strings of them
+        errno = 0;
+        int64_t id = 0;
+        bool valid_id = json_object_is_type(thread_id, json_type_int);
+        if(valid_id) {
+            id = json_object_get_int64(thread_id);
+        } else if(json_object_is_type(thread_id, json_type_string)) {
+            const char* text = json_object_get_string(thread_id);
+            char* end;
+            id = strtoll(text, &end, 10);
+            valid_id = end != text && *end == '\0' && errno == 0;
+        }
+        if(!json_object_is_type(title, json_type_string) || !valid_id || id <= 0 ||
+           id > INT32_MAX) {
+            return false;
+        }
+        f95zone_search_result_t* item = f95zone_search_result_array_push_new(out);
+        m_string_set_cstr((*item)->title, json_object_get_string(title));
+        if(json_object_is_type(creator, json_type_string)) {
+            m_string_set_cstr((*item)->creator, json_object_get_string(creator));
+        }
+        (*item)->id = (int32_t)id;
+    }
+    return true;
+}

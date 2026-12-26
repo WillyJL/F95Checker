@@ -113,6 +113,8 @@ void gui_ui_bottom_bar(gui_t* gui) {
             gui_ui_bottom_bar_update_valid(gui);
         }
     } else if(entered) {
-        // TODO: search F95zone for the text and clear the box, the text is kept until then
+        gui_ui_search_open(gui, m_string_get_cstr(text));
+        m_string_reset(text);
+        gui_ui_bottom_bar_update_valid(gui);
     }
 }

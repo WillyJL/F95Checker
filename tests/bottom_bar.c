@@ -72,6 +72,28 @@ TEST(enter_adds_link) {
     m_string_clear(name);
 }
 
+// Anything else searches F95zone like Python
+TEST(enter_searches) {
+    gui_env_t env;
+    bar_env_init(&env);
+    // Never the real F95zone
+    env.app->f95zone_host = "http://127.0.0.1:1";
+    ImGuiIO_AddInputCharactersUTF8(env.gui.io, "Some game's name");
+    gui_env_frames(&env, 3);
+    gui_env_key(&env, ImGuiKey_Enter);
+    const bool opened = gui_ui_popup_is_open(&env.gui, "search");
+    const bool emptied = m_string_empty_p(env.gui.ui_state.add_box_text);
+    const bool searching = app_search_state(env.app) == APP_SEARCH_RUNNING;
+    m_string_t query;
+    m_string_init_set_cstr(query, app_search_query(env.app));
+    gui_env_free(&env);
+    CHECK(opened);
+    CHECK(emptied);
+    CHECK(searching);
+    CHECK_MSTR(query, "Some game name");
+    m_string_clear(query);
+}
+
 TEST(escape_resets_selection) {
     gui_env_t env;
     bar_env_init(&env);
