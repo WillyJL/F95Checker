@@ -1,0 +1,38 @@
+#pragma once
+
+#include <plat/plat.h>
+
+// Blocking file work of downloads, meant for workers
+
+// Python's sizeof_fmt(), at most 4 digits so it aligns. Whole numbers under 100 have no decimal,
+// like Python with ints.
+void downloads_size_format(float64_t num, bool whole, m_string_ptr out);
+
+// Extension of the archive formats Python extracts, NULL if the name has none. Unlike Python it
+// ignores case.
+const char* downloads_archive_extension(const char* name);
+
+// Returns true to stop
+typedef bool (*downloads_cancelled_t)(void* ctx);
+
+// Lowercase hex, false with an error if it can't be read or was cancelled
+bool downloads_sha1(
+    plat_path_t* path,
+    downloads_cancelled_t cancelled,
+    void* ctx,
+    m_string_ptr out,
+    m_string_ptr error);
+
+// Into output, with the extension from downloads_archive_extension(). Compressed tars are extracted
+// in two steps, like Python unpacks their contents. False with an error otherwise.
+bool downloads_extract(
+    const char* archive,
+    const char* extension,
+    const char* output,
+    downloads_cancelled_t cancelled,
+    void* ctx,
+    m_string_ptr error);
+
+// Like Python's FileDownload.delete(): the extracted dir if any, the file, then its parents up to
+// nest_level that are left empty. Symlinks are removed, not followed.
+void downloads_delete(const char* path, const char* extracted, int32_t nest_level);
