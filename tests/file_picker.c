@@ -134,7 +134,12 @@ static void picker_ctx_free(void* ctx) {
 
 static const char* const picker_buttons[] = {"Use URI"};
 
-static void picker_env_init(gui_env_t* env, picker_result_t* result, bool dir) {
+static void picker_env_init_buttons(
+    gui_env_t* env,
+    picker_result_t* result,
+    bool dir,
+    const char* const* buttons,
+    size_t buttons_count) {
     gui_env_init(env, NULL);
     result->dir = test_temp_dir_init();
     picker_fill(result->dir);
@@ -152,9 +157,13 @@ static void picker_env_init(gui_env_t* env, picker_result_t* result, bool dir) {
             .callback = picker_callback,
             .ctx = result,
             .ctx_free = picker_ctx_free,
-            .buttons = picker_buttons,
-            .buttons_count = ARRAY_LEN(picker_buttons),
+            .buttons = buttons,
+            .buttons_count = buttons_count,
         });
+}
+
+static void picker_env_init(gui_env_t* env, picker_result_t* result, bool dir) {
+    picker_env_init_buttons(env, result, dir, picker_buttons, ARRAY_LEN(picker_buttons));
 }
 
 static void picker_env_free(gui_env_t* env, picker_result_t* result) {
@@ -355,6 +364,110 @@ TEST(typing_filters) {
 
     picker_env_free(&env, &result);
     CHECK(typed);
+}
+
+static float32_t picker_env_width(void) {
+    ImGuiContext* ctx = ImGui_GetCurrentContext();
+    for(int32_t i = 0; i < ctx->Windows.Size; i++) {
+        const ImGuiWindow* window = ctx->Windows.Data[i];
+        if(window->Active && strstr(window->Name, "###popup_file_picker") != NULL) {
+            return window->Size.x;
+        }
+    }
+    return -1.0f;
+}
+
+// A long selected name is cut short instead of pushing the filter bar past the list
+TEST(long_selected_name) {
+    gui_env_t env;
+    picker_result_t result;
+    picker_env_init(&env, &result, false);
+    env.draw = picker_env_draw;
+    picker_env_wait(&env);
+    const float32_t width = picker_env_width();
+
+    char name[201];
+    memset(name, 'a', sizeof(name) - 1);
+    name[sizeof(name) - 1] = '\0';
+    picker_touch(result.dir, name, false);
+    gui_file_picker_t* picker = env.gui.ui_state.file_picker;
+    gui_file_picker_load(picker, m_string_get_cstr(picker->listing.dir), false);
+    picker_env_wait(&env);
+    m_string_set_cstr(picker->selected, name);
+    gui_env_frames(&env, 3);
+    const float32_t long_width = picker_env_width();
+
+    picker_env_free(&env, &result);
+    CHECK(width > 0.0f);
+    CHECK_FLOAT(long_width, width);
+}
+
+// Whether clicking there on the bottom row starts typing in the filter bar, x is along the list
+static bool picker_env_filter_at(gui_env_t* env, float32_t x) {
+    ImGuiContext* ctx = ImGui_GetCurrentContext();
+    const ImGuiWindow* popup = NULL;
+    const ImGuiWindow* list = NULL;
+    for(int32_t i = 0; i < ctx->Windows.Size; i++) {
+        const ImGuiWindow* window = ctx->Windows.Data[i];
+        if(!window->Active || strstr(window->RootWindow->Name, "popup_file_picker") == NULL) {
+            continue;
+        }
+        if(window->Flags & ImGuiWindowFlags_ChildWindow) {
+            list = window;
+        } else {
+            popup = window;
+        }
+    }
+    if(popup == NULL || list == NULL) return false;
+    const ImVec2 pos = {
+        list->Pos.x + list->Size.x * x,
+        popup->Pos.y + popup->Size.y - ctx->Style.WindowPadding.y - ImGui_GetFrameHeight() / 2,
+    };
+    ImGuiIO_AddMousePosEvent(env->gui.io, pos.x, pos.y);
+    gui_env_frame(env);
+    ImGuiIO_AddMouseButtonEvent(env->gui.io, 0, true);
+    gui_env_frame(env);
+    ImGuiIO_AddMouseButtonEvent(env->gui.io, 0, false);
+    gui_env_frame(env);
+    const ImGuiID filter = ImGui_GetIDWithSeedStr("###filter_bar", NULL, popup->ID);
+    return ctx->ActiveId == filter;
+}
+
+// At most the last quarter of the list after the selected text, which gets at least a quarter,
+// shrinking with wide buttons and below them with half the list each once it gets too small
+TEST(filter_bar_position) {
+    static const char* const medium[] = {"A custom button with a long label, and more text here"};
+    static const char* const wide[] = {
+        "A custom button with a long label",
+        "Another one that is long too",
+    };
+    const struct {
+        const char* const* buttons;
+        size_t count;
+        // Along the list, where it doesn't start yet and where it's there
+        float32_t before;
+        float32_t inside;
+    } cases[] = {
+        {picker_buttons, ARRAY_LEN(picker_buttons), 0.70f, 0.80f},
+        {medium, ARRAY_LEN(medium), 0.80f, 0.90f},
+        {wide, ARRAY_LEN(wide), 0.45f, 0.55f},
+    };
+    for(size_t i = 0; i < ARRAY_LEN(cases); i++) {
+        gui_env_t env;
+        picker_result_t result;
+        picker_env_init_buttons(&env, &result, false, cases[i].buttons, cases[i].count);
+        env.draw = picker_env_draw;
+        picker_env_wait(&env);
+        const bool before = picker_env_filter_at(&env, cases[i].before);
+        const bool inside = picker_env_filter_at(&env, cases[i].inside);
+        const bool end = picker_env_filter_at(&env, 0.98f);
+        const bool past = picker_env_filter_at(&env, 1.02f);
+        picker_env_free(&env, &result);
+        CHECK(!before);
+        CHECK(inside);
+        CHECK(end);
+        CHECK(!past);
+    }
 }
 
 static void exes_env_draw(gui_env_t* env) {

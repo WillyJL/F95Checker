@@ -3,6 +3,7 @@
 #include "_file_picker.h"
 
 #include <cwalk.h>
+#include <dcimgui/dcimgui_internal.h>
 
 #define GUI_FILE_PICKER_REFRESH_INTERVAL (2.0f)
 
@@ -337,6 +338,31 @@ static const gui_file_entry_t* gui_file_picker_selected(gui_file_picker_t* picke
     return NULL;
 }
 
+// Cut short so the filter bar stays next to it, in line with the list
+static void gui_file_picker_selected_text(gui_t* gui, const char* text, float32_t space) {
+    const float32_t width = space - gui->style->ItemSpacing.x;
+    if(width <= 0.0f) {
+        ImGui_Dummy((ImVec2){0.0f, 0.0f});
+        return;
+    }
+    const ImVec2 pos = ImGui_GetCursorScreenPos();
+    // Lowered to the baseline of the buttons, like text on its own
+    const float32_t baseline = ImGui_GetCurrentWindowRead()->DC.CurrLineTextBaseOffset;
+    const float32_t line = ImGui_GetTextLineHeight();
+    ImGui_Dummy((ImVec2){width, baseline + line});
+    ImGui_RenderTextEllipsis(
+        ImGui_GetWindowDrawList(),
+        (ImVec2){pos.x, pos.y + baseline},
+        (ImVec2){pos.x + width, pos.y + baseline + line},
+        pos.x + width,
+        text,
+        NULL,
+        NULL);
+    if(ImGui_CalcTextSize(text).x > width) {
+        ImGui_SetItemTooltip("%s", text);
+    }
+}
+
 static bool gui_file_picker_content(gui_t* gui, void* ctx) {
     gui_file_picker_t* picker = ctx;
     if(!m_string_empty_p(picker->dropped)) {
@@ -399,29 +425,41 @@ static bool gui_file_picker_content(gui_t* gui, void* ctx) {
     }
     ImGui_EndDisabled();
 
+    // The selected text gets at least a quarter of the list and the filter bar at most a quarter,
+    // both share a line below the buttons when that leaves too little for the filter bar. Python
+    // placed it half a list after the buttons, which went past the list.
+    const float32_t end_x = start_x + width;
     ImGui_SameLine();
+    float32_t filter_width = MIN(width * 0.25f, end_x - ImGui_GetCursorPosX() - width * 0.25f);
+    if(filter_width < gui_ui_size(gui, 100.0f)) {
+        ImGui_NewLine();
+        filter_width = width * 0.5f;
+    }
     const float32_t selected_x = ImGui_GetCursorPosX();
+    const float32_t filter_x = end_x - filter_width;
     if(can_pick) {
+        m_string_t text;
         const char* name = selected != NULL ? m_string_get_cstr((*selected)->name) : NULL;
         if(name == NULL) {
             const char* dir = m_string_get_cstr(picker->listing.dir);
             size_t length;
             cwk_path_get_basename(dir, &name, &length);
-            ImGui_Text("Selected:  %.*s", (int)length, name != NULL ? name : dir);
+            m_string_init_printf(text, "Selected:  %.*s", (int)length, name != NULL ? name : dir);
         } else {
-            ImGui_Text("Selected:  %s", name);
+            m_string_init_printf(text, "Selected:  %s", name);
         }
+        gui_file_picker_selected_text(gui, m_string_get_cstr(text), filter_x - selected_x);
+        m_string_clear(text);
     } else {
         ImGui_Dummy((ImVec2){0.0f, 0.0f});
     }
 
     ImGui_SameLine();
-    const float32_t filter_x = MAX(selected_x + width * 0.5f, ImGui_GetCursorPosX());
     ImGui_SetCursorPosX(filter_x);
     if(gui_ui_is_topmost(gui) && !ImGui_IsAnyItemActive()) {
         gui_ui_capture_typing(gui, picker->filter);
     }
-    ImGui_SetNextItemWidth(MAX(start_x + width - filter_x, ImGui_GetFontSize() * 5));
+    ImGui_SetNextItemWidth(filter_width);
     gui_ui_input_text(gui, "###filter_bar", "Filter...", picker->filter, ImGuiInputTextFlags_None);
     if(ImGui_BeginPopupContextItemEx("###filter_context", ImGuiPopupFlags_MouseButtonRight)) {
         gui_ui_text_context_ex(gui, picker->filter, true, false);
