@@ -340,3 +340,73 @@ TEST(exe_wrappers) {
     m_string_clear(expected);
 }
 #endif
+
+static ImVec2 side_bar_last_min;
+static ImVec2 side_bar_last_max;
+
+static void side_bar_downloads_draw(gui_env_t* env) {
+    gui_ui_side_bar_downloads(&env->gui);
+    side_bar_last_min = ImGui_GetItemRectMin();
+    side_bar_last_max = ImGui_GetItemRectMax();
+}
+
+static app_download_t* side_bar_download_add(
+    gui_env_t* env,
+    const char* name,
+    app_download_state_t state) {
+    plat_path_t* path = plat_path_dup(env->dir);
+    plat_path_join(path, name);
+    app_download_t* download = app_download_add(env->app, name, name, path, 0, NULL);
+    plat_path_free(path);
+    download->state = state;
+    download->progress = 512;
+    download->total = 1024;
+    return download;
+}
+
+TEST(downloads) {
+    gui_env_t env;
+    gui_env_init(&env, side_bar_downloads_draw);
+    side_bar_download_add(&env, "preparing", APP_DOWNLOAD_PREPARING);
+    side_bar_download_add(&env, "downloading", APP_DOWNLOAD_DOWNLOADING);
+    side_bar_download_add(&env, "verifying", APP_DOWNLOAD_VERIFYING);
+    app_download_t* failed = side_bar_download_add(&env, "failed", APP_DOWNLOAD_STOPPED);
+    m_string_set_cstr(failed->error, "Interrupted by user");
+    app_download_t* done = side_bar_download_add(&env, "done", APP_DOWNLOAD_STOPPED);
+    done->progress = done->total;
+    plat_path_t* file = plat_path_dup(env.dir);
+    plat_path_join(file, "done");
+    plat_path_write_raw(file, "x", 1);
+    gui_env_frames(&env, 3);
+
+    // The last item is the delete button of the last one, removing is next to it
+    const float32_t y = (side_bar_last_min.y + side_bar_last_max.y) / 2.0f;
+    const float32_t spacing = env.gui.style->ItemSpacing.x;
+    side_bar_click(&env, (ImVec2){side_bar_last_min.x - spacing - 4.0f, y});
+    const bool removed = app_download_find(env.app, "done") == NULL;
+    const bool kept_file = plat_path_is_file(file);
+
+    // Deleting the failed one, now last, removes it once its files are gone
+    plat_path_set_name(file, "failed");
+    plat_path_write_raw(file, "x", 1);
+    side_bar_click(
+        &env,
+        (ImVec2){side_bar_last_max.x - 4.0f, (side_bar_last_min.y + side_bar_last_max.y) / 2.0f});
+    bool deleted = false;
+    for(int32_t i = 0; i < 2000 && !deleted; i++) {
+        plat_run_tick();
+        deleted = app_download_find(env.app, "failed") == NULL;
+        if(!deleted) plat_time_sleep_ms(5);
+    }
+    const bool deleted_file = !plat_path_is_file(file);
+    gui_env_frames(&env, 2);
+    const size_t left = app_download_ptr_array_size(env.app->downloads);
+
+    plat_path_free(file);
+    gui_env_free(&env);
+    CHECK(removed);
+    CHECK(kept_file);
+    CHECK(deleted);
+    CHECK(deleted_file);
+    CHECK_INT(left, 3);
+}

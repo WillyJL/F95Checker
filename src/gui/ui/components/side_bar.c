@@ -526,7 +526,7 @@ void gui_ui_side_bar(gui_t* gui) {
 
     gui_ui_side_bar_background_switch(gui);
 
-    // TODO: donor DDL downloads
+    gui_ui_side_bar_downloads(gui);
 
     ImGui_Spacing();
     ImGui_Spacing();
