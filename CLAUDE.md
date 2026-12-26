@@ -32,7 +32,7 @@ Set `HOME` inline per command, don't export it in a shell you also use for git.
 ## Architecture
 
 ```
-main.c -> gui/ -> app/ -> db/, jobs/, net/ -> game/, settings/, types/, browser/
+main.c -> gui/ -> app/ -> db/, jobs/, net/, webview/ -> game/, settings/, types/, browser/
 ```
 
 - `app/` owns all state (`app_t`) and is the only way to change it. The gui calls `app_*` actions
@@ -42,11 +42,14 @@ main.c -> gui/ -> app/ -> db/, jobs/, net/ -> game/, settings/, types/, browser/
   written on the db thread, batched in transactions, so a slow disk never blocks the UI.
 - `jobs/` runs blocking work on worker threads and `net/` runs HTTP requests on a network thread.
   Both hand results back to the main thread through `plat_run_soon()`.
+- `webview/` runs the integrated browser, a separate Qt executable (`webview/qt/`, only built when
+  Qt6 WebEngine is found) that talks JSON lines over its stdin and stdout.
 - `game/`, `settings/`, `types/` are pure data and logic, testable without a db or a window.
 - Only the main thread mutates app state. Background work (refresh, images) should produce plain
   results and hand them to the main thread to apply.
 - `app_t.games_generation` is bumped when views built from games need rebuilding.
-- Everything but `main.c` builds into the `F95Checker-core` library that the app and tests link.
+- Everything but `main.c` and `webview/qt/` builds into the `F95Checker-core` library that the
+  app and tests link.
 
 ## Porting from the Python version
 

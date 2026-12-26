@@ -51,6 +51,7 @@ static int webview_out_fd = -1;
 static int webview_in_fd = -1;
 
 static void webview_emit(const QJsonObject& event) {
+    if(webview_out_fd < 0) return;
     const QByteArray line = QJsonDocument(event).toJson(QJsonDocument::Compact) + '\n';
     const char* data = line.constData();
     size_t size = (size_t)line.size();
@@ -552,7 +553,12 @@ int main(int argc, char** argv) {
         while((end = input.indexOf('\n')) >= 0) {
             const QJsonObject message = QJsonDocument::fromJson(input.left(end)).object();
             input.remove(0, end + 1);
-            if(message["detach"].toBool()) detached = true;
+            // Nothing is listening anymore, the end of stdout tells the app it's done with us
+            if(message["detach"].toBool() && !detached) {
+                detached = true;
+                close(webview_out_fd);
+                webview_out_fd = -1;
+            }
         }
     });
 
