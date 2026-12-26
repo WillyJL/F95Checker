@@ -1,8 +1,10 @@
 #include "../_ui.h"
 #include "gui/images.h"
 
-#define GAME_INFO_POPUP_ID  "game_info"
-#define GAME_INFO_VIEWER_ID "###fullscreen_viewer"
+#define GAME_INFO_POPUP_ID     "game_info"
+#define GAME_INFO_VIEWER_ID    "###fullscreen_viewer"
+// Without touchpad scrolling for this long, the next one is another swipe
+#define GAME_INFO_SWIPE_END_MS (150)
 
 typedef struct {
     app_t* app;
@@ -1439,14 +1441,24 @@ static void gui_ui_game_info_viewer_cycle(gui_t* gui, int32_t diff, size_t count
     gui->ui_state.viewer_zoom = 1.0f;
 }
 
-// Horizontal scrolling goes through them, vertical zooms, like Python
+// Horizontal scrolling goes through them, vertical zooms, like Python. Each wheel notch goes to the
+// next one, while touchpads go once per swipe, which ends when they stop for a moment, instead of
+// once for each of their many small scrolls.
 static void gui_ui_game_info_viewer_wheel(gui_t* gui, size_t count) {
+    const plat_time_ms_t now = plat_time_get_mono_ms();
+    if(now - gui->ui_state.viewer_swipe_time > GAME_INFO_SWIPE_END_MS) {
+        gui->ui_state.viewer_swiped = false;
+    }
     float32_t wheel_h = gui->io->MouseWheelH;
     if(wheel_h == 0.0f && gui->io->KeyShift) {
         wheel_h = gui->io->MouseWheel;
     }
     if(wheel_h != 0.0f) {
-        gui_ui_game_info_viewer_cycle(gui, wheel_h > 0.0f ? -1 : +1, count);
+        if(!gui->window_state.wheel_fractional || !gui->ui_state.viewer_swiped) {
+            gui_ui_game_info_viewer_cycle(gui, wheel_h > 0.0f ? -1 : +1, count);
+            gui->ui_state.viewer_swiped = gui->window_state.wheel_fractional;
+        }
+        gui->ui_state.viewer_swipe_time = now;
         // One at a time with smooth scrolling too
         gui->window_state.scroll_energy = (ImVec2){0.0f, 0.0f};
     } else if(gui->io->MouseWheel != 0.0f) {

@@ -390,6 +390,23 @@ TEST(viewer) {
     game_info_wheel(&env, 0.0f, 1.0f);
     const float32_t zoom = env.gui.ui_state.viewer_zoom;
 
+    // Each notch is another one, even right after each other
+    env.gui.window_state.wheel_fractional = false;
+    for(int32_t i = 0; i < 2; i++) {
+        game_info_wheel(&env, -1.0f, 0.0f);
+    }
+    const size_t notches = env.gui.ui_state.viewer_index;
+    // Touchpads go once for a whole swipe of many small scrolls, until they stop for a moment
+    env.gui.window_state.wheel_fractional = true;
+    for(int32_t i = 0; i < 5; i++) {
+        game_info_wheel(&env, -0.3f, 0.0f);
+    }
+    const size_t swiped = env.gui.ui_state.viewer_index;
+    // Longer than the pause that ends a swipe
+    plat_time_sleep_ms(200);
+    game_info_wheel(&env, -0.3f, 0.0f);
+    const size_t swiped_again = env.gui.ui_state.viewer_index;
+
     // Escape only closes the viewer
     gui_env_key(&env, ImGuiKey_Escape);
     const bool escaped = !env.gui.ui_state.viewer_open &&
@@ -424,6 +441,9 @@ TEST(viewer) {
     CHECK(same_game);
     CHECK_INT(scrolled, 0);
     CHECK(zoom > 1.0f);
+    CHECK_INT(notches, 2);
+    CHECK_INT(swiped, 0);
+    CHECK_INT(swiped_again, 1);
     CHECK(escaped);
     CHECK(clicked_open);
     CHECK_INT(arrow, 1);

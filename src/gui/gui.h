@@ -64,6 +64,9 @@ typedef struct gui_t {
         SDL_Point screen_pos;
         SDL_Point windowed_size;
         bool maximized;
+        // Whether the latest wheel event was a fraction of a notch, like the stream of small ones
+        // from touchpads
+        bool wheel_fractional;
     } window_state;
 
     ImGuiIO* io;
@@ -117,6 +120,9 @@ typedef struct gui_t {
         size_t viewer_index;
         float32_t viewer_zoom;
         bool viewer_open;
+        // Went to another image during this touchpad swipe, and when it last scrolled
+        bool viewer_swiped;
+        plat_time_ms_t viewer_swipe_time;
         // Set by a popup's content to keep it open if weak this frame, like when the same click
         // or key closed something inside it
         bool popup_keep_weak;

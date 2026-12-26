@@ -158,6 +158,8 @@ void gui_window_set_vsync(gui_t* gui, bool vsync) {
 void gui_window_process_event(gui_t* gui, SDL_Event* event) {
     if(event->type == SDL_EVENT_MOUSE_WHEEL &&
        event->window.windowID == SDL_GetWindowID(gui->window)) {
+        gui->window_state.wheel_fractional = event->wheel.x != truncf(event->wheel.x) ||
+                                             event->wheel.y != truncf(event->wheel.y);
         // Handle wheel events locally to apply scroll settings
         event->wheel.x *= gui->app->settings->scroll_amount;
         event->wheel.y *= gui->app->settings->scroll_amount;
