@@ -180,10 +180,12 @@ static void app_launch_watch_wrapper(
 
 // True once the launch is done, like Python's watch()
 static bool app_launch_tick(app_launch_t* launch, plat_time_ms_t now) {
+    // Alive first, it could exit right after its exit code was checked otherwise, and be done
+    // without the wrapper error ever being seen
+    const bool alive = plat_proc_tree_alive(launch->proc);
     int32_t code = 0;
     const bool exited = plat_proc_exited(launch->proc, &code);
     app_launch_watch_wrapper(launch, now, exited, code);
-    const bool alive = plat_proc_tree_alive(launch->proc);
     const plat_time_ms_t session = now - launch->started;
     if(!alive) {
         // The main thread frees the launch once it gets this
