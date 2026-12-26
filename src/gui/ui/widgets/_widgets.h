@@ -102,6 +102,14 @@ bool gui_ui_input_text(
     const char* hint,
     m_string_ptr str,
     ImGuiInputTextFlags flags);
+// With an x inside the right end to clear it, which counts as an edit
+bool gui_ui_input_text_ex(
+    gui_t* gui,
+    const char* label,
+    const char* hint,
+    m_string_ptr str,
+    ImGuiInputTextFlags flags,
+    bool clear_button);
 bool gui_ui_input_text_multiline(
     gui_t* gui,
     const char* label,

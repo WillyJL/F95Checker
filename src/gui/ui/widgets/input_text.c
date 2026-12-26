@@ -1,5 +1,7 @@
 #include "../_ui.h"
 
+#include <dcimgui/dcimgui_internal.h>
+
 GUI_IMGUI_CALLBACK static int32_t gui_ui_input_text_resize_callback(
     ImGuiInputTextCallbackData* data) {
     if(data->EventFlag & ImGuiInputTextFlags_CallbackResize) {
@@ -19,10 +21,65 @@ bool gui_ui_input_text(
     const char* hint,
     m_string_ptr str,
     ImGuiInputTextFlags flags) {
-    UNUSED(gui);
+    return gui_ui_input_text_ex(gui, label, hint, str, flags, false);
+}
 
+// Over the right end of the input, which stays the last item as if the text was edited by typing
+static bool gui_ui_input_text_clear_button(gui_t* gui, m_string_ptr str) {
+    ImGuiContext* ctx = ImGui_GetCurrentContext();
+    const ImGuiLastItemData input = ctx->LastItemData;
+    const float32_t size = input.Rect.Max.y - input.Rect.Min.y;
+    const ImRect bb = {
+        .Min = {input.Rect.Max.x - size, input.Rect.Min.y},
+        .Max = input.Rect.Max,
+    };
+    const ImGuiID id = ImGui_GetIDWithSeedStr("clear", NULL, input.ID);
+    bool pressed = false;
+    if(ImGui_ItemAdd(bb, id)) {
+        bool hovered;
+        bool held;
+        pressed = ImGui_ButtonBehavior(bb, id, &hovered, &held, ImGuiButtonFlags_None);
+        ImDrawList* draw_list = ImGui_GetWindowDrawList();
+        if(hovered || held) {
+            ImDrawList_AddRectFilledEx(
+                draw_list,
+                bb.Min,
+                bb.Max,
+                ImGui_GetColorU32(held ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered),
+                gui->style->FrameRounding,
+                ImDrawFlags_None);
+        }
+        const ImVec2 icon_size = ImGui_CalcTextSize(mdi_close);
+        ImDrawList_AddText(
+            draw_list,
+            (ImVec2){
+                bb.Min.x + (size - icon_size.x) / 2,
+                bb.Min.y + (size - icon_size.y) / 2,
+            },
+            ImGui_GetColorU32(hovered ? ImGuiCol_Text : ImGuiCol_TextDisabled),
+            mdi_close);
+    }
+    ctx->LastItemData = input;
+    if(pressed) {
+        m_string_reset(str);
+        ctx->LastItemData.StatusFlags |= ImGuiItemStatusFlags_Edited;
+    }
+    return pressed;
+}
+
+bool gui_ui_input_text_ex(
+    gui_t* gui,
+    const char* label,
+    const char* hint,
+    m_string_ptr str,
+    ImGuiInputTextFlags flags,
+    bool clear_button) {
+    clear_button = clear_button && !m_string_empty_p(str);
+    if(clear_button) {
+        ImGui_SetNextItemAllowOverlap();
+    }
     // FIXME: add right click actions and icon support
-    return ImGui_InputTextWithHintEx(
+    bool changed = ImGui_InputTextWithHintEx(
         label,
         hint,
         (char*)m_string_get_cstr(str),
@@ -30,6 +87,10 @@ bool gui_ui_input_text(
         flags | ImGuiInputTextFlags_CallbackResize,
         gui_ui_input_text_resize_callback,
         str);
+    if(clear_button && gui_ui_input_text_clear_button(gui, str)) {
+        changed = changed || !(flags & ImGuiInputTextFlags_EnterReturnsTrue);
+    }
+    return changed;
 }
 
 bool gui_ui_input_text_multiline(

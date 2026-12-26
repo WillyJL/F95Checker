@@ -99,6 +99,80 @@ TEST(rating_click) {
     CHECK_FLOAT(from_negative, 5.0f);
 }
 
+typedef struct {
+    gui_env_t env;
+    m_string_t text;
+    ImGuiInputTextFlags flags;
+    ImVec2 min;
+    ImVec2 max;
+    int32_t returned;
+    int32_t edited;
+} clear_env_t;
+
+static void clear_draw(gui_env_t* env) {
+    clear_env_t* c = env->ctx;
+    c->returned += gui_ui_input_text_ex(&env->gui, "###clear", NULL, c->text, c->flags, true);
+    // Still the input, as if typed in
+    c->edited += ImGui_IsItemEdited();
+    c->min = ImGui_GetItemRectMin();
+    c->max = ImGui_GetItemRectMax();
+}
+
+static void clear_click(clear_env_t* c, float32_t x) {
+    ImGuiIO_AddMousePosEvent(c->env.gui.io, x, (c->min.y + c->max.y) / 2);
+    gui_env_frame(&c->env);
+    ImGuiIO_AddMouseButtonEvent(c->env.gui.io, 0, true);
+    gui_env_frame(&c->env);
+    ImGuiIO_AddMouseButtonEvent(c->env.gui.io, 0, false);
+    gui_env_frames(&c->env, 2);
+}
+
+TEST(input_text_clear) {
+    clear_env_t c = {.flags = ImGuiInputTextFlags_None};
+    m_string_init_set(c.text, "abc");
+    gui_env_init(&c.env, clear_draw);
+    c.env.ctx = &c;
+    gui_env_frame(&c.env);
+
+    // Inside the text it's only typing
+    clear_click(&c, c.min.x + 4.0f);
+    const bool kept = m_string_equal_cstr_p(c.text, "abc");
+    const bool typing = ImGui_IsAnyItemActive();
+    // Also while typing in it
+    ImGuiIO_AddInputCharactersUTF8(c.env.gui.io, "d");
+    gui_env_frames(&c.env, 2);
+    const bool typed = m_string_equal_cstr_p(c.text, "dabc") ||
+                       m_string_equal_cstr_p(c.text, "abcd");
+    c.returned = c.edited = 0;
+
+    clear_click(&c, c.max.x - 4.0f);
+    const bool cleared = m_string_empty_p(c.text);
+    const int32_t returned = c.returned;
+    const int32_t edited = c.edited;
+
+    // Enter returning true is left for entering
+    c.flags = ImGuiInputTextFlags_EnterReturnsTrue;
+    c.returned = c.edited = 0;
+    m_string_set(c.text, "abc");
+    gui_env_frame(&c.env);
+    clear_click(&c, c.max.x - 4.0f);
+    const bool cleared_enter = m_string_empty_p(c.text);
+    const int32_t returned_enter = c.returned;
+    const int32_t edited_enter = c.edited;
+
+    gui_env_free(&c.env);
+    m_string_clear(c.text);
+    CHECK(kept);
+    CHECK(typing);
+    CHECK(typed);
+    CHECK(cleared);
+    CHECK_INT(returned, 1);
+    CHECK_INT(edited, 1);
+    CHECK(cleared_enter);
+    CHECK_INT(returned_enter, 0);
+    CHECK_INT(edited_enter, 1);
+}
+
 TEST(set_finished_installed_events) {
     gui_env_t env;
     gui_env_init(&env, NULL);

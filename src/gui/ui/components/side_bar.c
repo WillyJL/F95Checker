@@ -475,12 +475,13 @@ static void gui_ui_side_bar_search(gui_t* gui) {
     ImGui_PushStyleVarX(
         ImGuiStyleVar_FramePadding,
         padding.x + icon_width + gui->style->ItemInnerSpacing.x);
-    gui_ui_input_text(
+    gui_ui_input_text_ex(
         gui,
         "###settings_search",
         "Search settings",
         gui->ui_state.settings_search,
-        ImGuiInputTextFlags_EscapeClearsAll);
+        ImGuiInputTextFlags_EscapeClearsAll,
+        true);
     ImGui_PopStyleVar();
     const ImVec2 min = ImGui_GetItemRectMin();
     ImDrawList_AddText(

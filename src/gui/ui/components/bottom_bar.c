@@ -81,12 +81,13 @@ void gui_ui_bottom_bar(gui_t* gui) {
     if(gui_ui_is_topmost(gui) && !ImGui_IsAnyItemActive()) {
         changed = gui_ui_bottom_bar_capture_keys(gui);
     }
-    const bool entered = gui_ui_input_text(
+    const bool entered = gui_ui_input_text_ex(
                              gui,
                              "###bottombar",
                              "Type to filter the list, press enter to add a game (link/search)",
                              text,
-                             ImGuiInputTextFlags_EnterReturnsTrue) &&
+                             ImGuiInputTextFlags_EnterReturnsTrue,
+                             true) &&
                          !m_string_empty_p(text);
     changed = ImGui_IsItemEdited() || changed;
     gui_ui_bottom_bar_context(gui, &changed);
