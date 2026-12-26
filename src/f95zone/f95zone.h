@@ -3,6 +3,8 @@
 #include <json-c/json.h>
 #include <plat/plat.h>
 
+#include "types/cookie.h"
+#include "types/datetime.h"
 #include "types/msgbox.h"
 
 #define F95ZONE_DOMAIN "f95zone.to"
@@ -107,3 +109,50 @@ bool f95zone_search_results(json_object* json, f95zone_search_result_array_ptr o
 void f95zone_url_domain(const char* url, m_string_ptr out);
 // On any F95zone domain or subdomain, with a path, like Python
 bool f95zone_is_url(const char* url);
+
+// A file of the donor DDL list, without an id when it's only a placeholder
+M_TUPLE_DEF2(
+    f95zone_ddl_file,
+    (id, m_string_t),
+    (title, m_string_t),
+    (filename, m_string_t),
+    (size, int64_t),
+    (date, datestamp_t),
+    (sha1, m_string_t))
+#define M_OPL_f95zone_ddl_file_t() \
+    M_TUPLE_OPLIST(                \
+        f95zone_ddl_file,          \
+        M_OPL_m_string_t(),        \
+        M_OPL_m_string_t(),        \
+        M_OPL_m_string_t(),        \
+        M_INT_OPLIST(int64_t),     \
+        M_OPL_datestamp_t(),       \
+        M_OPL_m_string_t())
+M_ARRAY_DEF(f95zone_ddl_file_array, f95zone_ddl_file_t)
+#define M_OPL_f95zone_ddl_file_array_t() \
+    M_ARRAY_OPLIST(f95zone_ddl_file_array, M_OPL_f95zone_ddl_file_t())
+
+M_TUPLE_DEF2(f95zone_ddl_section, (name, m_string_t), (files, f95zone_ddl_file_array_t))
+#define M_OPL_f95zone_ddl_section_t() \
+    M_TUPLE_OPLIST(f95zone_ddl_section, M_OPL_m_string_t(), M_OPL_f95zone_ddl_file_array_t())
+M_ARRAY_DEF(f95zone_ddl_section_array, f95zone_ddl_section_t)
+#define M_OPL_f95zone_ddl_section_array_t() \
+    M_ARRAY_OPLIST(f95zone_ddl_section_array, M_OPL_f95zone_ddl_section_t())
+
+typedef enum : uint8_t {
+    F95ZONE_DDL_OK,
+    // Python logs in and tries again once
+    F95ZONE_DDL_NOT_LOGGED_IN,
+    F95ZONE_DDL_NOT_DONOR,
+    // Other error status, see f95zone_classify_json()
+    F95ZONE_DDL_ERROR,
+    F95ZONE_DDL_INVALID,
+} f95zone_ddl_t;
+
+// Python's ddl_file_list(), the sections of files and the session to get their links with
+f95zone_ddl_t f95zone_ddl_list(
+    json_object* json,
+    f95zone_ddl_section_array_ptr sections,
+    m_string_ptr session);
+// Python's ddl_file_link(), the url of a file and the cookies it needs
+bool f95zone_ddl_link(json_object* json, m_string_ptr url, cookie_dict_ptr cookies);

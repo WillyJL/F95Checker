@@ -576,3 +576,126 @@ bool f95zone_search_results(json_object* json, f95zone_search_result_array_ptr o
     }
     return true;
 }
+
+// Python's re.match(r"\[SPOILER=(.+)\]"), greedy so it ends at the last ]
+static void f95zone_ddl_section_name(const char* name, m_string_ptr out) {
+    static const char prefix[] = "[SPOILER=";
+    const char* end = strrchr(name, ']');
+    const char* start = name + strlen(prefix);
+    if(strncmp(name, prefix, strlen(prefix)) == 0 && end != NULL && end > start) {
+        m_string_set_cstrn(out, start, (size_t)(end - start));
+    } else {
+        m_string_set_cstr(out, name);
+    }
+}
+
+// Python's int(), which takes numbers and strings of them
+static bool f95zone_json_int64(json_object* json, int64_t* out) {
+    if(json_object_is_type(json, json_type_int)) {
+        *out = json_object_get_int64(json);
+        return true;
+    }
+    if(!json_object_is_type(json, json_type_string)) return false;
+    const char* text = json_object_get_string(json);
+    char* end;
+    errno = 0;
+    *out = strtoll(text, &end, 10);
+    return end != text && *end == '\0' && errno == 0;
+}
+
+// Like Python's strptime() of %Y-%m-%d, at noon UTC
+static datestamp_t f95zone_ddl_date(const char* text) {
+    int32_t year, month, day;
+    char end;
+    if(sscanf(text, "%4d-%2d-%2d%c", &year, &month, &day, &end) != 3) return 0;
+    struct tm tm = {.tm_year = year - 1900, .tm_mon = month - 1, .tm_mday = day, .tm_hour = 12};
+    return timegm(&tm);
+}
+
+static bool f95zone_ddl_file(
+    json_object* json,
+    const char* title,
+    f95zone_ddl_file_array_ptr files) {
+    f95zone_ddl_file_t* file = f95zone_ddl_file_array_push_new(files);
+    m_string_set_cstr((*file)->title, title);
+    if(!json_object_is_type(json, json_type_object)) {
+        m_string_set_cstr((*file)->filename, json_object_get_string(json));
+        return true;
+    }
+    json_object* id = json_object_object_get(json, "file_id");
+    json_object* filename = json_object_object_get(json, "filename");
+    json_object* date = json_object_object_get(json, "date");
+    json_object* hash = json_object_object_get(json, "hash");
+    if(id == NULL || !json_object_is_type(filename, json_type_string) ||
+       !json_object_is_type(date, json_type_string) ||
+       !json_object_is_type(hash, json_type_string) ||
+       !f95zone_json_int64(json_object_object_get(json, "size"), &(*file)->size)) {
+        return false;
+    }
+    m_string_set_cstr((*file)->id, json_object_get_string(id));
+    m_string_set_cstr((*file)->filename, json_object_get_string(filename));
+    (*file)->date = f95zone_ddl_date(json_object_get_string(date));
+    m_string_set_cstr((*file)->sha1, json_object_get_string(hash));
+    // An empty id would read as a placeholder
+    return !m_string_empty_p((*file)->id);
+}
+
+f95zone_ddl_t f95zone_ddl_list(
+    json_object* json,
+    f95zone_ddl_section_array_ptr sections,
+    m_string_ptr session) {
+    if(!json_object_is_type(json, json_type_object)) return F95ZONE_DDL_INVALID;
+    json_object* status = json_object_object_get(json, "status");
+    const char* message = f95zone_json_message(json);
+    if(json_object_is_type(status, json_type_string) &&
+       strcmp(json_object_get_string(status), "error") == 0) {
+        if(message != NULL && strcmp(message, "Not logged in") == 0) {
+            return F95ZONE_DDL_NOT_LOGGED_IN;
+        }
+        if(message != NULL && strcmp(message, "Not a donor") == 0) {
+            return F95ZONE_DDL_NOT_DONOR;
+        }
+        return F95ZONE_DDL_ERROR;
+    }
+    json_object* msg = json_object_object_get(json, "msg");
+    json_object* files = json_object_object_get(msg, "files");
+    json_object* session_json = json_object_object_get(msg, "session");
+    // An empty list comes as an array from PHP
+    const bool empty = json_object_is_type(files, json_type_array) &&
+                       json_object_array_length(files) == 0;
+    if((!json_object_is_type(files, json_type_object) && !empty) || session_json == NULL) {
+        return F95ZONE_DDL_INVALID;
+    }
+    m_string_set_cstr(session, json_object_get_string(session_json));
+    if(empty) return F95ZONE_DDL_OK;
+    json_object_object_foreach(files, name, section_files) {
+        if(!json_object_is_type(section_files, json_type_object)) return F95ZONE_DDL_INVALID;
+        f95zone_ddl_section_t* section = f95zone_ddl_section_array_push_new(sections);
+        f95zone_ddl_section_name(name, (*section)->name);
+        json_object_object_foreach(section_files, title, file) {
+            if(!f95zone_ddl_file(file, title, (*section)->files)) return F95ZONE_DDL_INVALID;
+        }
+    }
+    return F95ZONE_DDL_OK;
+}
+
+bool f95zone_ddl_link(json_object* json, m_string_ptr url, cookie_dict_ptr cookies) {
+    json_object* msg = json_object_object_get(json, "msg");
+    json_object* url_json = json_object_object_get(msg, "url");
+    json_object* cookies_json = json_object_object_get(msg, "cookie");
+    if(!json_object_is_type(url_json, json_type_string)) return false;
+    m_string_set_cstr(url, json_object_get_string(url_json));
+    if(json_object_is_type(cookies_json, json_type_object)) {
+        m_string_t key, value;
+        m_string_init(key);
+        m_string_init(value);
+        json_object_object_foreach(cookies_json, name, cookie) {
+            m_string_set_cstr(key, name);
+            m_string_set_cstr(value, json_object_get_string(cookie));
+            cookie_dict_set_at(cookies, key, value);
+        }
+        m_string_clear(key);
+        m_string_clear(value);
+    }
+    return true;
+}

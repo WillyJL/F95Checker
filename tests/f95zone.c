@@ -543,3 +543,86 @@ TEST(search_results) {
     json_object_put(results);
     json_object_put(invalid);
 }
+
+TEST(ddl_list) {
+    json_object* json = json_tokener_parse(
+        "{\"status\":\"ok\",\"msg\":{\"session\":\"s1\",\"files\":{"
+        "\"[SPOILER=Win/Linux]\":{\"Game v1\":{\"file_id\":\"f1\",\"filename\":\"Game-1.zip\","
+        "\"size\":\"2048\",\"date\":\"2024-03-05\",\"hash\":\"ABC\"},\"Old\":\"Old.zip\"},"
+        "\"Mac\":{\"Game Mac\":{\"file_id\":7,\"filename\":\"Game-mac.zip\",\"size\":10,"
+        "\"date\":\"bad\",\"hash\":\"def\"}}}}}");
+    f95zone_ddl_section_array_t sections;
+    f95zone_ddl_section_array_init(sections);
+    m_string_t session;
+    m_string_init(session);
+
+    CHECK_INT(f95zone_ddl_list(json, sections, session), F95ZONE_DDL_OK);
+    CHECK_MSTR(session, "s1");
+    CHECK_INT(f95zone_ddl_section_array_size(sections), 2);
+    const f95zone_ddl_section_t* win = f95zone_ddl_section_array_get(sections, 0);
+    CHECK_MSTR((*win)->name, "Win/Linux");
+    CHECK_INT(f95zone_ddl_file_array_size((*win)->files), 2);
+    const f95zone_ddl_file_t* file = f95zone_ddl_file_array_get((*win)->files, 0);
+    CHECK_MSTR((*file)->id, "f1");
+    CHECK_MSTR((*file)->title, "Game v1");
+    CHECK_MSTR((*file)->filename, "Game-1.zip");
+    CHECK_INT((*file)->size, 2048);
+    CHECK_INT((*file)->date, 1709640000);
+    CHECK_MSTR((*file)->sha1, "ABC");
+    // Only a placeholder
+    const f95zone_ddl_file_t* old = f95zone_ddl_file_array_get((*win)->files, 1);
+    CHECK_MSTR((*old)->id, "");
+    CHECK_MSTR((*old)->title, "Old");
+    CHECK_MSTR((*old)->filename, "Old.zip");
+    const f95zone_ddl_section_t* mac = f95zone_ddl_section_array_get(sections, 1);
+    CHECK_MSTR((*mac)->name, "Mac");
+    const f95zone_ddl_file_t* mac_file = f95zone_ddl_file_array_get((*mac)->files, 0);
+    CHECK_MSTR((*mac_file)->id, "7");
+    CHECK_INT((*mac_file)->date, 0);
+    json_object_put(json);
+
+    const struct {
+        const char* json;
+        f95zone_ddl_t result;
+    } cases[] = {
+        {"{\"status\":\"ok\",\"msg\":{\"session\":\"s\",\"files\":[]}}", F95ZONE_DDL_OK},
+        {"{\"status\":\"error\",\"msg\":\"Not logged in\"}", F95ZONE_DDL_NOT_LOGGED_IN},
+        {"{\"status\":\"error\",\"msg\":\"Not a donor\"}", F95ZONE_DDL_NOT_DONOR},
+        {"{\"status\":\"error\",\"msg\":\"Other\"}", F95ZONE_DDL_ERROR},
+        {"{\"status\":\"ok\",\"msg\":{\"files\":{}}}", F95ZONE_DDL_INVALID},
+        {"{\"status\":\"ok\",\"msg\":{\"session\":\"s\",\"files\":{\"A\":{\"B\":{}}}}}",
+         F95ZONE_DDL_INVALID},
+        {"[]", F95ZONE_DDL_INVALID},
+    };
+    for(size_t i = 0; i < ARRAY_LEN(cases); i++) {
+        f95zone_ddl_section_array_reset(sections);
+        json = json_tokener_parse(cases[i].json);
+        CHECK_INT(f95zone_ddl_list(json, sections, session), cases[i].result);
+        json_object_put(json);
+    }
+    f95zone_ddl_section_array_clear(sections);
+    m_string_clear(session);
+}
+
+TEST(ddl_link) {
+    json_object* json = json_tokener_parse(
+        "{\"status\":\"ok\",\"msg\":{\"url\":\"https://dl/x\",\"cookie\":{\"a\":\"1\"}}}");
+    json_object* invalid = json_tokener_parse("{\"status\":\"ok\",\"msg\":{}}");
+    m_string_t url;
+    m_string_init(url);
+    cookie_dict_t cookies;
+    cookie_dict_init(cookies);
+    CHECK(f95zone_ddl_link(json, url, cookies));
+    CHECK_MSTR(url, "https://dl/x");
+    CHECK_INT(cookie_dict_size(cookies), 1);
+    m_string_t key;
+    m_string_init_set_cstr(key, "a");
+    const m_string_t* value = cookie_dict_get(cookies, key);
+    CHECK(value != NULL && m_string_equal_cstr_p(*value, "1"));
+    CHECK(!f95zone_ddl_link(invalid, url, cookies));
+    m_string_clear(key);
+    m_string_clear(url);
+    cookie_dict_clear(cookies);
+    json_object_put(json);
+    json_object_put(invalid);
+}
