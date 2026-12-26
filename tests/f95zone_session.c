@@ -27,11 +27,28 @@ typedef struct {
     server_mode_t mode;
     int32_t count;
     int32_t served;
+    // Notifications endpoint responses in order, the last one repeats
+    const char* const* notifs;
+    size_t notifs_count;
+    size_t notifs_served;
+    // Latest updates pages that say to log in, before the others
+    int32_t logged_out;
 } server_t;
 
 static int32_t server_handler(void* ctx, const char* path, m_string_ptr body) {
-    UNUSED(path);
     server_t* server = ctx;
+    if(server->notifs_count > 0 && strncmp(path, "/direct-messages/popup", 22) == 0) {
+        server->served++;
+        const size_t i = MIN(server->notifs_served++, server->notifs_count - 1);
+        m_string_set_cstr(body, server->notifs[i]);
+        return 200;
+    }
+    if(server->logged_out > 0 && strcmp(path, "/sam/latest_alpha/") == 0) {
+        server->served++;
+        server->logged_out--;
+        m_string_set_cstr(body, LOGGED_OUT_PAGE);
+        return 200;
+    }
     const bool special = server->served++ < server->count;
     m_string_set_cstr(body, "ok");
     if(!special) return 200;
@@ -673,6 +690,185 @@ TEST(free_captcha) {
     CHECK(result.done);
     CHECK_INT(result.error, NET_ERROR_CANCELLED);
     m_string_clear(result.body);
+}
+
+#define NOTIFS_NONE "{\"visitor\":{\"alerts_unviewed\":\"0\",\"conversations_unread\":\"0\"}}"
+#define NOTIFS_UNREAD \
+    "{\"visitor\":{\"alerts_unviewed\":\"1,002\",\"conversations_unread\":\"3\"}}"
+#define NOTIFS_GUEST "{\"status\":\"ok\"}"
+
+static void fixture_notifs(fixture_t* f, const char* const* notifs, size_t count) {
+    plat_mutex_acquire(f->http.mutex, PLAT_TIMEOUT_FOREVER);
+    f->server.notifs = notifs;
+    f->server.notifs_count = count;
+    plat_mutex_release(f->http.mutex);
+}
+
+// Python's check_notifs() on its own: counted as a refresh of one item, without the library
+TEST(notifs_check) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    static const char* const notifs[] = {NOTIFS_UNREAD};
+    fixture_notifs(&f, notifs, ARRAY_LEN(notifs));
+    const uint32_t generation = f.app->refresh.notifs_generation;
+    const bool started = app_notifs_check(f.app);
+    const bool busy = !app_notifs_check(f.app) && !app_refresh(f.app, NULL, 0, 0);
+    const size_t total = f.app->refresh.total;
+    const bool done = WAIT_FOR(f.app, !f.app->refresh.active);
+    const app_refresh_t* refresh = &f.app->refresh;
+
+    CHECK(started);
+    CHECK(busy);
+    CHECK_INT(total, 1);
+    CHECK(done);
+    CHECK(!refresh->failed);
+    CHECK_INT(refresh->progress, 1);
+    CHECK_INT(refresh->notifs_generation, generation + 1);
+    CHECK_INT(refresh->notifs_alerts, 1002);
+    CHECK_INT(refresh->notifs_inbox, 3);
+    CHECK_INT(f.app->settings->last_successful_refresh, 0);
+    CHECK(msgbox_ptr_list_empty_p(f.app->msgboxes));
+    CHECK_STR(m_string_get_cstr(f.http.requests), "/direct-messages/popup?_xfResponseType=json\n");
+    fixture_free(&f);
+}
+
+// After the games when the settings want it, before the refresh counts as successful
+TEST(notifs_after_refresh) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    static const char* const notifs[] = {NOTIFS_NONE};
+    fixture_notifs(&f, notifs, ARRAY_LEN(notifs));
+    const uint32_t generation = f.app->refresh.notifs_generation;
+
+    app_refresh(f.app, NULL, 0, 0);
+    const bool skipped_done = WAIT_FOR(f.app, !f.app->refresh.active);
+    const int32_t skipped_requests = fixture_served(&f);
+
+    f.app->settings->check_notifs = true;
+    app_refresh(f.app, NULL, 0, APP_REFRESH_NO_NOTIFS);
+    const bool no_notifs_done = WAIT_FOR(f.app, !f.app->refresh.active);
+    const int32_t no_notifs_requests = fixture_served(&f);
+
+    f.app->settings->last_successful_refresh = 0;
+    app_refresh(f.app, NULL, 0, 0);
+    const size_t total = f.app->refresh.total;
+    const bool waiting = f.app->refresh.active;
+    const bool not_yet = f.app->settings->last_successful_refresh == 0;
+    const bool done = WAIT_FOR(f.app, !f.app->refresh.active);
+
+    CHECK(skipped_done);
+    CHECK_INT(skipped_requests, 0);
+    CHECK(no_notifs_done);
+    CHECK_INT(no_notifs_requests, 0);
+    CHECK_INT(total, 1);
+    CHECK(waiting);
+    CHECK(not_yet);
+    CHECK(done);
+    CHECK_INT(fixture_served(&f), 1);
+    CHECK_INT(f.app->refresh.progress, 1);
+    // Bumped even without any, so the last popup is replaced
+    CHECK_INT(f.app->refresh.notifs_generation, generation + 1);
+    CHECK(f.app->settings->last_successful_refresh != 0);
+    fixture_free(&f);
+}
+
+// Logged out, it logs in and checks again like Python
+TEST(notifs_login) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    static const char* const notifs[] = {NOTIFS_GUEST, NOTIFS_UNREAD};
+    fixture_notifs(&f, notifs, ARRAY_LEN(notifs));
+    f.server.logged_out = 1;
+    fixture_write(
+        &f,
+        "events.txt",
+        "{\"event\":\"cookie\",\"name\":\"xf_user\",\"value\":\"new\"}\n");
+    fixture_write(&f, "hold", "");
+    app_notifs_check(f.app);
+    const bool done = WAIT_FOR(f.app, !f.app->refresh.active);
+    CHECK(done);
+    CHECK(!f.app->refresh.failed);
+    CHECK_INT(f.app->refresh.notifs_alerts, 1002);
+    CHECK_STR(fixture_cookie_get(&f, "xf_user"), "new");
+    CHECK_STR(
+        m_string_get_cstr(f.http.requests),
+        "/direct-messages/popup?_xfResponseType=json\n/sam/latest_alpha/\n/sam/latest_alpha/\n"
+        "/direct-messages/popup?_xfResponseType=json\n");
+    fixture_free(&f);
+}
+
+// Closing the login window skips it quietly and the refresh still succeeds, like Python
+TEST(notifs_login_closed) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    static const char* const notifs[] = {NOTIFS_GUEST};
+    fixture_notifs(&f, notifs, ARRAY_LEN(notifs));
+    f.server.logged_out = 2;
+    f.app->settings->check_notifs = true;
+    const uint32_t generation = f.app->refresh.notifs_generation;
+    app_refresh(f.app, NULL, 0, 0);
+    const bool done = WAIT_FOR(f.app, !f.app->refresh.active);
+    CHECK(done);
+    CHECK(!f.app->refresh.failed);
+    CHECK(msgbox_ptr_list_empty_p(f.app->msgboxes));
+    CHECK_INT(f.app->refresh.notifs_generation, generation);
+    CHECK(f.app->settings->last_successful_refresh != 0);
+    fixture_free(&f);
+}
+
+// Still no visitor after logging in, or a response that can't be read, fails the refresh
+TEST(notifs_errors) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    static const char* const guest[] = {NOTIFS_GUEST};
+    fixture_notifs(&f, guest, ARRAY_LEN(guest));
+    f.app->settings->check_notifs = true;
+    app_refresh(f.app, NULL, 0, 0);
+    const bool unknown_done = WAIT_FOR(f.app, !f.app->refresh.active);
+    const bool unknown_failed = f.app->refresh.failed;
+    msgbox_t* unknown = app_msgbox_pop(f.app);
+
+    static const char* const broken[] = {"{\"visitor\": {"};
+    fixture_notifs(&f, broken, ARRAY_LEN(broken));
+    app_notifs_check(f.app);
+    const bool broken_done = WAIT_FOR(f.app, !f.app->refresh.active);
+    msgbox_t* invalid = app_msgbox_pop(f.app);
+
+    CHECK(unknown_done);
+    CHECK(unknown_failed);
+    CHECK(unknown != NULL);
+    if(unknown != NULL) {
+        CHECK_STR(m_string_get_cstr(unknown->title), "Notifs check error");
+        CHECK_STR(
+            m_string_get_cstr(unknown->message),
+            "The F95zone notification endpoint returned an unknown response");
+        CHECK(strstr(m_string_get_cstr(unknown->more), "\"status\"") != NULL);
+        msgbox_free(unknown);
+    }
+    CHECK_INT(f.app->settings->last_successful_refresh, 0);
+    CHECK(broken_done);
+    CHECK(f.app->refresh.failed);
+    CHECK(invalid != NULL);
+    if(invalid != NULL) {
+        CHECK_STR(m_string_get_cstr(invalid->title), "Notifs check error");
+        CHECK(strstr(m_string_get_cstr(invalid->more), "Response body:\n{\"visitor\": {") != NULL);
+        msgbox_free(invalid);
+    }
+    fixture_free(&f);
+}
+
+TEST(notifs_cancel) {
+    fixture_t f;
+    fixture_init(&f, SERVER_RATELIMIT, 100);
+    app_notifs_check(f.app);
+    const bool sleeping = WAIT_FOR(f.app, app_f95zone_ratelimited(f.app));
+    app_refresh_cancel(f.app);
+    const bool done = WAIT_FOR(f.app, !f.app->refresh.active);
+    CHECK(sleeping);
+    CHECK(done);
+    CHECK(f.app->refresh.failed);
+    CHECK(msgbox_ptr_list_empty_p(f.app->msgboxes));
+    fixture_free(&f);
 }
 
 #endif

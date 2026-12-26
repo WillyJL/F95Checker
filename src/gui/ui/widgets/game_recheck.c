@@ -3,7 +3,7 @@
 
 void gui_ui_games_recheck(gui_t* gui, game_t* const* games, size_t count) {
     // Python refreshes the whole library when none are selected
-    if(count == 0 || !gui_refresh(gui, games, count, APP_REFRESH_FULL)) {
+    if(count == 0 || !gui_refresh(gui, games, count, APP_REFRESH_FULL | APP_REFRESH_NO_NOTIFS)) {
         return;
     }
     // Python also adds the event to custom games and while already refreshing, though they aren't

@@ -53,6 +53,19 @@ void f95zone_extract_bookmarks(const void* data, size_t size, f95zone_thread_mat
 // Thread of an .url Internet Shortcut file, read like Python's configparser does
 void f95zone_extract_url_shortcut(const char* text, f95zone_thread_match_array_ptr out);
 
+typedef enum : uint8_t {
+    F95ZONE_NOTIFS_OK,
+    // Not logged in, Python logs in and tries again
+    F95ZONE_NOTIFS_NO_VISITOR,
+    F95ZONE_NOTIFS_INVALID,
+} f95zone_notifs_t;
+
+// Unread alerts and direct messages of the notifications popup endpoint, like Python's
+// check_notifs() which reads them from strings with thousands separators
+f95zone_notifs_t f95zone_notifs_parse(json_object* json, int64_t* alerts, int64_t* inbox);
+// Python's text about them, empty when there are none
+void f95zone_notifs_message(int64_t alerts, int64_t inbox, m_string_ptr out);
+
 // Host of an http(s) url, empty if it isn't one
 void f95zone_url_domain(const char* url, m_string_ptr out);
 // On any F95zone domain or subdomain, with a path, like Python

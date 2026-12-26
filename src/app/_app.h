@@ -7,6 +7,10 @@ void app_net_configure(app_t* app);
 net_proxy_t app_net_proxy(proxy_type_t proxy_type);
 
 void app_refresh_init(app_t* app);
+// After the last part of a refresh, including the notifications check
+void app_refresh_end(app_t* app);
+// Checks the notifications as part of the running refresh, which it ends
+void app_notifs_run(app_t* app);
 // After the requests are done
 void app_refresh_free(app_t* app);
 

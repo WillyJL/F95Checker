@@ -55,6 +55,7 @@ gui_t* gui_init(app_t* app) {
     gui->background_mode = gui->app->settings->start_in_background;
     gui->bg_state.paused = false;
     gui->bg_state.refresh_time = 0;
+    gui->bg_state.notifs_time = 0;
     gui->notify = NULL;
     gui->notify_unavailable = false;
 
@@ -105,7 +106,7 @@ void gui_tick(gui_t* gui) {
     // Apply results from other threads before drawing, also while in background
     plat_run_tick();
     gui_window_requests(gui);
-    gui->app->window_hidden = gui_notify_hidden(gui);
+    gui->app->window_hidden = gui->background_mode;
     app_tick(gui->app);
     gui->app->window_x = gui->window_state.screen_pos.x;
     gui->app->window_y = gui->window_state.screen_pos.y;

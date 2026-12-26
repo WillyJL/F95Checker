@@ -347,3 +347,59 @@ void f95zone_extract_url_shortcut(const char* text, f95zone_thread_match_array_p
     }
     m_string_clear(line);
 }
+
+// Like Python's int() after removing "," and ".", surrounding whitespace is fine
+static bool f95zone_notifs_count(json_object* visitor, const char* key, int64_t* out) {
+    json_object* value = json_object_object_get(visitor, key);
+    if(!json_object_is_type(value, json_type_string)) return false;
+    m_string_t digits;
+    m_string_init(digits);
+    for(const char* c = json_object_get_string(value); *c != '\0'; c++) {
+        if(*c != ',' && *c != '.') m_string_push_back(digits, *c);
+    }
+    const char* start = m_string_get_cstr(digits);
+    char* end;
+    errno = 0;
+    const long long count = strtoll(start, &end, 10);
+    bool valid = end != start && errno == 0;
+    while(isspace((uint8_t)*end))
+        end++;
+    valid = valid && *end == '\0';
+    m_string_clear(digits);
+    if(valid) *out = count;
+    return valid;
+}
+
+f95zone_notifs_t f95zone_notifs_parse(json_object* json, int64_t* alerts, int64_t* inbox) {
+    json_object* visitor = json_object_object_get(json, "visitor");
+    if(visitor == NULL) return F95ZONE_NOTIFS_NO_VISITOR;
+    if(!f95zone_notifs_count(visitor, "alerts_unviewed", alerts) ||
+       !f95zone_notifs_count(visitor, "conversations_unread", inbox)) {
+        return F95ZONE_NOTIFS_INVALID;
+    }
+    return F95ZONE_NOTIFS_OK;
+}
+
+void f95zone_notifs_message(int64_t alerts, int64_t inbox, m_string_ptr out) {
+    if(alerts != 0 && inbox != 0) {
+        m_string_printf(
+            out,
+            "You have %" PRId64 " unread notifications!\n(%" PRId64 " alert%s and %" PRId64
+            " direct message%s)",
+            alerts + inbox,
+            alerts,
+            alerts > 1 ? "s" : "",
+            inbox,
+            inbox > 1 ? "s" : "");
+    } else if(alerts != 0) {
+        m_string_printf(out, "You have %" PRId64 " unread alert%s!", alerts, alerts > 1 ? "s" : "");
+    } else if(inbox != 0) {
+        m_string_printf(
+            out,
+            "You have %" PRId64 " unread direct message%s!",
+            inbox,
+            inbox > 1 ? "s" : "");
+    } else {
+        m_string_reset(out);
+    }
+}

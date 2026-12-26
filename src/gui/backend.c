@@ -89,6 +89,7 @@ void gui_backend_process_events(gui_t* gui) {
             gui->background_mode = event.type == SDL_EVENT_WINDOW_HIDDEN;
             if(!gui->background_mode) {
                 gui->bg_state.refresh_time = 0;
+                gui->bg_state.notifs_time = 0;
             }
             PLAT_LOG_T(PFX, "Window %s", gui->background_mode ? "hidden" : "shown");
             gui_tray_update(gui);

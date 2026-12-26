@@ -177,6 +177,8 @@ typedef enum {
     APP_REFRESH_FULL = 1 << 0,
     APP_REFRESH_ARCHIVED = 1 << 1,
     APP_REFRESH_COMPLETED = 1 << 2,
+    // Without the notifications check that follows when the settings want it
+    APP_REFRESH_NO_NOTIFS = 1 << 3,
 } app_refresh_flags_t;
 
 // Checks the games with the F95Checker Cache API, or the whole library without the ones the
@@ -184,6 +186,8 @@ typedef enum {
 // checks every game instead of only changed ones. False if a refresh is already running.
 bool app_refresh(app_t* app, game_t* const* games, size_t count, app_refresh_flags_t flags);
 void app_refresh_cancel(app_t* app);
+// Python's check_notifs() on its own, as a refresh. False if a refresh is already running.
+bool app_notifs_check(app_t* app);
 
 // Like Python, false until the covers have been found
 bool app_game_image_missing(app_t* app, const game_t* game);

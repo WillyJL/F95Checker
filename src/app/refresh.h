@@ -28,7 +28,7 @@ M_ARRAY_DEF(app_image_download_ptr_array, struct app_image_download_t*, M_PTR_OP
 
 typedef struct {
     bool active;
-    // Games done and to do, for the progress bar
+    // Games and the notifications check, done and to do, for the progress bar
     size_t progress;
     size_t total;
     // Refreshing the whole library rather than some games
@@ -36,6 +36,9 @@ typedef struct {
     bool full;
     // Stops at the first error, like Python
     bool failed;
+    // Checking notifications after the games like Python, or on their own
+    bool notifs;
+    bool notifs_running;
     net_request_ptr_array_t requests;
     // Covers of the games full checked
     app_image_download_ptr_array_t downloads;
@@ -57,4 +60,8 @@ typedef struct {
     uint32_t results_generation;
     // Also bumped when a refresh that failed or was cancelled still found updates
     uint32_t updates_generation;
+    // Unread counts of the last notifications check, its generation is bumped when one succeeds
+    int64_t notifs_alerts;
+    int64_t notifs_inbox;
+    uint32_t notifs_generation;
 } app_refresh_t;

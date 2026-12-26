@@ -339,3 +339,80 @@ TEST(url_shortcut) {
     CHECK_MSTR(all, "[123]|[456]||||");
     m_string_clear(all);
 }
+
+static f95zone_notifs_t notifs_parse(const char* data, int64_t* alerts, int64_t* inbox) {
+    json_object* json = json_tokener_parse(data);
+    *alerts = -1;
+    *inbox = -1;
+    const f95zone_notifs_t result = f95zone_notifs_parse(json, alerts, inbox);
+    json_object_put(json);
+    return result;
+}
+
+TEST(notifs_parse) {
+    int64_t alerts;
+    int64_t inbox;
+    CHECK_INT(
+        notifs_parse(
+            "{\"visitor\":{\"alerts_unviewed\":\"1,234\",\"conversations_unread\":\"5.6\"}}",
+            &alerts,
+            &inbox),
+        F95ZONE_NOTIFS_OK);
+    CHECK_INT(alerts, 1234);
+    CHECK_INT(inbox, 56);
+    CHECK_INT(
+        notifs_parse(
+            "{\"visitor\":{\"alerts_unviewed\":\" 0 \",\"conversations_unread\":\"0\"}}",
+            &alerts,
+            &inbox),
+        F95ZONE_NOTIFS_OK);
+    CHECK_INT(alerts, 0);
+    CHECK_INT(notifs_parse("{\"status\":\"ok\"}", &alerts, &inbox), F95ZONE_NOTIFS_NO_VISITOR);
+    CHECK_INT(notifs_parse("[]", &alerts, &inbox), F95ZONE_NOTIFS_NO_VISITOR);
+    // Python reads them as strings
+    CHECK_INT(
+        notifs_parse(
+            "{\"visitor\":{\"alerts_unviewed\":1,\"conversations_unread\":\"0\"}}",
+            &alerts,
+            &inbox),
+        F95ZONE_NOTIFS_INVALID);
+    CHECK_INT(
+        notifs_parse(
+            "{\"visitor\":{\"alerts_unviewed\":\"1a\",\"conversations_unread\":\"0\"}}",
+            &alerts,
+            &inbox),
+        F95ZONE_NOTIFS_INVALID);
+    CHECK_INT(
+        notifs_parse("{\"visitor\":{\"alerts_unviewed\":\"1\"}}", &alerts, &inbox),
+        F95ZONE_NOTIFS_INVALID);
+    CHECK_INT(
+        notifs_parse(
+            "{\"visitor\":{\"alerts_unviewed\":\"\",\"conversations_unread\":\"0\"}}",
+            &alerts,
+            &inbox),
+        F95ZONE_NOTIFS_INVALID);
+}
+
+TEST(notifs_message) {
+    m_string_t text;
+    m_string_init_set_cstr(text, "old");
+    f95zone_notifs_message(0, 0, text);
+    CHECK_STR(m_string_get_cstr(text), "");
+    f95zone_notifs_message(1, 0, text);
+    CHECK_STR(m_string_get_cstr(text), "You have 1 unread alert!");
+    f95zone_notifs_message(3, 0, text);
+    CHECK_STR(m_string_get_cstr(text), "You have 3 unread alerts!");
+    f95zone_notifs_message(0, 1, text);
+    CHECK_STR(m_string_get_cstr(text), "You have 1 unread direct message!");
+    f95zone_notifs_message(0, 2, text);
+    CHECK_STR(m_string_get_cstr(text), "You have 2 unread direct messages!");
+    f95zone_notifs_message(1, 1, text);
+    CHECK_STR(
+        m_string_get_cstr(text),
+        "You have 2 unread notifications!\n(1 alert and 1 direct message)");
+    f95zone_notifs_message(2, 3, text);
+    CHECK_STR(
+        m_string_get_cstr(text),
+        "You have 5 unread notifications!\n(2 alerts and 3 direct messages)");
+    m_string_clear(text);
+}

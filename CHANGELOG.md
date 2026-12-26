@@ -22,6 +22,7 @@
   - Desktop notifications are sent over D-Bus directly on Linux instead of through a separate background process
   - Playtime of games still running when closing is saved, instead of losing up to a minute of it
   - The integrated browser gets the F95zone cookies and proxy password through a pipe instead of its command line, where other programs could read them
+  - Requests that hit a Cloudflare captcha at the same time share a single prompt to solve it, instead of one each
   - Covers are stored in a folder for each game, so finding them stays fast with large libraries. Going back to the Python version after this downloads covers again, and custom covers set by hand would need to be set again
 - While games are selected, clicking a game only changes the selection, so buttons and checkboxes can't be pressed by accident (by @WillyJL)
 - In kanban view, shift click selects a range within the same column, and the arrows in the info popup go through that column's games (by @WillyJL)
@@ -35,6 +36,7 @@
 - The reason why the browser extension install buttons are disabled is shown when hovering them (by @WillyJL)
 - Search boxes in the tag highlight preferences and the tab icon picker keep what is typed in them, and tag search ignores case (by @WillyJL)
 - The RPC server error lists each common cause on its own line (by @WillyJL)
+- The next refresh time in the tray menu is correct while notifications are also checked in background mode (by @WillyJL)
 - Picking an executable starts in the most similar type, developer and game subfolders, instead of only considering the alphabetically last folder at each level (by @WillyJL)
 
 ### Removed:

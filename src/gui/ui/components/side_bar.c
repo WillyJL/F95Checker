@@ -298,10 +298,9 @@ static void gui_ui_side_bar_refresh_context(gui_t* gui) {
         return;
     }
     const settings_t* settings = gui->app->settings;
-    // TODO: notifs check and update check
-    ImGui_BeginDisabled(true);
-    ImGui_Selectable(mdi_bell_badge_outline " Check notifs");
-    ImGui_EndDisabled();
+    if(ImGui_Selectable(mdi_bell_badge_outline " Check notifs")) {
+        gui_notifs_check(gui);
+    }
     if(ImGui_Selectable(mdi_reload_alert " Full Refresh")) {
         gui_refresh(gui, NULL, 0, APP_REFRESH_FULL);
     }

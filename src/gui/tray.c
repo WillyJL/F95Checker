@@ -137,16 +137,17 @@ bool gui_tray_init(gui_t* gui) {
 
 // The time of day like Python, so it doesn't go stale while the menu is open
 static void gui_tray_update_next_refresh(gui_t* gui) {
-    if(gui->tray_state.prev_refresh_time == gui->bg_state.refresh_time) {
+    const timestamp_t next = gui_background_next(gui);
+    if(gui->tray_state.prev_refresh_time == next) {
         return;
     }
-    gui->tray_state.prev_refresh_time = gui->bg_state.refresh_time;
+    gui->tray_state.prev_refresh_time = next;
 
     m_string_set_cstr(gui->tray_state.next_refresh_str, "Next Refresh: ");
     if(gui->bg_state.paused) {
         m_string_cat_cstr(gui->tray_state.next_refresh_str, "Paused");
-    } else if(gui->bg_state.refresh_time != 0) {
-        const time_t refresh_time = gui->bg_state.refresh_time;
+    } else if(next != 0) {
+        const time_t refresh_time = next;
         struct tm date = *localtime(&refresh_time);
         char time_str[16];
         strftime(time_str, sizeof(time_str), "%H:%M", &date);

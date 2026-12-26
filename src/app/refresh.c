@@ -57,6 +57,8 @@ void app_refresh_init(app_t* app) {
     refresh->library = false;
     refresh->full = false;
     refresh->failed = false;
+    refresh->notifs = false;
+    refresh->notifs_running = false;
     net_request_ptr_array_init(refresh->requests);
     app_image_download_ptr_array_init(refresh->downloads);
     refresh->full_checks = 0;
@@ -71,6 +73,9 @@ void app_refresh_init(app_t* app) {
     game_id_set_init(refresh->missing_threads);
     refresh->results_generation = 0;
     refresh->updates_generation = 0;
+    refresh->notifs_alerts = 0;
+    refresh->notifs_inbox = 0;
+    refresh->notifs_generation = 0;
 }
 
 void app_refresh_free(app_t* app) {
@@ -97,9 +102,19 @@ static void app_refresh_request_done(app_t* app, net_request_t* request) {
     }
 }
 
-static void app_refresh_finish(app_t* app) {
+void app_refresh_end(app_t* app) {
     app_refresh_t* refresh = &app->refresh;
     refresh->active = false;
+    refresh->notifs = false;
+    refresh->notifs_running = false;
+    if(!refresh->failed && refresh->library) {
+        app->settings->last_successful_refresh = time(NULL);
+        app_setting_changed(app, DB_SETTINGS_COLUMN_last_successful_refresh);
+    }
+}
+
+static void app_refresh_finish(app_t* app) {
+    app_refresh_t* refresh = &app->refresh;
     const bool new_updates = !app_updates_empty_p(refresh->pending_updates);
     for each(const app_updates_itref_t*, update, app_updates_t, refresh->pending_updates) {
         app_updates_set_at(refresh->updates, update->key, update->value);
@@ -113,6 +128,7 @@ static void app_refresh_finish(app_t* app) {
             refresh->updates_generation++;
         }
         PLAT_LOG_D(PFX, "Failed%s", new_updates ? ", showing updates" : "");
+        app_refresh_end(app);
         return;
     }
 
@@ -130,15 +146,16 @@ static void app_refresh_finish(app_t* app) {
         app_api_errors_size(refresh->api_errors),
         game_id_set_size(refresh->missing_threads));
 
-    // TODO: check notifications after the games, like Python
-    if(refresh->library) {
-        app->settings->last_successful_refresh = time(NULL);
-        app_setting_changed(app, DB_SETTINGS_COLUMN_last_successful_refresh);
+    if(refresh->notifs) {
+        app_notifs_run(app);
+        return;
     }
+    app_refresh_end(app);
 }
 
 static void app_refresh_maybe_finish(app_t* app) {
-    if(app->refresh.active && net_request_ptr_array_empty_p(app->refresh.requests) &&
+    if(app->refresh.active && !app->refresh.notifs_running &&
+       net_request_ptr_array_empty_p(app->refresh.requests) &&
        app_image_download_ptr_array_empty_p(app->refresh.downloads)) {
         app_refresh_finish(app);
     }
@@ -395,8 +412,10 @@ bool app_refresh(app_t* app, game_t* const* games, size_t count, app_refresh_fla
     refresh->library = count == 0;
     refresh->full = flags & APP_REFRESH_FULL;
     refresh->failed = false;
+    refresh->notifs = !(flags & APP_REFRESH_NO_NOTIFS) && app->settings->check_notifs;
+    refresh->notifs_running = false;
     refresh->progress = 0;
-    refresh->total = 0;
+    refresh->total = refresh->notifs ? 1 : 0;
     net_limit_set(refresh->full_limit, app->settings->max_connections, 0);
 
     // Chunks of game ids, each one a fast check
@@ -434,7 +453,12 @@ bool app_refresh(app_t* app, game_t* const* games, size_t count, app_refresh_fla
     if(fast != NULL) {
         app_refresh_submit_fast(app, fast);
     }
-    PLAT_LOG_D(PFX, "Started for %zu games%s", refresh->total, refresh->full ? ", full" : "");
+    PLAT_LOG_D(
+        PFX,
+        "Started for %zu games%s%s",
+        refresh->total - refresh->notifs,
+        refresh->full ? ", full" : "",
+        refresh->notifs ? ", then notifications" : "");
 
     // Nothing to check still finishes, like Python
     app_refresh_maybe_finish(app);
@@ -442,6 +466,8 @@ bool app_refresh(app_t* app, game_t* const* games, size_t count, app_refresh_fla
 }
 
 void app_refresh_cancel(app_t* app) {
+    // Before cancelling, requests that aren't in flight end the refresh right away
+    app->refresh.failed = app->refresh.active;
     for each(net_request_t**, request, net_request_ptr_array_t, app->refresh.requests) {
         net_cancel(*request);
     }
@@ -449,7 +475,6 @@ void app_refresh_cancel(app_t* app) {
         app_image_download_cancel(*download);
     }
     app_f95zone_cancel_refresh(app);
-    app->refresh.failed = app->refresh.active;
 }
 
 void app_refresh_updates_clear(app_t* app) {
