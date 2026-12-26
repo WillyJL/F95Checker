@@ -84,7 +84,5 @@ extern const side_bar_section_t side_bar_files;
 extern const side_bar_section_t side_bar_data;
 
 float32_t gui_ui_side_bar_right_width(gui_t* gui);
-// Disables rows of features that aren't ported yet
-bool gui_ui_side_bar_todo(gui_t* gui);
 // Whether each word of the query is in one of the texts, ignoring case. Texts can be NULL.
 bool gui_ui_side_bar_search_match(const char* query, const char* const* texts, size_t count);

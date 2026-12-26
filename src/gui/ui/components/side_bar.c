@@ -27,11 +27,6 @@ float32_t gui_ui_side_bar_right_width(gui_t* gui) {
     return gui_ui_size(gui, 90.0f);
 }
 
-bool gui_ui_side_bar_todo(gui_t* gui) {
-    UNUSED(gui);
-    return true;
-}
-
 static bool gui_ui_side_bar_contains(const char* text, const char* word, size_t len) {
     for(const char* t = text; *t != '\0'; t++) {
         size_t i = 0;
