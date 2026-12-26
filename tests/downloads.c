@@ -76,6 +76,21 @@ TEST(archive_extension) {
     CHECK(downloads_archive_extension("") == NULL);
 }
 
+TEST(file_name) {
+    m_string_t out;
+    m_string_init(out);
+    CHECK(downloads_file_name("Game-1.0.zip", out));
+    CHECK_MSTR(out, "Game-1.0.zip");
+    CHECK(downloads_file_name("../../.bashrc", out));
+    CHECK_MSTR(out, ".bashrc");
+    CHECK(downloads_file_name("C:\\Windows\\game.exe", out));
+    CHECK_MSTR(out, "game.exe");
+    CHECK(!downloads_file_name("dir/..", out));
+    CHECK(!downloads_file_name("dir/", out));
+    CHECK(!downloads_file_name("", out));
+    m_string_clear(out);
+}
+
 TEST(sha1) {
     plat_path_t* dir = test_temp_dir_init();
     plat_path_t* path = write_in(dir, "file", "hello", 5);

@@ -93,6 +93,7 @@ app_t* app_init(plat_path_t* data_dir) {
     app_net_configure(app);
     app_f95zone_init(app);
     app_search_init(app);
+    app_ddl_init(app);
     app_refresh_init(app);
     app_images_init(app);
     return app;
@@ -108,6 +109,7 @@ void app_free(app_t* app) {
     jobs_free(app->jobs);
     app_f95zone_free(app);
     app_search_free(app);
+    app_ddl_free(app);
     app_downloads_free(app);
     app_launches_free(app);
     app_temp_files_cleanup(app);

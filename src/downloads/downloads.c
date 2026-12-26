@@ -71,6 +71,17 @@ const char* downloads_archive_extension(const char* name) {
     return NULL;
 }
 
+bool downloads_file_name(const char* name, m_string_ptr out) {
+    const char* start = name;
+    for(const char* c = name; *c != '\0'; c++) {
+        if(*c == '/' || *c == '\\') start = c + 1;
+    }
+    m_string_set_cstr(out, start);
+    m_string_strim(out);
+    return !m_string_empty_p(out) && !m_string_equal_cstr_p(out, ".") &&
+           !m_string_equal_cstr_p(out, "..");
+}
+
 bool downloads_sha1(
     plat_path_t* path,
     downloads_cancelled_t cancelled,

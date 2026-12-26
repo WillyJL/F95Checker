@@ -40,6 +40,10 @@ typedef struct {
     size_t lists_count;
     // Latest Updates searches that say to log in, before the results
     int32_t search_logged_out;
+    // Donor DDL endpoint responses in order, the last one repeats
+    const char* const* ddl;
+    size_t ddl_count;
+    size_t ddl_served;
 } server_t;
 
 static int32_t server_handler(void* ctx, const char* path, m_string_ptr body) {
@@ -67,6 +71,16 @@ static int32_t server_handler(void* ctx, const char* path, m_string_ptr body) {
                 "{\"status\":\"ok\",\"msg\":{\"data\":[{\"title\":\"Found\",\"creator\":"
                 "\"Dev\",\"thread_id\":42}]}}");
         }
+        return 200;
+    }
+    if(server->ddl_count > 0 && strcmp(path, "/sam/dddl.php?raw=1") == 0) {
+        server->served++;
+        const size_t i = MIN(server->ddl_served++, server->ddl_count - 1);
+        m_string_set_cstr(body, server->ddl[i]);
+        return 200;
+    }
+    if(strncmp(path, "/files/", 7) == 0) {
+        m_string_set_cstr(body, "file content");
         return 200;
     }
     if(strncmp(path, "/watched/threads?", 17) == 0) {
@@ -1323,6 +1337,189 @@ TEST(refresh_cancel_captcha) {
     CHECK(prompted);
     CHECK(ended);
     CHECK(gone);
+    fixture_free(&f);
+}
+
+#define DDL_LIST                                                                               \
+    "{\"status\":\"ok\",\"msg\":{\"session\":\"s 1\",\"files\":{\"[SPOILER=Win]\":{\"Game\":{" \
+    "\"file_id\":\"f1\",\"filename\":\"../game.txt\",\"size\":12,\"date\":\"2024-03-05\","     \
+    "\"hash\":\"87758871F598E1A3B4679953589AE2F57A0BB43C\"}}}}}"
+
+static void fixture_ddl(fixture_t* f, const char* const* ddl, size_t count) {
+    plat_mutex_acquire(f->http.mutex, PLAT_TIMEOUT_FOREVER);
+    f->server.ddl = ddl;
+    f->server.ddl_count = count;
+    plat_mutex_release(f->http.mutex);
+}
+
+TEST(ddl_list) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    static const char* const ddl[] = {DDL_LIST};
+    fixture_ddl(&f, ddl, ARRAY_LEN(ddl));
+    app_ddl_list(f.app, 42);
+    const bool loading = app_ddl_state(f.app) == APP_DDL_LOADING;
+    const bool done = WAIT_FOR(f.app, app_ddl_state(f.app) != APP_DDL_LOADING);
+    CHECK(loading);
+    CHECK(done);
+    CHECK_INT(app_ddl_state(f.app), APP_DDL_DONE);
+    CHECK_INT(f95zone_ddl_section_array_size(*app_ddl_sections(f.app)), 1);
+    CHECK(strstr(m_string_get_cstr(f.http.heads), "POST /sam/dddl.php?raw=1 ") != NULL);
+    fixture_free(&f);
+}
+
+// Logs in once like Python, then tries again
+TEST(ddl_login) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    static const char* const ddl[] = {"{\"status\":\"error\",\"msg\":\"Not logged in\"}", DDL_LIST};
+    fixture_ddl(&f, ddl, ARRAY_LEN(ddl));
+    f.server.logged_out = 1;
+    fixture_write(
+        &f,
+        "events.txt",
+        "{\"event\":\"cookie\",\"name\":\"xf_user\",\"value\":\"new\"}\n");
+    app_ddl_list(f.app, 42);
+    const bool done = WAIT_FOR(f.app, app_ddl_state(f.app) == APP_DDL_DONE);
+    m_string_t configs;
+    m_string_init(configs);
+    fixture_configs(&f, configs);
+    CHECK(done);
+    CHECK(strstr(m_string_get_cstr(configs), "Login to F95zone") != NULL);
+    m_string_clear(configs);
+    fixture_free(&f);
+}
+
+// Not logging in closes the popup like Python
+TEST(ddl_login_failed) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    static const char* const ddl[] = {"{\"status\":\"error\",\"msg\":\"Not logged in\"}"};
+    fixture_ddl(&f, ddl, ARRAY_LEN(ddl));
+    // Python checks the login again after the window
+    f.server.logged_out = 2;
+    app_ddl_list(f.app, 42);
+    const bool closed = WAIT_FOR(f.app, app_ddl_state(f.app) == APP_DDL_CLOSED);
+    CHECK(closed);
+    fixture_free(&f);
+}
+
+TEST(ddl_not_donor) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    static const char* const ddl[] = {
+        "{\"status\":\"error\",\"msg\":\"Not a donor\"}",
+        "{\"status\":\"error\",\"msg\":\"Other\"}",
+    };
+    fixture_ddl(&f, ddl, ARRAY_LEN(ddl));
+    app_ddl_list(f.app, 42);
+    const bool message = WAIT_FOR(f.app, app_ddl_state(f.app) == APP_DDL_MESSAGE);
+    const bool no_error = msgbox_ptr_list_empty_p(f.app->msgboxes);
+    CHECK(message);
+    CHECK(no_error);
+    CHECK_STR(app_ddl_message(f.app), "You don't have access to F95zone Donor DDL Service!");
+    app_ddl_list(f.app, 42);
+    const bool failed = WAIT_FOR(f.app, app_ddl_state(f.app) == APP_DDL_FAILED);
+    msgbox_t* msgbox = app_msgbox_pop(f.app);
+    CHECK(failed);
+    CHECK(msgbox != NULL);
+    if(msgbox != NULL) {
+        CHECK_MSTR(msgbox->title, "F95zone API error");
+        msgbox_free(msgbox);
+    }
+    fixture_free(&f);
+}
+
+typedef struct {
+    bool done;
+    m_string_t url;
+} ddl_link_t;
+
+static void ddl_link_done(app_t* app, void* ctx, const char* url, const cookie_dict_t cookies) {
+    UNUSED(app);
+    UNUSED(cookies);
+    ddl_link_t* link = ctx;
+    link->done = true;
+    m_string_set_cstr(link->url, url != NULL ? url : "(null)");
+}
+
+TEST(ddl_download) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    char link[256];
+    snprintf(
+        link,
+        sizeof(link),
+        "{\"status\":\"ok\",\"msg\":{\"url\":\"%s/files/game.txt\",\"cookie\":{\"dl\":\"1\"}}}",
+        m_string_get_cstr(f.host));
+    const char* const ddl[] = {DDL_LIST, link};
+    fixture_ddl(&f, ddl, ARRAY_LEN(ddl));
+    plat_path_t* downloads = fixture_path(&f, "Downloads");
+    plat_path_set(f.app->settings->downloads_dir[PLAT_OS], plat_path_cstr(downloads));
+    game_t* game = app_game_create(f.app, 42);
+    m_string_set_cstr(game->name, "Tom & Jerry's Very Long Game Name: The Sequel");
+    app_ddl_list(f.app, 42);
+    const bool listed = WAIT_FOR(f.app, app_ddl_state(f.app) == APP_DDL_DONE);
+    CHECK(listed);
+    const f95zone_ddl_section_t* section = f95zone_ddl_section_array_get(
+        *app_ddl_sections(f.app),
+        0);
+    const f95zone_ddl_file_t* file = f95zone_ddl_file_array_get((*section)->files, 0);
+
+    // Copying gets the link only
+    ddl_link_t copied = {.done = false};
+    m_string_init(copied.url);
+    app_ddl_link(f.app, file, ddl_link_done, &copied);
+    const bool linked = WAIT_FOR(f.app, copied.done);
+    const char* heads = m_string_get_cstr(f.http.heads);
+    CHECK(linked);
+    m_string_t expected;
+    m_string_init_printf(expected, "%s/files/game.txt", m_string_get_cstr(f.host));
+    CHECK_STR(m_string_get_cstr(copied.url), m_string_get_cstr(expected));
+    m_string_clear(expected);
+    m_string_clear(copied.url);
+
+    app_ddl_download(f.app, game, file);
+    app_download_t* download = app_download_find(f.app, "42/../game.txt");
+    CHECK(download != NULL);
+    CHECK_INT(download->state, APP_DOWNLOAD_PREPARING);
+    // Only once
+    app_ddl_download(f.app, game, file);
+    CHECK_INT(app_download_ptr_array_size(f.app->downloads), 1);
+    const bool done = WAIT_FOR(f.app, download->state == APP_DOWNLOAD_STOPPED);
+    heads = m_string_get_cstr(f.http.heads);
+    CHECK(done);
+    CHECK_MSTR(download->error, "");
+    CHECK_MSTR(download->name, "game.txt");
+    // Python's clean_str(game.name)[:32], and the file name can't leave it
+    plat_path_join(downloads, "Tom and Jerrys Very Long Game Na/game.txt");
+    CHECK_STR(plat_path_cstr(download->path), plat_path_cstr(downloads));
+    CHECK(plat_path_is_file(downloads));
+    CHECK(strstr(heads, "GET /files/game.txt ") != NULL);
+    CHECK(strstr(heads, "\r\nCookie: dl=1\r\n") != NULL);
+    plat_path_free(downloads);
+    fixture_free(&f);
+}
+
+// It's forgotten when the link can't be had
+TEST(ddl_download_link_failed) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    static const char* const ddl[] = {DDL_LIST, "{\"status\":\"error\",\"msg\":\"Expired\"}"};
+    fixture_ddl(&f, ddl, ARRAY_LEN(ddl));
+    game_t* game = app_game_create(f.app, 42);
+    app_ddl_list(f.app, 42);
+    const bool listed = WAIT_FOR(f.app, app_ddl_state(f.app) == APP_DDL_DONE);
+    CHECK(listed);
+    const f95zone_ddl_section_t* section = f95zone_ddl_section_array_get(
+        *app_ddl_sections(f.app),
+        0);
+    app_ddl_download(f.app, game, f95zone_ddl_file_array_get((*section)->files, 0));
+    const bool removed = WAIT_FOR(f.app, app_download_ptr_array_empty_p(f.app->downloads));
+    msgbox_t* msgbox = app_msgbox_pop(f.app);
+    CHECK(removed);
+    CHECK(msgbox != NULL);
+    if(msgbox != NULL) msgbox_free(msgbox);
     fixture_free(&f);
 }
 

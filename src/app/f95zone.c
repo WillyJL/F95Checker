@@ -753,3 +753,13 @@ void app_f95zone_free(app_t* app) {
     app_f95zone_login_waiters_clear(f95zone->login_waiters);
     free(f95zone);
 }
+
+void app_f95zone_escape(const char* text, m_string_ptr out) {
+    for(const char* c = text; *c != '\0'; c++) {
+        if(isalnum((uint8_t)*c) || strchr("-._~", *c) != NULL) {
+            m_string_push_back(out, *c);
+        } else {
+            m_string_cat_printf(out, "%%%02X", (uint8_t)*c);
+        }
+    }
+}

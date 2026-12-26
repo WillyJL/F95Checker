@@ -135,17 +135,6 @@ static void app_search_done(app_t* app, void* ctx, net_response_t* response) {
     search->state = APP_SEARCH_DONE;
 }
 
-// For a query parameter, unlike net's escaping of whole urls
-static void app_search_escape(const char* text, m_string_ptr out) {
-    for(const char* c = text; *c != '\0'; c++) {
-        if(isalnum((uint8_t)*c) || strchr("-._~", *c) != NULL) {
-            m_string_push_back(out, *c);
-        } else {
-            m_string_cat_printf(out, "%%%02X", (uint8_t)*c);
-        }
-    }
-}
-
 static void app_search_submit(app_t* app, bool do_login) {
     app_search_t* search = app->search;
     m_string_t url;
@@ -155,7 +144,7 @@ static void app_search_submit(app_t* app, bool do_login) {
         app_f95zone_host(app),
         app_search_categories[search->category],
         search->creator ? "creator" : "search");
-    app_search_escape(m_string_get_cstr(search->query), url);
+    app_f95zone_escape(m_string_get_cstr(search->query), url);
     m_string_cat_printf(
         url,
         "&sort=" APP_SEARCH_SORT "&rows=%d&_=%lld",

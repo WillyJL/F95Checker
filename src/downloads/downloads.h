@@ -12,6 +12,10 @@ void downloads_size_format(float64_t num, bool whole, m_string_ptr out);
 // ignores case.
 const char* downloads_archive_extension(const char* name);
 
+// Last part of a file name from a server, so it stays in the folder it's saved to unlike Python.
+// False if there's nothing usable.
+bool downloads_file_name(const char* name, m_string_ptr out);
+
 // Returns true to stop
 typedef bool (*downloads_cancelled_t)(void* ctx);
 

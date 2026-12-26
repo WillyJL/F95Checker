@@ -44,6 +44,7 @@ typedef struct app_launches_t app_launches_t;
 
 typedef struct app_f95zone_t app_f95zone_t;
 typedef struct app_search_t app_search_t;
+typedef struct app_ddl_t app_ddl_t;
 typedef struct app_f95zone_request_t app_f95zone_request_t;
 
 typedef enum : uint8_t {
@@ -197,6 +198,7 @@ typedef struct app_t {
     const char* f95zone_host;
     app_f95zone_t* f95zone;
     app_search_t* search;
+    app_ddl_t* ddl;
     // The integrated browser, NULL for the one next to the executable, tests point it elsewhere
     const char* webview_exe;
     // Closed with the app unless detached
@@ -467,6 +469,37 @@ app_search_state_t app_search_state(app_t* app);
 // What was really searched for
 const char* app_search_query(app_t* app);
 const f95zone_search_result_array_t* app_search_results(app_t* app);
+
+typedef enum : uint8_t {
+    APP_DDL_NONE,
+    APP_DDL_LOADING,
+    APP_DDL_DONE,
+    // Can't be used, app_ddl_message() says why
+    APP_DDL_MESSAGE,
+    // The user was told why
+    APP_DDL_FAILED,
+    // It needed a login which wasn't done, Python closes the popup then
+    APP_DDL_CLOSED,
+} app_ddl_state_t;
+
+// Python's ddl_file_list() for a thread, logging in once if needed. Replaces the last list.
+void app_ddl_list(app_t* app, game_id_t id);
+app_ddl_state_t app_ddl_state(app_t* app);
+const char* app_ddl_message(app_t* app);
+// Of the last list, valid until the next one
+const f95zone_ddl_section_array_t* app_ddl_sections(app_t* app);
+
+// The url is NULL when it failed, the user was told why
+typedef void (
+    *app_ddl_link_done_t)(app_t* app, void* ctx, const char* url, const cookie_dict_t cookies);
+// Python's ddl_file_link() for a file of the last list
+void app_ddl_link(app_t* app, const f95zone_ddl_file_t* file, app_ddl_link_done_t done, void* ctx);
+// Opens the link of a file of the last list in the browser
+void app_ddl_open(app_t* app, const f95zone_ddl_file_t* file);
+// Python's id of the download of a file
+void app_ddl_download_id(game_id_t id, const f95zone_ddl_file_t* file, m_string_ptr out);
+// Downloads a file of the last list into a folder for the game, like Python
+void app_ddl_download(app_t* app, const game_t* game, const f95zone_ddl_file_t* file);
 
 // Replaces all cookies, like Python's db.update_cookies()
 void app_cookies_set(app_t* app, const cookie_dict_t cookies);
