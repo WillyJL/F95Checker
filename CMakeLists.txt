@@ -318,6 +318,31 @@ target_link_libraries(${CORE} shlex)
 add_subdirectory(lib/sqlite3 EXCLUDE_FROM_ALL)
 target_link_libraries(${CORE} sqlite3)
 
+# Integrated browser, its own executable next to the main one (see src/webview/qt/webview.cpp).
+# Optional, the rest of the app works without it.
+find_package(Qt6 QUIET COMPONENTS Widgets Network WebEngineWidgets WebChannel)
+set(webview_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/webview/qt/webview.cpp")
+if(Qt6_FOUND)
+    set(WEBVIEW ${PROJECT_NAME}-webview)
+    add_executable(${WEBVIEW} ${webview_sources})
+    set_target_properties(${WEBVIEW} PROPERTIES AUTOMOC ON CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+    target_compile_options(${WEBVIEW} PRIVATE "-Wall" "-Wextra" "-Werror")
+    target_link_libraries(${WEBVIEW} Qt6::Widgets Qt6::Network Qt6::WebEngineWidgets Qt6::WebChannel)
+    file(GLOB webview_icon_font CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/materialdesignicons-webfont.*.?tf")
+    set(webview_resources
+        "${CMAKE_CURRENT_SOURCE_DIR}/browser/integrated.js"
+        "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/icon.png"
+        "${webview_icon_font}"
+    )
+    set_source_files_properties("${webview_icon_font}" PROPERTIES QT_RESOURCE_ALIAS icons.ttf)
+    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/browser/integrated.js" PROPERTIES QT_RESOURCE_ALIAS integrated.js)
+    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/icon.png" PROPERTIES QT_RESOURCE_ALIAS icon.png)
+    qt_add_resources(${WEBVIEW} webview PREFIX /webview FILES ${webview_resources})
+    add_dependencies(${PROJECT_NAME} ${WEBVIEW})
+else()
+    message(STATUS "Qt6 WebEngine not found, the integrated browser won't be built")
+endif()
+
 # Run targets
 add_custom_target(run
     COMMAND ./${PROJECT_NAME} "$<$<CONFIG:Debug>:--log-level=debug>"
@@ -337,11 +362,11 @@ add_custom_target(gdb
 add_custom_target(
     format
     DEPENDS basis-format c7zip-format dcimgui-format plat-format shlex-format
-    COMMAND clang-format -i -- ${sources} ${test_sources}
+    COMMAND clang-format -i -- ${sources} ${test_sources} ${webview_sources}
 )
 # Check that formatting is correct
 add_custom_target(
     lint
     DEPENDS basis-lint c7zip-lint dcimgui-lint plat-lint shlex-lint
-    COMMAND clang-format -n -Werror -- ${sources} ${test_sources}
+    COMMAND clang-format -n -Werror -- ${sources} ${test_sources} ${webview_sources}
 )
