@@ -1,5 +1,7 @@
 #include "../_ui.h"
 
+#include "gui/images.h"
+
 #if PLAT_OS != PLAT_OS_WINDOWS
 #include <sys/utsname.h>
 #endif
@@ -94,16 +96,31 @@ static void gui_ui_about_versions(gui_t* gui) {
 #endif
 }
 
-// TODO: draw the logo once textures can be made, the space is kept for it
 static void gui_ui_about_logo(gui_t* gui, float32_t size) {
     const ImVec2 min = ImGui_GetCursorScreenPos();
-    ImDrawList_AddRectFilledEx(
-        ImGui_GetWindowDrawList(),
-        min,
-        (ImVec2){min.x + size, min.y + size},
-        ImGui_GetColorU32(ImGuiCol_FrameBg),
-        gui_ui_size(gui, gui->app->settings->style_corner_radius),
-        ImDrawFlags_RoundCornersAll);
+    const ImVec2 max = {min.x + size, min.y + size};
+    const float32_t rounding = gui_ui_size(gui, gui->app->settings->style_corner_radius);
+    SDL_GPUTexture* logo = gui_images_logo(gui);
+    if(logo != NULL) {
+        ImDrawList_AddImageRounded(
+            ImGui_GetWindowDrawList(),
+            (ImTextureRef){._TexID = (ImTextureID)(uintptr_t)logo},
+            min,
+            max,
+            (ImVec2){0.0f, 0.0f},
+            (ImVec2){1.0f, 1.0f},
+            IM_COL32_WHITE,
+            rounding,
+            ImDrawFlags_RoundCornersAll);
+    } else {
+        ImDrawList_AddRectFilledEx(
+            ImGui_GetWindowDrawList(),
+            min,
+            max,
+            ImGui_GetColorU32(ImGuiCol_FrameBg),
+            rounding,
+            ImDrawFlags_RoundCornersAll);
+    }
     ImGui_Dummy((ImVec2){size, size});
 }
 

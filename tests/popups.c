@@ -1,6 +1,8 @@
 #define TEST_SUITE "popups"
 #include "gui_env.h"
 
+#include "gui/icons.h"
+
 #include <dcimgui/dcimgui_internal.h>
 
 typedef struct {
@@ -358,6 +360,7 @@ TEST(tag_highlights) {
 TEST(about) {
     gui_env_t env;
     gui_env_init(&env, popups_env_draw);
+    gui_icons_init(&env.gui);
     gui_ui_about_open(&env.gui);
     popups_env_frames(&env);
     const bool opened = gui_ui_popup_is_open(&env.gui, "about");
@@ -372,12 +375,23 @@ TEST(about) {
     }
     const bool fits = popup != NULL && popup->Size.x <= env.gui.io->DisplaySize.x;
 
+    // With the logo, which is any texture but the font atlas when headless
+    SDL_GPUTexture* logo = gui_images_logo(&env.gui);
+    bool drew_logo = false;
+    for(int32_t i = 0; popup != NULL && i < popup->DrawList->CmdBuffer.Size; i++) {
+        const ImDrawCmd* cmd = &popup->DrawList->CmdBuffer.Data[i];
+        drew_logo |= logo != NULL && cmd->ElemCount > 0 &&
+                     cmd->TexRef._TexID == (ImTextureID)(uintptr_t)logo;
+    }
+
     gui_env_key(&env, ImGuiKey_Escape);
     popups_env_frames(&env);
     const bool closed = !gui_ui_popup_is_open(&env.gui, "about");
     gui_env_free(&env);
+    gui_icons_free(&env.gui);
     CHECK(opened);
     CHECK(fits);
+    CHECK(drew_logo);
     CHECK(closed);
 }
 

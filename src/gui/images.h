@@ -31,6 +31,9 @@ gui_image_status_t gui_images_use_preview(
     const char** error);
 SDL_GPUTexture* gui_images_texture_preview(gui_t* gui, game_id_t id, size_t index, ImVec2* size);
 
+// The app's square logo, uploaded when first used. NULL if that failed.
+SDL_GPUTexture* gui_images_logo(gui_t* gui);
+
 // After drawing a frame: unloads the ones not used, then uploads decoded ones within a time budget
 void gui_images_tick(gui_t* gui);
 // While hidden, nothing is drawn

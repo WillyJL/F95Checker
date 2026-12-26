@@ -60,6 +60,9 @@ struct gui_images_t {
     size_t decoding;
     images_gpu_formats_t gpu;
     gui_images_gifs_t* gifs;
+    // Uploaded when first shown, only tried once
+    SDL_GPUTexture* logo;
+    bool logo_tried;
 };
 
 // Outlives the image if it's unloaded meanwhile
@@ -90,6 +93,8 @@ void gui_images_init(gui_t* gui) {
     gui_image_ptr_array_init(gui->images->queued);
     gui->images->decoding = 0;
     gui->images->gpu = (images_gpu_formats_t){};
+    gui->images->logo = NULL;
+    gui->images->logo_tried = false;
     gui->images->gifs = malloc(sizeof(gui_images_gifs_t));
     const size_t gifs = (size_t)MAX(gui->app->settings->image_decode_gif_max, 1);
     *gui->images->gifs = (gui_images_gifs_t){
@@ -187,6 +192,9 @@ void gui_images_free(gui_t* gui) {
     gui_image_dict_clear(gui->images->images);
     gui_image_ptr_array_clear(gui->images->queued);
     gui_images_gifs_release(gui->images->gifs);
+    if(gui->images->logo != NULL && gui->window_gpu != NULL) {
+        SDL_ReleaseGPUTexture(gui->window_gpu, gui->images->logo);
+    }
     free(gui->images);
 }
 
@@ -620,6 +628,33 @@ static SDL_GPUTexture* gui_images_upload_frame(
     // Released once the upload is done
     SDL_ReleaseGPUTransferBuffer(gui->window_gpu, transfer);
     return texture;
+}
+
+SDL_GPUTexture* gui_images_logo(gui_t* gui) {
+    const SDL_Surface* surface = gui->icons.logo;
+    if(surface == NULL || gui->images->logo_tried) return gui->images->logo;
+    gui->images->logo_tried = true;
+    uint8_t* pixels = surface->pixels;
+    const images_frames_t frames = {
+        .width = (uint32_t)surface->w,
+        .height = (uint32_t)surface->h,
+        .pixels = IMAGES_PIXELS_RGBA32,
+        .frames = &pixels,
+        .frame_size = (size_t)surface->w * (size_t)surface->h * 4,
+        .count = 1,
+    };
+    SDL_GPUCommandBuffer* command_buffer = NULL;
+    SDL_GPUCopyPass* copy_pass = NULL;
+    if(gui->window_gpu != NULL) {
+        command_buffer = SDL_AcquireGPUCommandBuffer(gui->window_gpu);
+        copy_pass = SDL_BeginGPUCopyPass(command_buffer);
+    }
+    gui->images->logo = gui_images_upload_frame(gui, copy_pass, &frames, 0);
+    if(command_buffer != NULL) {
+        SDL_EndGPUCopyPass(copy_pass);
+        SDL_SubmitGPUCommandBuffer(command_buffer);
+    }
+    return gui->images->logo;
 }
 
 static void gui_images_upload(gui_t* gui) {
