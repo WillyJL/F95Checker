@@ -4,6 +4,8 @@
 
 #include "app/_app.h"
 
+#include <dcimgui/dcimgui_internal.h>
+
 static void f95zone_env_draw(gui_env_t* env) {
     gui_ui_f95zone(&env->gui);
     gui_ui_popups(&env->gui);
@@ -48,6 +50,47 @@ TEST(search) {
     }
     gui_env_free(&env);
     CHECK(opened);
+}
+
+static int32_t search_handler(void* ctx, const char* path, m_string_ptr body) {
+    UNUSED(ctx);
+    if(strncmp(path, "/sam/latest_alpha/latest_data.php?", 34) != 0) return 404;
+    m_string_set_cstr(
+        body,
+        "{\"status\":\"ok\",\"msg\":{\"data\":[{\"title\":\"Found\",\"creator\":"
+        "\"Dev\",\"thread_id\":42}]}}");
+    return 200;
+}
+
+TEST(search_keeps_size) {
+    gui_env_t env;
+    gui_env_init(&env, f95zone_env_draw);
+    http_server_t http;
+    http_server_init(&http, search_handler, NULL);
+    m_string_t host;
+    m_string_init_printf(host, "http://127.0.0.1:%d", http.port);
+    env.app->f95zone_host = m_string_get_cstr(host);
+    app_f95zone_set_waits(env.app, 5000, 120000, 0);
+
+    gui_ui_search_open(&env.gui, "game");
+    bool found = false;
+    for(int32_t i = 0; i < 2000 && !found; i++) {
+        plat_run_tick();
+        gui_env_frame(&env);
+        found = app_search_state(env.app) == APP_SEARCH_DONE;
+    }
+    gui_env_frames(&env, 4);
+    const ImGuiWindow* window = ImGui_GetCurrentContext()->OpenPopupStack.Data[0].Window;
+    const ImVec2 size = window->Size;
+    gui_env_frames(&env, 4);
+    const ImVec2 later = window->Size;
+
+    gui_env_free(&env);
+    http_server_free(&http);
+    m_string_clear(host);
+    CHECK(found);
+    CHECK_FLOAT(later.x, size.x);
+    CHECK_FLOAT(later.y, size.y);
 }
 
 static int32_t ddl_handler(void* ctx, const char* path, m_string_ptr body) {

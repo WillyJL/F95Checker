@@ -267,6 +267,10 @@ static bool gui_ui_search_content(gui_t* gui, void* ctx) {
     for each(const f95zone_search_result_t*, result, f95zone_search_result_array_t, *results) {
         gui_ui_search_result(gui, result);
     }
+    // ImGui_EndGroup() includes the whole last item, and results span the available width, so the
+    // popup would get wider every frame
+    ImGui_SameLineEx(0.0f, 0.0f);
+    ImGui_Dummy((ImVec2){0.0f, 0.0f});
     return false;
 }
 
