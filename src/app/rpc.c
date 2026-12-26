@@ -61,11 +61,33 @@ static json_object* app_rpc_settings(app_t* app) {
     return settings;
 }
 
+// Escapes everything past ASCII like Python's json.dumps(), the integrated browser's script reads
+// the body as bytes (atob()), so raw UTF-8 would come out as one symbol per byte
 static void app_rpc_send_json(rpc_request_t* request, json_object* json) {
-    const char* text = json_object_to_json_string_ext(json, JSON_C_TO_STRING_PLAIN);
-    request->content_type = "application/json";
-    m_bstring_push_back_bytes(request->response, strlen(text), text);
+    m_string_t text;
+    m_string_init_set_cstr(text, json_object_to_json_string_ext(json, JSON_C_TO_STRING_PLAIN));
     json_object_put(json);
+    m_string_t ascii;
+    m_string_init(ascii);
+    m_string_it_t it;
+    for(m_string_it(it, text); !m_string_end_p(it); m_string_next(it)) {
+        m_string_unicode_t u = m_string_get_cref(it);
+        if(u < 0x80) {
+            m_string_push_back(ascii, (char)u);
+            continue;
+        }
+        if(u == M_STRING_UNICODE_ERROR || u > 0x10FFFF) u = 0xFFFD;
+        if(u > 0xFFFF) {
+            u -= 0x10000;
+            m_string_cat_printf(ascii, "\\u%04x\\u%04x", 0xD800 + (u >> 10), 0xDC00 + (u & 0x3FF));
+        } else {
+            m_string_cat_printf(ascii, "\\u%04x", u);
+        }
+    }
+    request->content_type = "application/json";
+    m_bstring_push_back_bytes(request->response, m_string_size(ascii), m_string_get_cstr(ascii));
+    m_string_clear(ascii);
+    m_string_clear(text);
 }
 
 // The URLs of the threads to add, false if the body isn't a list of strings

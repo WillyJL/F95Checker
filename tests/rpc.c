@@ -280,7 +280,7 @@ TEST(app_games) {
     m_string_set_cstr(tab->icon, "T");
     tab->color = (ImColor4){1.0f, 0.5f, 0.0f, 1.0f};
     app_games_move_to_tab(f.app, &tabbed, 1, tab);
-    m_string_set_cstr(tabbed->notes, "Some \"notes\"");
+    m_string_set_cstr(tabbed->notes, "Some \"notes\" \u00e9\U000F0024");
     app_game_create(f.app, 2);
     f.app->settings->default_tab_is_new = true;
 
@@ -302,12 +302,22 @@ TEST(app_games) {
     }
     json_object_put(games);
     const bool json = has(response, "Content-Type: application/json\r\n");
+    // Only ASCII like Python's json.dumps(), the integrated browser reads the body as bytes
+    const bool escaped = has(response, "Some \\\"notes\\\" \\u00e9\\udb80\\udc24\"");
+    bool ascii = true;
+    for(size_t i = 0; i < m_string_size(response); i++) {
+        ascii = ascii && (uint8_t)m_string_get_char(response, i) < 0x80;
+    }
     m_string_clear(response);
     app_fixture_free(&f);
 
     CHECK(json);
+    CHECK(escaped);
+    CHECK(ascii);
     // 127.5 is truncated like Python
-    CHECK_MSTR(seen, "1,T,#ff7f00ff,Some \"notes\"|2," mdi_alert_decagram ",#FD5555,|");
+    CHECK_MSTR(
+        seen,
+        "1,T,#ff7f00ff,Some \"notes\" \u00e9\U000F0024|2," mdi_alert_decagram ",#FD5555,|");
     m_string_clear(seen);
 }
 
