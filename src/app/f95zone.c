@@ -336,9 +336,14 @@ void app_f95zone_cancel_refresh(app_t* app) {
     app_f95zone_request_array_clear(requests);
 }
 
-void app_f95zone_set_waits(app_t* app, int32_t ratelimit_step_ms, int32_t captcha_timeout_ms) {
+void app_f95zone_set_waits(
+    app_t* app,
+    int32_t ratelimit_step_ms,
+    int32_t captcha_timeout_ms,
+    int32_t forum_interval_ms) {
     app->f95zone->ratelimit_step_ms = ratelimit_step_ms;
     app->f95zone->captcha_timeout_ms = captcha_timeout_ms;
+    net_limit_set(app->f95zone->forum_limit, 0, forum_interval_ms);
 }
 
 // Like Python, also when forum requests queue up for its limit of one a second

@@ -403,3 +403,61 @@ void f95zone_notifs_message(int64_t alerts, int64_t inbox, m_string_ptr out) {
         m_string_reset(out);
     }
 }
+
+// Python fails on rows without a link, here they're skipped
+static void f95zone_list_link(
+    const html_node_t* node,
+    const char* selector,
+    const char* attr,
+    m_string_ptr href,
+    f95zone_thread_match_array_ptr out) {
+    const html_node_t* link = selector != NULL ? html_node_select_one(node, selector) : node;
+    if(link != NULL && html_node_attr(link, attr, href)) {
+        f95zone_extract_thread_matches(m_string_get_cstr(href), out);
+    }
+}
+
+bool f95zone_list_threads(
+    const void* data,
+    size_t size,
+    f95zone_list_t list,
+    f95zone_thread_match_array_ptr out) {
+    html_t* html = html_init(data, size);
+    if(html == NULL) return false;
+    // Python fails without it, here it's the end like a page without threads
+    const html_node_t* content = html_select_one(html, ".p-body-pageContent");
+    html_node_array_t rows;
+    html_node_array_init(rows);
+    m_string_t href;
+    m_string_init(href);
+    const html_node_t* container = NULL;
+    switch(list) {
+    case F95ZONE_LIST_NEW:
+        if(content != NULL) html_node_select_all(content, ".f95wg-row", rows);
+        for each(const html_node_t**, row, html_node_array_t, rows) {
+            const html_node_t* title = html_node_select_one(*row, ".f95wg-row-title");
+            if(title != NULL) f95zone_list_link(title, "a", "href", href, out);
+        }
+        break;
+    case F95ZONE_LIST_WATCHED:
+        container = content != NULL ? html_node_select_one(content, ".structItemContainer") : NULL;
+        if(container != NULL) html_node_select_all(container, ".structItem-title", rows);
+        for each(const html_node_t**, title, html_node_array_t, rows) {
+            f95zone_list_link(*title, NULL, "uix-href", href, out);
+        }
+        break;
+    case F95ZONE_LIST_BOOKMARKS:
+        container = content != NULL ? html_node_select_one(content, ".listPlain") : NULL;
+        if(container != NULL) html_node_select_all(container, ".contentRow-title", rows);
+        for each(const html_node_t**, title, html_node_array_t, rows) {
+            f95zone_list_link(*title, "a", "href", href, out);
+        }
+        break;
+    }
+    // Python goes on while the container is there, here also only while it has threads
+    const bool more = !html_node_array_empty_p(rows);
+    m_string_clear(href);
+    html_node_array_clear(rows);
+    html_free(html);
+    return more;
+}

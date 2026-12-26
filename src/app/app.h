@@ -276,6 +276,9 @@ void app_refresh_updates_clear(app_t* app);
 // end up in app->imports
 void app_import_bookmarks(app_t* app, const char* path);
 void app_import_url_shortcut(app_t* app, const char* path);
+// Python's import_f95_watched() and import_f95_bookmarks(), as a refresh after checking the login.
+// False if a refresh is already running.
+bool app_import_f95zone(app_t* app, bool bookmarks);
 
 // Starts or stops the server for the browser extensions to match rpc_enabled, telling the user
 // when it can't start like Python

@@ -1,5 +1,7 @@
 #include "_side_bar.h"
 
+#include "gui/background.h"
+
 static ImVec2 gui_ui_side_bar_text_box_size(gui_t* gui) {
     return (ImVec2){
         MIN(gui_ui_size(gui, 600.0f), gui->io->DisplaySize.x * 0.6f),
@@ -224,6 +226,14 @@ static void gui_ui_side_bar_import_bookmarks(gui_t* gui) {
         NULL);
 }
 
+static void gui_ui_side_bar_import_f95zone_watched(gui_t* gui) {
+    gui_import_f95zone(gui, false);
+}
+
+static void gui_ui_side_bar_import_f95zone_bookmarks(gui_t* gui) {
+    gui_import_f95zone(gui, true);
+}
+
 static void gui_ui_side_bar_import_url_shortcut(gui_t* gui) {
     gui_ui_file_picker_open(
         gui,
@@ -243,18 +253,17 @@ static const side_bar_row_t rows[] = {
         .button = "Paste",
         .action = gui_ui_side_bar_import_links_open,
     },
-    // TODO: F95zone watched and bookmarks need the F95zone session
     {
         .type = SIDE_BAR_ROW_BUTTON,
         .label = "F95zone watched:",
         .button = "Import",
-        .disabled = gui_ui_side_bar_todo,
+        .action = gui_ui_side_bar_import_f95zone_watched,
     },
     {
         .type = SIDE_BAR_ROW_BUTTON,
         .label = "F95zone bookmarks:",
         .button = "Import",
-        .disabled = gui_ui_side_bar_todo,
+        .action = gui_ui_side_bar_import_f95zone_bookmarks,
     },
     {
         .type = SIDE_BAR_ROW_BUTTON,

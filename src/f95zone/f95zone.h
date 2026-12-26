@@ -66,6 +66,22 @@ f95zone_notifs_t f95zone_notifs_parse(json_object* json, int64_t* alerts, int64_
 // Python's text about them, empty when there are none
 void f95zone_notifs_message(int64_t alerts, int64_t inbox, m_string_ptr out);
 
+typedef enum : uint8_t {
+    // The new tab of watched threads or bookmarks
+    F95ZONE_LIST_NEW,
+    // The games and other tabs of watched threads
+    F95ZONE_LIST_WATCHED,
+    F95ZONE_LIST_BOOKMARKS,
+} f95zone_list_t;
+
+// Threads on a page of the watched threads or bookmarks, like Python's imports. False when the
+// page has none, after the last one.
+bool f95zone_list_threads(
+    const void* data,
+    size_t size,
+    f95zone_list_t list,
+    f95zone_thread_match_array_ptr out);
+
 // Host of an http(s) url, empty if it isn't one
 void f95zone_url_domain(const char* url, m_string_ptr out);
 // On any F95zone domain or subdomain, with a path, like Python

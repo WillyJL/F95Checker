@@ -28,6 +28,14 @@ bool gui_notifs_check(gui_t* gui) {
     return true;
 }
 
+bool gui_import_f95zone(gui_t* gui, bool bookmarks) {
+    if(!app_import_f95zone(gui->app, bookmarks)) {
+        return false;
+    }
+    gui_refresh_started(gui, false);
+    return true;
+}
+
 timestamp_t gui_background_next(gui_t* gui) {
     const timestamp_t refresh = gui->bg_state.refresh_time;
     const timestamp_t notifs = gui->bg_state.notifs_time;

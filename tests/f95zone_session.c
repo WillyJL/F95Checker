@@ -35,6 +35,9 @@ typedef struct {
     int32_t logged_out;
     // For thread pages
     const char* page;
+    // Watched threads and bookmarks pages by path, pairs of path and body, others are empty
+    const char* const* lists;
+    size_t lists_count;
 } server_t;
 
 static int32_t server_handler(void* ctx, const char* path, m_string_ptr body) {
@@ -43,6 +46,14 @@ static int32_t server_handler(void* ctx, const char* path, m_string_ptr body) {
         server->served++;
         const size_t i = MIN(server->notifs_served++, server->notifs_count - 1);
         m_string_set_cstr(body, server->notifs[i]);
+        return 200;
+    }
+    if(strncmp(path, "/watched/threads?", 17) == 0) {
+        server->served++;
+        m_string_set_cstr(body, "<div class=\"p-body-pageContent\"></div>");
+        for(size_t i = 0; i + 1 < server->lists_count; i += 2) {
+            if(strcmp(path, server->lists[i]) == 0) m_string_set_cstr(body, server->lists[i + 1]);
+        }
         return 200;
     }
     if(server->page != NULL && strncmp(path, "/threads/", 9) == 0) {
@@ -124,7 +135,7 @@ static void fixture_init(fixture_t* f, server_mode_t mode, int32_t count) {
     m_string_init_printf(f->host, "http://127.0.0.1:%d", f->http.port);
     f->app->f95zone_host = m_string_get_cstr(f->host);
     f->app->window_hidden = false;
-    app_f95zone_set_waits(f->app, 5000, 120000);
+    app_f95zone_set_waits(f->app, 5000, 120000, 0);
 
     f->webview = fixture_path(f, "webview.sh");
     f->configs = fixture_path(f, "configs.txt");
@@ -266,6 +277,7 @@ static void login_done(app_t* app, void* ctx, app_f95zone_login_t result) {
 TEST(user_agent) {
     fixture_t f;
     fixture_init(&f, SERVER_OK, 0);
+    app_f95zone_set_waits(f.app, 5000, 120000, 1000);
     fixture_cookie(&f, "xf_user", "1,abc");
     result_t sam;
     result_t first;
@@ -340,7 +352,7 @@ TEST(user_agent_missing) {
 TEST(ratelimit) {
     fixture_t f;
     fixture_init(&f, SERVER_RATELIMIT, 2);
-    app_f95zone_set_waits(f.app, 20, 120000);
+    app_f95zone_set_waits(f.app, 20, 120000, 0);
     result_t result;
     result_init(&result);
     fixture_get(&f, "/sam/latest_alpha/", false, &result);
@@ -367,7 +379,7 @@ TEST(ratelimit) {
 TEST(ratelimit_gives_up) {
     fixture_t f;
     fixture_init(&f, SERVER_RATELIMIT_PAGE, 100);
-    app_f95zone_set_waits(f.app, 1, 120000);
+    app_f95zone_set_waits(f.app, 1, 120000, 0);
     result_t result;
     result_init(&result);
     fixture_get(&f, "/sam/latest_alpha/", false, &result);
@@ -481,7 +493,7 @@ TEST(captcha_cancel) {
 TEST(captcha_timeout) {
     fixture_t f;
     fixture_init(&f, SERVER_CAPTCHA, 2);
-    app_f95zone_set_waits(f.app, 5000, 100);
+    app_f95zone_set_waits(f.app, 5000, 100, 0);
     fixture_write(
         &f,
         "events.txt",
@@ -988,6 +1000,157 @@ TEST(browser_html_skipped) {
     CHECK(checked);
     CHECK(rechecked);
     CHECK(not_opened);
+}
+
+#define LIST_NEW_ROW(href)                                                                     \
+    "<div class=\"f95wg-row\"><div class=\"f95wg-row-title\"><a href=\"" href "\">T</a></div>" \
+    "</div>"
+#define LIST_PAGE(rows) "<div class=\"p-body-pageContent\">" rows "</div>"
+
+static void fixture_lists(fixture_t* f, const char* const* lists, size_t count) {
+    plat_mutex_acquire(f->http.mutex, PLAT_TIMEOUT_FOREVER);
+    f->server.lists = lists;
+    f->server.lists_count = count;
+    plat_mutex_release(f->http.mutex);
+}
+
+// Python's import_f95_watched(): every page of each tab, then added with a summary
+TEST(import_watched) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    static const char* const lists[] = {
+        "/watched/threads?tab=new&src=watched&hide_seen=0&page=1",
+        LIST_PAGE(LIST_NEW_ROW("/threads/a.1/")),
+        "/watched/threads?tab=new&src=watched&hide_seen=0&page=2",
+        LIST_PAGE(LIST_NEW_ROW("/threads/b.2/")),
+        "/watched/threads?tab=games&unread=0&page=1",
+        LIST_PAGE(
+            "<div class=\"structItemContainer\"><div class=\"structItem-title\" "
+            "uix-href=\"/threads/c.3/\"></div></div>"),
+        "/watched/threads?tab=other&unread=0&page=1",
+        LIST_PAGE(
+            "<div class=\"structItemContainer\"><div class=\"structItem-title\" "
+            "uix-href=\"/threads/1/\"></div></div>"),
+    };
+    fixture_lists(&f, lists, ARRAY_LEN(lists));
+    const bool started = app_import_f95zone(f.app, false);
+    const bool busy = !app_import_f95zone(f.app, true);
+    const bool done = WAIT_FOR(f.app, !f.app->refresh.active);
+    m_string_t ids;
+    m_string_init(ids);
+    bool force_summary = false;
+    const size_t imports = app_import_list_size(f.app->imports);
+    if(imports == 1) {
+        const app_import_t* import = app_import_list_front(f.app->imports);
+        force_summary = (*import)->force_summary;
+        for each(f95zone_thread_match_t*, thread, f95zone_thread_match_array_t, (*import)->threads) {
+            m_string_cat_printf(ids, "%d,", (*thread)->id);
+        }
+    }
+
+    CHECK(started);
+    CHECK(busy);
+    CHECK(done);
+    CHECK(!f.app->refresh.failed);
+    CHECK(msgbox_ptr_list_empty_p(f.app->msgboxes));
+    CHECK_INT(imports, 1);
+    CHECK(force_summary);
+    // Duplicates are left to adding them, like Python
+    CHECK_STR(m_string_get_cstr(ids), "1,2,3,1,");
+    CHECK_INT(f.app->refresh.progress, 8);
+    CHECK_INT(f.app->refresh.total, 8);
+    CHECK_STR(
+        m_string_get_cstr(f.http.requests),
+        "/sam/latest_alpha/\n"
+        "/watched/threads?tab=new&src=watched&hide_seen=0&page=1\n"
+        "/watched/threads?tab=new&src=watched&hide_seen=0&page=2\n"
+        "/watched/threads?tab=new&src=watched&hide_seen=0&page=3\n"
+        "/watched/threads?tab=games&unread=0&page=1\n"
+        "/watched/threads?tab=games&unread=0&page=2\n"
+        "/watched/threads?tab=other&unread=0&page=1\n"
+        "/watched/threads?tab=other&unread=0&page=2\n");
+    m_string_clear(ids);
+    fixture_free(&f);
+}
+
+TEST(import_bookmarks) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    static const char* const lists[] = {
+        "/watched/threads?tab=bookmarks&page=1",
+        LIST_PAGE(
+            "<ol class=\"listPlain\"><li><div class=\"contentRow-title\">"
+            "<a href=\"/threads/x.5/post-6\">P</a></div></li></ol>"),
+    };
+    fixture_lists(&f, lists, ARRAY_LEN(lists));
+    app_import_f95zone(f.app, true);
+    const bool done = WAIT_FOR(f.app, !f.app->refresh.active);
+    const size_t imports = app_import_list_size(f.app->imports);
+    CHECK(done);
+    CHECK_INT(imports, 1);
+    CHECK_STR(
+        m_string_get_cstr(f.http.requests),
+        "/sam/latest_alpha/\n"
+        "/watched/threads?tab=new&src=bookmarked&hide_seen=0&page=1\n"
+        "/watched/threads?tab=bookmarks&page=1\n"
+        "/watched/threads?tab=bookmarks&page=2\n");
+    fixture_free(&f);
+}
+
+TEST(import_empty) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    app_import_f95zone(f.app, true);
+    const bool done = WAIT_FOR(f.app, !f.app->refresh.active);
+    msgbox_t* msgbox = app_msgbox_pop(f.app);
+    CHECK(done);
+    CHECK(!f.app->refresh.failed);
+    CHECK(app_import_list_empty_p(f.app->imports));
+    CHECK(msgbox != NULL);
+    if(msgbox != NULL) {
+        CHECK_STR(m_string_get_cstr(msgbox->title), "No threads");
+        CHECK_STR(
+            m_string_get_cstr(msgbox->message),
+            "Your F95zone bookmark list contains no valid threads to import!");
+        msgbox_free(msgbox);
+    }
+    fixture_free(&f);
+}
+
+// Stops at the first error page, and quietly when not logged in, like Python
+TEST(import_errors) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    static const char* const lists[] = {
+        "/watched/threads?tab=new&src=watched&hide_seen=0&page=1",
+        "<body data-template=\"error\"><div class=\"p-body-pageContent\"><div "
+        "class=\"blockMessage\">Oops</div></div></body>",
+    };
+    fixture_lists(&f, lists, ARRAY_LEN(lists));
+    app_import_f95zone(f.app, false);
+    const bool error_done = WAIT_FOR(f.app, !f.app->refresh.active);
+    const bool error_failed = f.app->refresh.failed;
+    msgbox_t* msgbox = app_msgbox_pop(f.app);
+    const int32_t error_served = fixture_served(&f);
+
+    f.server.logged_out = 2;
+    app_import_f95zone(f.app, false);
+    const bool login_done = WAIT_FOR(f.app, !f.app->refresh.active);
+    const int32_t login_served = fixture_served(&f) - error_served;
+
+    CHECK(error_done);
+    CHECK(error_failed);
+    CHECK(msgbox != NULL);
+    if(msgbox != NULL) {
+        CHECK_STR(m_string_get_cstr(msgbox->title), "F95zone forum error");
+        msgbox_free(msgbox);
+    }
+    CHECK_INT(error_served, 2);
+    CHECK(login_done);
+    CHECK_INT(login_served, 2);
+    CHECK(msgbox_ptr_list_empty_p(f.app->msgboxes));
+    CHECK(app_import_list_empty_p(f.app->imports));
+    fixture_free(&f);
 }
 
 #endif

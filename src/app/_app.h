@@ -54,8 +54,13 @@ void app_f95zone_free(app_t* app);
 const char* app_f95zone_host(app_t* app);
 // Cancels the requests of refresh tasks
 void app_f95zone_cancel_refresh(app_t* app);
-// For tests, instead of Python's 5 seconds more for each ratelimit retry and 2 minutes for captchas
-void app_f95zone_set_waits(app_t* app, int32_t ratelimit_step_ms, int32_t captcha_timeout_ms);
+// For tests, instead of Python's 5 seconds more for each ratelimit retry, 2 minutes for captchas
+// and a second between forum requests
+void app_f95zone_set_waits(
+    app_t* app,
+    int32_t ratelimit_step_ms,
+    int32_t captcha_timeout_ms,
+    int32_t forum_interval_ms);
 
 // Opens it as is, without browser_html
 void app_open_webpage_url(app_t* app, const char* url);

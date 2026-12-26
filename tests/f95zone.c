@@ -416,3 +416,67 @@ TEST(notifs_message) {
         "You have 5 unread notifications!\n(2 alerts and 3 direct messages)");
     m_string_clear(text);
 }
+
+static bool list_threads(const char* page, f95zone_list_t list, m_string_ptr ids) {
+    f95zone_thread_match_array_t threads;
+    f95zone_thread_match_array_init(threads);
+    const bool more = f95zone_list_threads(page, strlen(page), list, threads);
+    m_string_reset(ids);
+    for each(f95zone_thread_match_t*, thread, f95zone_thread_match_array_t, threads) {
+        m_string_cat_printf(ids, "%d,", (*thread)->id);
+    }
+    f95zone_thread_match_array_clear(threads);
+    return more;
+}
+
+// Like Python's F95zone watched and bookmarks imports
+TEST(list_threads) {
+    m_string_t ids;
+    m_string_init(ids);
+
+    CHECK(list_threads(
+        "<div class=\"p-body-pageContent\">"
+        "<div class=\"f95wg-row\"><div class=\"f95wg-row-title\">"
+        "<a href=\"/threads/game.12/unread\">Game</a><a href=\"/threads/99/\">x</a></div></div>"
+        "<div class=\"f95wg-row\"><div class=\"f95wg-row-title\">No link</div></div>"
+        "<div class=\"f95wg-row\"><div class=\"f95wg-row-title\">"
+        "<a href=\"https://f95zone.to/threads/34/\">Other</a></div></div>"
+        "</div>"
+        "<div class=\"f95wg-row\"><div class=\"f95wg-row-title\">"
+        "<a href=\"/threads/56/\">Outside</a></div></div>",
+        F95ZONE_LIST_NEW,
+        ids));
+    CHECK_STR(m_string_get_cstr(ids), "12,34,");
+    CHECK(!list_threads("<div class=\"p-body-pageContent\"></div>", F95ZONE_LIST_NEW, ids));
+    CHECK_STR(m_string_get_cstr(ids), "");
+
+    CHECK(list_threads(
+        "<div class=\"p-body-pageContent\"><div class=\"structItemContainer\">"
+        "<div class=\"structItem-title\" uix-href=\"/threads/a.1/\"><a href=\"/threads/9/\">A</a>"
+        "</div><div class=\"structItem-title\" uix-href=\"/threads/2/page-3\">B</div>"
+        "</div></div>",
+        F95ZONE_LIST_WATCHED,
+        ids));
+    CHECK_STR(m_string_get_cstr(ids), "1,2,");
+    CHECK(!list_threads(
+        "<div class=\"p-body-pageContent\"><div class=\"structItemContainer\"> </div></div>",
+        F95ZONE_LIST_WATCHED,
+        ids));
+    CHECK(!list_threads("<div class=\"p-body-pageContent\"></div>", F95ZONE_LIST_WATCHED, ids));
+    CHECK(!list_threads("<html>Error</html>", F95ZONE_LIST_WATCHED, ids));
+
+    CHECK(list_threads(
+        "<div class=\"p-body-pageContent\"><ol class=\"listPlain\">"
+        "<li><div class=\"contentRow-title\"><a href=\"/threads/7/post-8\">Post</a></div></li>"
+        "<li><div class=\"contentRow-title\"><a href=\"/members/x.5/\">Member</a></div></li>"
+        "</ol></div>",
+        F95ZONE_LIST_BOOKMARKS,
+        ids));
+    CHECK_STR(m_string_get_cstr(ids), "7,");
+    CHECK(!list_threads(
+        "<div class=\"p-body-pageContent\"><ol class=\"listPlain\"></ol></div>",
+        F95ZONE_LIST_BOOKMARKS,
+        ids));
+
+    m_string_clear(ids);
+}
