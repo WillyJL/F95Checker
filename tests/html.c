@@ -63,3 +63,55 @@ TEST(broken_markup) {
     CHECK(html_select_one(html, "p") != NULL);
     html_free(html);
 }
+
+// Within an element, like BeautifulSoup's find() and find_all()
+TEST(node_select) {
+    html_t* html = parse(
+        "<div class='row'><span class='t'><a href='/1'>one</a><a href='/x'>x</a></span></div>"
+        "<div class='row'><span class='t'><a href='/2'>two</a></span></div>"
+        "<span class='t'><a href='/3'>outside</a></span>");
+    html_node_array_t rows;
+    html_node_array_init(rows);
+    html_node_select_all((const html_node_t*)html_select_one(html, "body"), ".row", rows);
+    m_string_t hrefs;
+    m_string_init(hrefs);
+    m_string_t value;
+    m_string_init(value);
+    for each(const html_node_t**, row, html_node_array_t, rows) {
+        const html_node_t* link = html_node_select_one(*row, ".t a");
+        if(link != NULL && html_node_attr(link, "href", value)) {
+            m_string_cat_printf(hrefs, "%s ", m_string_get_cstr(value));
+        }
+    }
+    const size_t count = html_node_array_size(rows);
+    const bool missing = !html_node_attr(*html_node_array_get(rows, 0), "href", value);
+    // Only descendants, not the element itself
+    const bool self = html_node_select_one(*html_node_array_get(rows, 0), ".row") == NULL;
+    html_node_array_clear(rows);
+    m_string_clear(value);
+    html_free(html);
+
+    CHECK_INT(count, 2);
+    CHECK_MSTR(hrefs, "/1 /2 ");
+    m_string_clear(hrefs);
+    CHECK(missing);
+    CHECK(self);
+}
+
+TEST(absolute_urls) {
+    html_t* html = parse(
+        "<a href='/threads/1/'>a</a><img src='//cdn.example.com/x.png' data-x='/y'>"
+        "<a href='https://other.com/'>b</a><a href='rel'>c</a>");
+    html_absolute_urls(html, "https://f95zone.to");
+    m_string_t out;
+    m_string_init(out);
+    html_serialize(html, out);
+    html_free(html);
+    CHECK(strstr(m_string_get_cstr(out), "href=\"https://f95zone.to/threads/1/\"") != NULL);
+    CHECK(strstr(m_string_get_cstr(out), "src=\"https://cdn.example.com/x.png\"") != NULL);
+    CHECK(strstr(m_string_get_cstr(out), "data-x=\"https://f95zone.to/y\"") != NULL);
+    CHECK(strstr(m_string_get_cstr(out), "href=\"https://other.com/\"") != NULL);
+    CHECK(strstr(m_string_get_cstr(out), "href=\"rel\"") != NULL);
+    CHECK(strncmp(m_string_get_cstr(out), "<html>", 6) == 0);
+    m_string_clear(out);
+}
