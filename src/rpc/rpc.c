@@ -346,6 +346,11 @@ static plat_thread_result_t rpc_thread(void* ctx) {
     while(!atomic_load(&rpc->quit)) {
         plat_socket_t* client = plat_socket_accept(rpc->listener, RPC_POLL_MS);
         if(client == NULL) continue;
+        // Woken up to quit
+        if(atomic_load(&rpc->quit)) {
+            plat_socket_close(client);
+            break;
+        }
         // One at a time like Python's TCPServer, requests are small and handled quickly
         rpc_serve(rpc, client);
         plat_socket_close(client);
@@ -377,7 +382,10 @@ uint16_t rpc_port(rpc_t* rpc) {
 
 void rpc_free(rpc_t* rpc) {
     atomic_store(&rpc->quit, true);
+    // Without waiting for the poll to time out
+    plat_socket_t* wakeup = plat_socket_connect_local(rpc_port(rpc));
     plat_thread_join(rpc->thread, NULL, PLAT_TIMEOUT_FOREVER);
+    if(wakeup != NULL) plat_socket_close(wakeup);
     plat_socket_close(rpc->listener);
     free(rpc);
     PLAT_LOG_D(PFX, "Server stopped");

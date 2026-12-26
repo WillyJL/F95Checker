@@ -234,6 +234,20 @@ TEST(free_pending) {
     CHECK(closed);
 }
 
+// Stopping doesn't wait for the server's poll to time out
+TEST(free_quick) {
+    const plat_time_ms_t start = plat_time_get_mono_ms();
+    for(int32_t i = 0; i < 3; i++) {
+        rpc_t* rpc = rpc_init(0, handler, NULL, NULL);
+        CHECK(rpc != NULL);
+        // Waiting for connections by now
+        plat_time_sleep_ms(20);
+        rpc_free(rpc);
+    }
+    // 60 of them sleeping, polls would add 80 each
+    CHECK(plat_time_get_mono_ms() - start < 150);
+}
+
 TEST(port_in_use) {
     fixture_t f;
     fixture_init(&f);
