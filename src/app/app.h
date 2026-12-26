@@ -2,6 +2,7 @@
 
 #include "browser/browser.h"
 #include "db/db.h"
+#include "downloads/speed.h"
 #include "f95zone/f95zone.h"
 #include "game/game.h"
 #include "images/layout.h"
@@ -74,9 +75,7 @@ typedef struct {
     int64_t progress;
     // -1 while unknown
     int64_t total;
-    // Monotonic seconds of the start and the latest data, for the speed
-    float64_t start;
-    float64_t current;
+    downloads_speed_t speed;
     bool cancel;
     // Where it was extracted, empty if it wasn't
     m_string_t extracted;
@@ -587,6 +586,8 @@ void app_download_delete(app_t* app, app_download_t* download);
 void app_download_remove(app_t* app, app_download_t* download);
 // Stopped with an error or less data than expected, like Python
 bool app_download_failed(const app_download_t* download);
+// Bytes per second over the last few seconds while downloading
+float64_t app_download_speed(const app_download_t* download);
 // The file, or with folder where it was extracted or the folder it's in
 void app_download_open(app_t* app, app_download_t* download, bool folder);
 

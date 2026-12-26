@@ -22,15 +22,11 @@ static void gui_ui_side_bar_download_text(
     bool failed,
     m_string_ptr out) {
     if(download->state == APP_DOWNLOAD_DOWNLOADING) {
-        const float64_t elapsed = download->current - download->start;
         m_string_t size, speed;
         m_string_init(size);
         m_string_init(speed);
         downloads_size_format((float64_t)download->progress, true, size);
-        downloads_size_format(
-            (float64_t)download->progress / (elapsed > 0.0 ? elapsed : 1.0),
-            false,
-            speed);
+        downloads_size_format(app_download_speed(download), false, speed);
         m_string_printf(
             out,
             "%7s %2d%% (%7s/s)",

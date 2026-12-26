@@ -111,6 +111,10 @@ bool app_download_failed(const app_download_t* download) {
     return !m_string_empty_p(download->error) || download->progress != download->total;
 }
 
+float64_t app_download_speed(const app_download_t* download) {
+    return downloads_speed_get(&download->speed, app_downloads_now());
+}
+
 static void app_download_stopped(app_download_t* download) {
     download->state = APP_DOWNLOAD_STOPPED;
     if(!m_string_empty_p(download->error)) {
@@ -281,7 +285,7 @@ static void app_download_progress(void* ctx, int64_t received, int64_t total) {
     app_download_transfer_t* transfer = ctx;
     app_download_t* download = transfer->download;
     download->progress = atomic_load(&transfer->position);
-    download->current = app_downloads_now();
+    downloads_speed_add(&download->speed, app_downloads_now(), download->progress);
     // Of the whole file only when it's all sent
     if(download->total < 0 && transfer->first && total > 0) {
         download->total = total;
@@ -309,7 +313,7 @@ static void app_download_done(void* ctx, net_response_t* response) {
     }
     fclose(transfer->file);
     download->progress = position;
-    download->current = app_downloads_now();
+    downloads_speed_add(&download->speed, app_downloads_now(), download->progress);
 
     const bool status_ok = response->status == 200 || response->status == 206;
     if(transfer->first && status_ok) {
@@ -420,8 +424,7 @@ static void app_download_begin(app_t* app, app_download_t* download) {
     m_string_reset(download->error);
     m_string_reset(download->extracted);
     download->state = APP_DOWNLOAD_DOWNLOADING;
-    download->start = app_downloads_now();
-    download->current = download->start;
+    downloads_speed_reset(&download->speed, app_downloads_now(), 0);
     PLAT_LOG_I(PFX, "Downloading '%s'", m_string_get_cstr(download->id));
     app_download_submit(app, download, true);
 }

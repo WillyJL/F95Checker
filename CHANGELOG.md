@@ -38,6 +38,7 @@
 - Image zoom area is resized by holding alt and scrolling, shift is no longer needed (by @WillyJL)
 - The downloads tab has a button to open the thread, and masked download links open the thread instead of being unmasked with the integrated browser, as F95zone is phasing out regular downloads (by @WillyJL)
 - While compressing images, the text in place of the watermark counts the images left instead of the frames of the current one (by @WillyJL)
+- Download speed of Donor DDL files is averaged over the last few seconds instead of the whole download (by @WillyJL)
 
 ### Fixed:
 - Invisible characters, like the variation selectors in emoji, are no longer drawn as `?` (by @WillyJL)

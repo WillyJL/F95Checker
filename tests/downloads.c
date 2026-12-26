@@ -5,6 +5,7 @@
 
 #include "archives.h"
 #include "downloads/downloads.h"
+#include "downloads/speed.h"
 
 static plat_path_t* write_in(plat_path_t* dir, const char* name, const void* data, size_t size) {
     plat_path_t* path = plat_path_dup(dir);
@@ -32,6 +33,43 @@ static bool exists_in(plat_path_t* dir, const char* name) {
 static bool cancel_always(void* ctx) {
     UNUSED(ctx);
     return true;
+}
+
+TEST(speed) {
+    downloads_speed_t speed;
+    downloads_speed_reset(&speed, 100.0, 0);
+    const float64_t none = downloads_speed_get(&speed, 100.0);
+
+    // 1000 B/s for 10s, then 100 B/s, with updates more often than samples are kept
+    int64_t position = 0;
+    float64_t now = 100.0;
+    for(int32_t i = 0; i < 100; i++) {
+        now += 0.1;
+        position += 100;
+        downloads_speed_add(&speed, now, position);
+    }
+    const float64_t fast = downloads_speed_get(&speed, now);
+    for(int32_t i = 0; i < 100; i++) {
+        now += 0.1;
+        position += 10;
+        downloads_speed_add(&speed, now, position);
+    }
+    // Not the 550 B/s average of the whole download
+    const float64_t slow = downloads_speed_get(&speed, now);
+
+    // Falls while nothing arrives
+    const float64_t stalled = downloads_speed_get(&speed, now + 60.0);
+
+    // Shortly after starting it's over what there is
+    downloads_speed_reset(&speed, 0.0, 0);
+    downloads_speed_add(&speed, 0.5, 500);
+    const float64_t starting = downloads_speed_get(&speed, 0.5);
+
+    CHECK_FLOAT(none, 0.0);
+    CHECK(fast > 950.0 && fast < 1050.0);
+    CHECK(slow > 95.0 && slow < 110.0);
+    CHECK(stalled < 10.0);
+    CHECK(starting > 950.0 && starting < 1050.0);
 }
 
 TEST(size_format) {
