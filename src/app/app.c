@@ -94,6 +94,7 @@ app_t* app_init(plat_path_t* data_dir) {
     app_f95zone_init(app);
     app_search_init(app);
     app_ddl_init(app);
+    app_rpdl_init(app);
     app_refresh_init(app);
     app_images_init(app);
     return app;
@@ -110,6 +111,7 @@ void app_free(app_t* app) {
     app_f95zone_free(app);
     app_search_free(app);
     app_ddl_free(app);
+    app_rpdl_free(app);
     app_downloads_free(app);
     app_launches_free(app);
     app_temp_files_cleanup(app);
@@ -144,4 +146,14 @@ void app_free(app_t* app) {
     plat_path_free(app->data_dir);
 
     free(app);
+}
+
+void app_query_escape(const char* text, m_string_ptr out) {
+    for(const char* c = text; *c != '\0'; c++) {
+        if(isalnum((uint8_t)*c) || strchr("-._~", *c) != NULL) {
+            m_string_push_back(out, *c);
+        } else {
+            m_string_cat_printf(out, "%%%02X", (uint8_t)*c);
+        }
+    }
 }

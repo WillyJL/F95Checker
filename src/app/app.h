@@ -9,6 +9,7 @@
 #include "net/net.h"
 #include "refresh.h"
 #include "rpc/rpc.h"
+#include "rpdl/rpdl.h"
 #include "settings/settings.h"
 #include "types/cookie.h"
 #include "types/label.h"
@@ -45,6 +46,7 @@ typedef struct app_launches_t app_launches_t;
 typedef struct app_f95zone_t app_f95zone_t;
 typedef struct app_search_t app_search_t;
 typedef struct app_ddl_t app_ddl_t;
+typedef struct app_rpdl_t app_rpdl_t;
 typedef struct app_f95zone_request_t app_f95zone_request_t;
 
 typedef enum : uint8_t {
@@ -199,6 +201,9 @@ typedef struct app_t {
     app_f95zone_t* f95zone;
     app_search_t* search;
     app_ddl_t* ddl;
+    // RPDL itself, tests point it to a local server
+    const char* rpdl_host;
+    app_rpdl_t* rpdl;
     // The integrated browser, NULL for the one next to the executable, tests point it elsewhere
     const char* webview_exe;
     // Closed with the app unless detached
@@ -500,6 +505,40 @@ void app_ddl_open(app_t* app, const f95zone_ddl_file_t* file);
 void app_ddl_download_id(game_id_t id, const f95zone_ddl_file_t* file, m_string_ptr out);
 // Downloads a file of the last list into a folder for the game, like Python
 void app_ddl_download(app_t* app, const game_t* game, const f95zone_ddl_file_t* file);
+
+typedef enum : uint8_t {
+    APP_RPDL_SEARCH_NONE,
+    APP_RPDL_SEARCH_RUNNING,
+    APP_RPDL_SEARCH_DONE,
+    // The user was told why
+    APP_RPDL_SEARCH_FAILED,
+} app_rpdl_search_state_t;
+
+// Python's torrent_search(), replacing the last search
+void app_rpdl_search(app_t* app, const char* query);
+app_rpdl_search_state_t app_rpdl_search_state(app_t* app);
+// Valid until the next search
+const rpdl_torrent_array_t* app_rpdl_search_results(app_t* app);
+// Webpage of a torrent
+void app_rpdl_torrent_page(app_t* app, int64_t id, m_string_ptr out);
+// Python's save_torrent_file() into the downloads folder, or open_torrent_file() from a temp file,
+// logging in when needed. The torrent is opened with the default app.
+void app_rpdl_torrent(app_t* app, int64_t id, bool save);
+
+// Asking to log in or register, 0 when not, otherwise an id that changes for each time it asks
+uint32_t app_rpdl_login_prompt(app_t* app);
+// With the username and password in the settings, closing the prompt once logged in
+void app_rpdl_login_submit(app_t* app);
+void app_rpdl_register_submit(app_t* app, const char* confirm_password);
+// Gives up on what needed the login
+void app_rpdl_login_cancel(app_t* app);
+// Waiting for a login or registration
+bool app_rpdl_login_busy(app_t* app);
+// Why the last login or registration failed, empty if it didn't
+const char* app_rpdl_login_message(app_t* app);
+const char* app_rpdl_register_message(app_t* app);
+// Registered since the last call, for showing the login again like Python
+bool app_rpdl_registered(app_t* app);
 
 // Replaces all cookies, like Python's db.update_cookies()
 void app_cookies_set(app_t* app, const cookie_dict_t cookies);

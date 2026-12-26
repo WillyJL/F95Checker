@@ -2,6 +2,8 @@
 
 #include "app.h"
 
+// Appends text escaped for a query parameter or form value, unlike net's escaping of whole urls
+void app_query_escape(const char* text, m_string_ptr out);
 // Applies connection settings to new requests
 void app_net_configure(app_t* app);
 net_proxy_t app_net_proxy(proxy_type_t proxy_type);
@@ -54,8 +56,6 @@ void app_f95zone_free(app_t* app);
 const char* app_f95zone_host(app_t* app);
 // Cancels the requests of refresh tasks
 void app_f95zone_cancel_refresh(app_t* app);
-// Appends text escaped for a query parameter or form value, unlike net's escaping of whole urls
-void app_f95zone_escape(const char* text, m_string_ptr out);
 // For tests, instead of Python's 5 seconds more for each ratelimit retry, 2 minutes for captchas
 // and a second between forum requests
 void app_f95zone_set_waits(
@@ -68,10 +68,23 @@ void app_f95zone_set_waits(
 void app_open_webpage_url(app_t* app, const char* url);
 // Like Python at exit, removes the temp files of all instances, but only once this one made some
 void app_temp_files_cleanup(app_t* app);
+// Writes data to a new temp file that's cleaned up at exit, its path in out. False with an error
+// otherwise.
+bool app_temp_file_write(
+    app_t* app,
+    const char* suffix,
+    const void* data,
+    size_t size,
+    m_string_ptr out,
+    m_string_ptr error);
 
 void app_ddl_init(app_t* app);
 // After the requests are done
 void app_ddl_free(app_t* app);
+
+void app_rpdl_init(app_t* app);
+// After the requests are done
+void app_rpdl_free(app_t* app);
 
 void app_search_init(app_t* app);
 // After the requests are done

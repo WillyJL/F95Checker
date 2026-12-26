@@ -226,9 +226,9 @@ void app_ddl_link(app_t* app, const f95zone_ddl_file_t* file, app_ddl_link_done_
     m_string_t url, body;
     m_string_init_printf(url, "%s/sam/dddl.php?raw=1", app_f95zone_host(app));
     m_string_init_printf(body, "thread_id=%d&file=", ddl->id);
-    app_f95zone_escape(m_string_get_cstr((*file)->id), body);
+    app_query_escape(m_string_get_cstr((*file)->id), body);
     m_string_cat_cstr(body, "&session=");
-    app_f95zone_escape(m_string_get_cstr(ddl->session), body);
+    app_query_escape(m_string_get_cstr(ddl->session), body);
     app_f95zone_request(
         app,
         &(app_f95zone_params_t){

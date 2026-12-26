@@ -33,11 +33,11 @@ void app_temp_files_cleanup(app_t* app) {
     m_string_clear(path);
 }
 
-// Writes data to a new temp file, its file:// URI in out. False with an error otherwise.
-static bool app_temp_file_write(
+bool app_temp_file_write(
     app_t* app,
     const char* suffix,
-    const m_string_t data,
+    const void* data,
+    size_t size,
     m_string_ptr out,
     m_string_ptr error) {
     m_string_printf(out, "%s/" APP_TEMP_PREFIX "XXXXXX%s", app_temp_dir(), suffix);
@@ -46,8 +46,8 @@ static bool app_temp_file_write(
     if(fd >= 0) app->temp_files = true;
     bool written = fd >= 0;
     if(written) {
-        const char* bytes = m_string_get_cstr(data);
-        size_t left = m_string_size(data);
+        const char* bytes = data;
+        size_t left = size;
         while(written && left > 0) {
             const ssize_t count = write(fd, bytes, left);
             written = count > 0;
@@ -59,7 +59,7 @@ static bool app_temp_file_write(
         close(fd);
     }
     if(written) {
-        m_string_printf(out, "file://%s", path);
+        m_string_set_cstr(out, path);
     } else {
         m_string_printf(error, "%s: %s", path, strerror(errno));
         if(fd >= 0) unlink(path);
@@ -95,9 +95,19 @@ static void app_webpage_downloaded(app_t* app, void* ctx, net_response_t* respon
     }
     if(html == NULL) {
         m_string_set_cstr(error, "Couldn't parse the page");
-    } else if(app_temp_file_write(app, ".html", page, file, error)) {
+    } else if(
+        app_temp_file_write(
+            app,
+            ".html",
+            m_string_get_cstr(page),
+            m_string_size(page),
+            file,
+            error)) {
         PLAT_LOG_D(PFX, "Saved %s as %s", m_string_get_cstr(url), m_string_get_cstr(file));
-        app_open_webpage_url(app, m_string_get_cstr(file));
+        m_string_t uri;
+        m_string_init_printf(uri, "file://%s", m_string_get_cstr(file));
+        app_open_webpage_url(app, m_string_get_cstr(uri));
+        m_string_clear(uri);
     }
     if(!m_string_empty_p(error)) {
         msgbox_t* msgbox = msgbox_init(

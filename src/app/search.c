@@ -144,7 +144,7 @@ static void app_search_submit(app_t* app, bool do_login) {
         app_f95zone_host(app),
         app_search_categories[search->category],
         search->creator ? "creator" : "search");
-    app_f95zone_escape(m_string_get_cstr(search->query), url);
+    app_query_escape(m_string_get_cstr(search->query), url);
     m_string_cat_printf(
         url,
         "&sort=" APP_SEARCH_SORT "&rows=%d&_=%lld",
