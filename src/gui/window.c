@@ -54,12 +54,19 @@ bool gui_window_init(gui_t* gui) {
         size = GUI_WINDOW_DEF_SIZE;
     }
 
+    size = (SDL_Point){MAX(size.x, GUI_WINDOW_MIN_SIZE.x), MAX(size.y, GUI_WINDOW_MIN_SIZE.y)};
+    int32_t maximized = 0;
+    gui_ini_get_int(ini, "Maximized", &maximized);
+    gui->window_state.windowed_size = size;
+    gui->window_state.maximized = maximized != 0;
+
     // TODO: check if other platforms flash before the first frame, it can't be drawn while hidden
     gui->window = SDL_CreateWindow(
         PLAT_APP_NAME " WIP C Rewrite",
-        MAX(size.x, GUI_WINDOW_MIN_SIZE.x),
-        MAX(size.y, GUI_WINDOW_MIN_SIZE.y),
-        SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN);
+        size.x,
+        size.y,
+        SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN |
+            (gui->window_state.maximized ? SDL_WINDOW_MAXIMIZED : 0));
     if(gui->window == NULL) {
         gui_perror("SDL_CreateWindow()");
         m_string_clear(ini);
@@ -168,10 +175,9 @@ void gui_window_process_event(gui_t* gui, SDL_Event* event) {
         return;
     }
 
-    if(event->type == SDL_EVENT_WINDOW_MOVED &&
-       event->window.windowID == SDL_GetWindowID(gui->window) &&
-       (SDL_GetWindowFlags(gui->window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) == 0) {
-        gui->window_state.screen_pos = (SDL_Point){event->window.data1, event->window.data2};
+    if(event->type >= SDL_EVENT_WINDOW_FIRST && event->type <= SDL_EVENT_WINDOW_LAST &&
+       event->window.windowID == SDL_GetWindowID(gui->window)) {
+        gui_window_track(gui, &event->window, SDL_GetWindowFlags(gui->window));
     }
 
     if(event->type == SDL_EVENT_DROP_FILE &&
@@ -181,6 +187,24 @@ void gui_window_process_event(gui_t* gui, SDL_Event* event) {
     }
 
     ImGui_ImplSDL3_ProcessEvent(event);
+}
+
+void gui_window_track(gui_t* gui, const SDL_WindowEvent* event, SDL_WindowFlags flags) {
+    // Minimizing leaves it as it was, as it's maximized again after
+    if(event->type == SDL_EVENT_WINDOW_MAXIMIZED) {
+        gui->window_state.maximized = true;
+    } else if(event->type == SDL_EVENT_WINDOW_RESTORED) {
+        gui->window_state.maximized = (flags & SDL_WINDOW_MAXIMIZED) != 0;
+    }
+    // Like SDL keeps the floating size to restore to
+    const SDL_WindowFlags not_windowed = SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED |
+                                         SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN;
+    if(flags & not_windowed) return;
+    if(event->type == SDL_EVENT_WINDOW_MOVED) {
+        gui->window_state.screen_pos = (SDL_Point){event->data1, event->data2};
+    } else if(event->type == SDL_EVENT_WINDOW_RESIZED) {
+        gui->window_state.windowed_size = (SDL_Point){event->data1, event->data2};
+    }
 }
 
 bool gui_window_should_draw(gui_t* gui) {

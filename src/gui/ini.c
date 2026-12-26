@@ -24,6 +24,12 @@ void gui_ini_save(gui_t* gui) {
     gui->io->WantSaveIniSettings = false;
     // Dear ImGui only knows the position inside our window, so like Python add the one on screen
     gui_ini_add_point(ini, "ScreenPos", gui->window_state.screen_pos);
+    // Unlike Python the size to open with is the one before maximizing, which is remembered on
+    // its own
+    if(gui->window_state.windowed_size.x > 0 && gui->window_state.windowed_size.y > 0) {
+        gui_ini_add_point(ini, "Size", gui->window_state.windowed_size);
+    }
+    gui_ini_add_int(ini, "Maximized", gui->window_state.maximized);
 
     plat_path_t* path = gui_ini_path(gui);
     if(!plat_path_write_text(path, ini)) {
@@ -41,32 +47,67 @@ static const char* gui_ini_main_window(const m_string_t ini) {
     return section + strlen(GUI_INI_MAIN_WINDOW);
 }
 
-bool gui_ini_get_point(const m_string_t ini, const char* key, SDL_Point* point) {
+// Start of the value of key in the main window's values, NULL if it isn't there
+static const char* gui_ini_find(const m_string_t ini, const char* key) {
     const char* line = gui_ini_main_window(ini);
     const size_t key_len = strlen(key);
     // Sections end with an empty line
     while(line != NULL && *line != '\0' && *line != '\n' && *line != '[') {
         if(strncmp(line, key, key_len) == 0 && line[key_len] == '=') {
-            SDL_Point value;
-            if(sscanf(line + key_len + 1, "%d,%d", &value.x, &value.y) != 2) return false;
-            *point = value;
-            return true;
+            return line + key_len + 1;
         }
         line = strchr(line, '\n');
         if(line != NULL) line++;
     }
-    return false;
+    return NULL;
 }
 
-void gui_ini_add_point(m_string_t ini, const char* key, SDL_Point point) {
+bool gui_ini_get_point(const m_string_t ini, const char* key, SDL_Point* point) {
+    const char* value = gui_ini_find(ini, key);
+    SDL_Point result;
+    if(value == NULL || sscanf(value, "%d,%d", &result.x, &result.y) != 2) return false;
+    *point = result;
+    return true;
+}
+
+bool gui_ini_get_int(const m_string_t ini, const char* key, int32_t* number) {
+    const char* value = gui_ini_find(ini, key);
+    int32_t result;
+    if(value == NULL || sscanf(value, "%" SCNd32, &result) != 1) return false;
+    *number = result;
+    return true;
+}
+
+static void gui_ini_add_line(m_string_t ini, const char* key, const char* value) {
     const char* values = gui_ini_main_window(ini);
     if(values == NULL) return;
-    const size_t offset = values - m_string_get_cstr(ini);
+    // Replaces the one already there
+    const char* existing = gui_ini_find(ini, key);
+    const size_t offset = existing != NULL ?
+                              (size_t)(existing - m_string_get_cstr(ini)) - strlen(key) - 1 :
+                              (size_t)(values - m_string_get_cstr(ini));
+    const char* rest = m_string_get_cstr(ini) + offset;
+    if(existing != NULL) {
+        const char* end = strchr(existing, '\n');
+        rest = end != NULL ? end + 1 : existing + strlen(existing);
+    }
 
     m_string_t result;
     m_string_init(result);
     m_string_set_n(result, ini, 0, offset);
-    m_string_cat_printf(result, "%s=%d,%d\n", key, point.x, point.y);
-    m_string_cat_cstr(result, m_string_get_cstr(ini) + offset);
+    m_string_cat_printf(result, "%s=%s\n", key, value);
+    m_string_cat_cstr(result, rest);
     m_string_move(ini, result);
+}
+
+void gui_ini_add_point(m_string_t ini, const char* key, SDL_Point point) {
+    char value[32];
+    snprintf(value, sizeof(value), "%d,%d", point.x, point.y);
+    gui_ini_add_line(ini, key, value);
+}
+
+void gui_ini_add_int(m_string_t ini, const char* key, int32_t number) {
+    char value[16];
+    snprintf(value, sizeof(value), "%" PRId32, number);
+    gui_ini_add_line(ini, key, value);
 }

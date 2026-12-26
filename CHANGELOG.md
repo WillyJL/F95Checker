@@ -40,6 +40,7 @@
 - While compressing images, the text in place of the watermark counts the images left instead of the frames of the current one (by @WillyJL)
 - Download speed of Donor DDL files is averaged over the last few seconds instead of the whole download (by @WillyJL)
 - Donor DDL downloads show the progress of verifying and extracting them (by @WillyJL)
+- A maximized window opens maximized again and goes back to its previous size when restored, instead of opening with a window as big as the screen (by @WillyJL)
 
 ### Fixed:
 - Invisible characters, like the variation selectors in emoji, are no longer drawn as `?` (by @WillyJL)

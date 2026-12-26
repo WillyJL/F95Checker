@@ -60,8 +60,10 @@ typedef struct gui_t {
     struct {
         ImVec2 scroll_energy;
         SDL_Point prev_size;
-        // Last known while not minimized or hidden
+        // Last known while not minimized, hidden, maximized or fullscreen, to open with again
         SDL_Point screen_pos;
+        SDL_Point windowed_size;
+        bool maximized;
     } window_state;
 
     ImGuiIO* io;

@@ -12,6 +12,8 @@ void gui_window_hide(gui_t* gui);
 void gui_window_set_vsync(gui_t* gui, bool vsync);
 
 void gui_window_process_event(gui_t* gui, SDL_Event* event);
+// Keeps what to open with next time, flags are the window's after the event
+void gui_window_track(gui_t* gui, const SDL_WindowEvent* event, SDL_WindowFlags flags);
 bool gui_window_should_draw(gui_t* gui);
 void gui_window_new_frame(gui_t* gui);
 void gui_window_render(gui_t* gui);
