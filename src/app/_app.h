@@ -4,6 +4,7 @@
 
 // Applies connection settings to new requests
 void app_net_configure(app_t* app);
+net_proxy_t app_net_proxy(proxy_type_t proxy_type);
 
 void app_refresh_init(app_t* app);
 // After the requests are done
@@ -35,6 +36,14 @@ app_image_download_t* app_image_download_preview(
 const char* app_image_download_file(app_image_download_t* download);
 // "dead" or "blocked" when it's gone
 const char* app_image_download_url(app_image_download_t* download);
+
+// Python's size for browsing in the integrated browser
+#define APP_WEBVIEW_BROWSER_WIDTH  1269
+#define APP_WEBVIEW_BROWSER_HEIGHT 969
+
+void app_webviews_init(app_t* app);
+// Closes the ones not detached
+void app_webviews_free(app_t* app);
 
 void app_launches_init(app_t* app);
 // After the jobs are done and before the games are freed, saves the playtime of running games

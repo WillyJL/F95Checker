@@ -14,6 +14,7 @@
 #include "types/label.h"
 #include "types/msgbox.h"
 #include "types/tab.h"
+#include "webview/webview.h"
 #include "wine/wine.h"
 
 #define APP_IMAGES_DIR_NAME "temp.images" // TODO: change when its ready, together with the db
@@ -40,6 +41,10 @@ M_DICT_DEF2(app_previews_dict, game_id_t, M_OPL_game_id_t(), app_previews_t*, M_
     M_DICT_OPLIST(app_previews_dict, M_OPL_game_id_t(), M_PTR_OPLIST)
 
 typedef struct app_launches_t app_launches_t;
+
+typedef struct app_webview_t app_webview_t;
+M_ARRAY_DEF(app_webview_array, app_webview_t*, M_PTR_OPLIST)
+#define M_OPL_app_webview_array_t() M_ARRAY_OPLIST(app_webview_array, M_PTR_OPLIST)
 
 typedef enum : uint8_t {
     APP_LAUNCH_IDLE,
@@ -129,6 +134,15 @@ typedef struct app_t {
     // Running while rpc_enabled, on rpc_port which tests and --rpc-port change
     rpc_t* rpc;
     uint16_t rpc_port;
+    // Set by the gui, webviews open centered on its window like Python. No size when unknown.
+    int32_t window_x;
+    int32_t window_y;
+    int32_t window_width;
+    int32_t window_height;
+    // The integrated browser, NULL for the one next to the executable, tests point it elsewhere
+    const char* webview_exe;
+    // Closed with the app unless detached
+    app_webview_array_t webviews;
 
     // Bumped whenever games change in a way that views built from them need to know about
     uint32_t games_generation;
@@ -306,6 +320,17 @@ float64_t app_game_playtime(app_t* app, const game_t* game);
 void app_game_open_folder(app_t* app, game_t* game, const char* executable);
 // With the browser from the settings
 void app_open_webpage(app_t* app, const char* url);
+
+// Like Python's webview.start(), fills in the settings, centers it on the window when it has a
+// size, and adds the F95zone cookies if asked. Callback can be NULL. NULL with error set if it
+// couldn't be started.
+webview_t* app_webview_start(
+    app_t* app,
+    webview_params_t* params,
+    bool f95zone_cookies,
+    webview_callback_t callback,
+    void* ctx,
+    m_string_ptr error);
 
 bool app_autostart_supported();
 // Writes or removes the autostart entry, false with an error message if that failed

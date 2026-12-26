@@ -2,7 +2,7 @@
 
 #define PFX "App"
 
-static net_proxy_t app_net_proxy(proxy_type_t proxy_type) {
+net_proxy_t app_net_proxy(proxy_type_t proxy_type) {
     switch(proxy_type) {
     case PROXY_TYPE_SOCKS4:
         return NET_PROXY_SOCKS4;

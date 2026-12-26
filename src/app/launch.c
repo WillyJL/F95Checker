@@ -382,10 +382,19 @@ void app_open_webpage(app_t* app, const char* url) {
     m_string_init(error);
     const char* name;
     bool opened;
-    // TODO: the integrated browser and browser_html need the webview and F95zone session
+    // TODO: browser_html needs the F95zone session
     if(browser == NULL || browser->hash == BROWSER_HASH_INTEGRATED) {
         name = "the integrated browser";
-        opened = app_open_default(app, url, NULL, error);
+        webview_params_t params = {
+            .action = WEBVIEW_ACTION_OPEN,
+            .url = url,
+            .width = APP_WEBVIEW_BROWSER_WIDTH,
+            .height = APP_WEBVIEW_BROWSER_HEIGHT,
+            .buttons = true,
+            .extension = true,
+            .private_profile = settings->browser_private,
+        };
+        opened = app_webview_start(app, &params, true, NULL, NULL, error) != NULL;
     } else {
         m_string_list_t args;
         m_string_list_init(args);

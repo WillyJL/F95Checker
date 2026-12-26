@@ -105,6 +105,9 @@ void gui_tick(gui_t* gui) {
     // Apply results from other threads before drawing, also while in background
     plat_run_tick();
     gui_window_requests(gui);
+    gui->app->window_x = gui->window_state.screen_pos.x;
+    gui->app->window_y = gui->window_state.screen_pos.y;
+    SDL_GetWindowSize(gui->window, &gui->app->window_width, &gui->app->window_height);
     gui_ui_tick(gui);
     gui_background_tick(gui, time(NULL));
     gui_tray_update(gui);

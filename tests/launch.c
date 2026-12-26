@@ -4,6 +4,8 @@
 #include "app/app.h"
 #include "game/exe.h"
 
+#include <json-c/json.h>
+
 #if PLAT_OS != PLAT_OS_WINDOWS
 
 #include <sys/stat.h>
@@ -459,6 +461,109 @@ TEST(wine_wrapper) {
     CHECK(native_launched);
     m_string_clear(message);
     m_string_clear(more);
+}
+
+static json_object* fixture_json_get(json_object* json, const char* key) {
+    json_object* value = NULL;
+    json_object_object_get_ex(json, key, &value);
+    return value;
+}
+
+static void fixture_use_integrated_browser(fixture_t* f) {
+    for each(browser_t*, browser, browser_list_t, f->app->browsers) {
+        if((*browser)->hash == BROWSER_HASH_INTEGRATED) f->app->settings->browser = *browser;
+    }
+}
+
+// Opened with the settings, the F95zone cookies and centered on the window like Python
+TEST(integrated_browser) {
+    fixture_t f;
+    fixture_init(&f);
+    fixture_use_integrated_browser(&f);
+    fixture_write(
+        &f,
+        "webview.sh",
+        "#!/bin/sh\n"
+        "read config\n"
+        "printf '%s\\n' \"$config\" > \"$(dirname \"$0\")/out.tmp\"\n"
+        "mv \"$(dirname \"$0\")/out.tmp\" \"$(dirname \"$0\")/out.txt\"\n",
+        true);
+    plat_path_t* webview = fixture_path(&f, "webview.sh");
+    f.app->webview_exe = plat_path_cstr(webview);
+    f.app->rpc_port = 1234;
+    f.app->settings->browser_private = true;
+    m_string_t name;
+    m_string_t value;
+    m_string_init_set_cstr(name, "xf_user");
+    m_string_init_set_cstr(value, "1,abc");
+    cookie_dict_set_at(f.app->cookies, name, value);
+    m_string_clear(name);
+    m_string_clear(value);
+    f.app->window_x = 100;
+    f.app->window_y = 50;
+    f.app->window_width = 1400;
+    f.app->window_height = 1000;
+
+    app_open_webpage(f.app, "https://f95zone.to/threads/1/");
+    const bool recorded = WAIT_FOR(fixture_recorded(&f));
+    // Forgotten once it exits
+    const bool closed = WAIT_FOR(app_webview_array_empty_p(f.app->webviews));
+    m_string_t out;
+    m_string_init(out);
+    fixture_out(&f, out);
+    json_object* json = json_tokener_parse(m_string_get_cstr(out));
+    const bool no_error = msgbox_ptr_list_empty_p(f.app->msgboxes);
+    m_string_clear(out);
+    plat_path_free(webview);
+    fixture_free(&f);
+
+    CHECK(recorded);
+    CHECK(closed);
+    CHECK(no_error);
+    CHECK(json != NULL);
+    CHECK_STR(json_object_get_string(fixture_json_get(json, "action")), "open");
+    CHECK_STR(
+        json_object_get_string(fixture_json_get(json, "url")),
+        "https://f95zone.to/threads/1/");
+    json_object* size = fixture_json_get(json, "size");
+    CHECK_INT(json_object_get_int(json_object_array_get_idx(size, 0)), 1269);
+    CHECK_INT(json_object_get_int(json_object_array_get_idx(size, 1)), 969);
+    json_object* pos = fixture_json_get(json, "pos");
+    CHECK_INT(json_object_get_int(json_object_array_get_idx(pos, 0)), 100 + 700 - 634);
+    CHECK_INT(json_object_get_int(json_object_array_get_idx(pos, 1)), 50 + 500 - 484);
+    CHECK(json_object_get_boolean(fixture_json_get(json, "private")));
+    CHECK(json_object_get_boolean(fixture_json_get(json, "buttons")));
+    CHECK(json_object_get_boolean(fixture_json_get(json, "extension")));
+    CHECK_STR(json_object_get_string(fixture_json_get(json, "rpc_url")), "http://127.0.0.1:1234");
+    json_object* cookies = fixture_json_get(json, "cookies");
+    CHECK_STR(json_object_get_string(fixture_json_get(cookies, "url")), "https://f95zone.to");
+    CHECK_STR(
+        json_object_get_string(fixture_json_get(fixture_json_get(cookies, "values"), "xf_user")),
+        "1,abc");
+    json_object* style = fixture_json_get(json, "style");
+    CHECK_INT(json_object_get_string_len(fixture_json_get(style, "bg")), 7);
+    json_object_put(json);
+}
+
+TEST(integrated_browser_missing) {
+    fixture_t f;
+    fixture_init(&f);
+    fixture_use_integrated_browser(&f);
+    f.app->webview_exe = "/nonexistent/F95Checker-webview";
+    app_open_webpage(f.app, "https://f95zone.to/");
+    msgbox_t* msgbox = app_msgbox_pop(f.app);
+    const bool title = msgbox != NULL &&
+                       m_string_equal_cstr_p(msgbox->title, "Open webpage error");
+    const bool message = msgbox != NULL &&
+                         strstr(m_string_get_cstr(msgbox->message), "the integrated browser") !=
+                             NULL;
+    if(msgbox != NULL) msgbox_free(msgbox);
+    const bool none_open = app_webview_array_empty_p(f.app->webviews);
+    fixture_free(&f);
+
+    CHECK(title);
+    CHECK(message);
+    CHECK(none_open);
 }
 
 #endif

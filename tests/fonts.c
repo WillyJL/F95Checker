@@ -42,6 +42,8 @@ static void fonts_env_init(fonts_env_t* env, const sysfont_fallbacks_t* fallback
     env->dir = test_temp_dir_init();
     env->app = app_init(env->dir);
     env->app->open_util = "true";
+    // Never the real integrated browser
+    env->app->webview_exe = "true";
     // Never the real port, a real instance may be running
     env->app->rpc_port = 0;
     // Never real desktop notifications

@@ -80,6 +80,7 @@ app_t* app_init(plat_path_t* data_dir) {
     app->rpc = NULL;
     app->rpc_port = APP_RPC_PORT;
     app->notify_bus = NULL;
+    app_webviews_init(app);
     app_launches_init(app);
     app_autostart_init(app);
 
@@ -96,6 +97,7 @@ app_t* app_init(plat_path_t* data_dir) {
 void app_free(app_t* app) {
     PLAT_LOG_D(PFX, "Freeing...");
     if(app->rpc != NULL) rpc_free(app->rpc);
+    app_webviews_free(app);
     // Finishing requests and jobs can still use the rest of the app
     net_free(app->net);
     jobs_free(app->jobs);

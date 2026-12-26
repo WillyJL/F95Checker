@@ -72,6 +72,8 @@ static inline void gui_env_init(gui_env_t* env, void (*draw)(gui_env_t* env)) {
     env->app = app_init(env->dir);
     // Clicking around must never open anything for real
     env->app->open_util = "true";
+    // Never the real integrated browser
+    env->app->webview_exe = "true";
     // Never the real port, a real instance may be running
     env->app->rpc_port = 0;
     // Never real desktop notifications

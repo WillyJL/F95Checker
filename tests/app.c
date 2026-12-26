@@ -16,6 +16,8 @@ static void fixture_init(fixture_t* f) {
     f->app = app_init(f->dir);
     plat_assert(f->app != NULL);
     f->app->open_util = "true";
+    // Never the real integrated browser
+    f->app->webview_exe = "true";
     // Never the real port, a real instance may be running
     f->app->rpc_port = 0;
     // Never real desktop notifications

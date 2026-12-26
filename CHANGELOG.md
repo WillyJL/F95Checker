@@ -21,6 +21,7 @@
   - Preview images that can't be downloaded show why instead of staying empty
   - Desktop notifications are sent over D-Bus directly on Linux instead of through a separate background process
   - Playtime of games still running when closing is saved, instead of losing up to a minute of it
+  - The integrated browser gets the F95zone cookies and proxy password through a pipe instead of its command line, where other programs could read them
   - Covers are stored in a folder for each game, so finding them stays fast with large libraries. Going back to the Python version after this downloads covers again, and custom covers set by hand would need to be set again
 - While games are selected, clicking a game only changes the selection, so buttons and checkboxes can't be pressed by accident (by @WillyJL)
 - In kanban view, shift click selects a range within the same column, and the arrows in the info popup go through that column's games (by @WillyJL)
