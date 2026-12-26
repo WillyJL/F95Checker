@@ -33,6 +33,8 @@ typedef struct {
     void (*on_close)(gui_t* gui, void* ctx);
     const gui_popup_button_t* buttons;
     size_t buttons_count;
+    // Can be NULL, text left of the buttons, must outlive the popup
+    const char* footer;
     // Has a close button in the title bar
     bool closable;
     // Closes with escape or by clicking outside of it
@@ -51,6 +53,7 @@ typedef struct {
     void (*ctx_free)(void* ctx);
     void (*on_close)(gui_t* gui, void* ctx);
     gui_popup_button_array_t buttons;
+    const char* footer;
     bool closable;
     bool weak;
     bool full_height;

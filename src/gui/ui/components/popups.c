@@ -44,6 +44,7 @@ void gui_ui_popup_push(gui_t* gui, const gui_popup_params_t* params) {
     for(size_t i = 0; i < params->buttons_count; i++) {
         gui_popup_button_array_push_back(popup->buttons, params->buttons[i]);
     }
+    popup->footer = params->footer;
     popup->closable = params->closable;
     popup->weak = params->weak;
     popup->full_height = params->full_height;
@@ -77,11 +78,19 @@ static void gui_ui_popup_buttons(gui_t* gui, gui_popup_t* popup) {
     }
     width += gui->style->ItemSpacing.x *
              (float32_t)(gui_popup_button_array_size(popup->buttons) - 1);
+    if(popup->footer != NULL) {
+        width += ImGui_CalcTextSize(popup->footer).x + gui->style->ItemSpacing.x;
+    }
 
     // Align to the right
     const float32_t offset = ImGui_GetContentRegionAvail().x - width;
     if(offset > 0.0f) {
         ImGui_SetCursorPosX(ImGui_GetCursorPosX() + offset);
+    }
+    if(popup->footer != NULL) {
+        ImGui_AlignTextToFramePadding();
+        ImGui_TextUnformatted(popup->footer);
+        ImGui_SameLine();
     }
 
     int32_t i = 0;
