@@ -135,7 +135,11 @@ public:
         }
         QNetworkRequest request(QUrl(rpc_url + path.toString()));
         QByteArray data;
-        if(string) data = body.toString().toUtf8();
+        if(string) {
+            data = body.toString().toUtf8();
+            // What fetch() sends with a string body, Qt warns and guesses a form otherwise
+            request.setHeader(QNetworkRequest::ContentTypeHeader, "text/plain;charset=UTF-8");
+        }
         QNetworkReply* reply = network.sendCustomRequest(request, method.toString().toUtf8(), data);
         // The page waits on the result of the call, like Python's blocking wait
         QEventLoop loop;

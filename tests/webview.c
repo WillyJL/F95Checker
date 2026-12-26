@@ -332,6 +332,23 @@ static int32_t extension_handler(void* ctx, const char* path, m_string_ptr body)
         m_string_set_cstr(body, "<html><head><title>Page</title></head><body></body></html>");
         return 200;
     }
+    // Adds a game like the buttons do once the extension is there
+    if(strcmp(path, "/add") == 0) {
+        m_string_set_cstr(
+            body,
+            "<html><head><title>Page</title><script>"
+            "var poll = setInterval(() => {"
+            "    if (typeof addGame === 'function') {"
+            "        clearInterval(poll);"
+            "        addGame('https://f95zone.to/threads/game.1/');"
+            "    }"
+            "}, 50);"
+            "</script></head><body></body></html>");
+        return 200;
+    }
+    if(strcmp(path, "/games/add") == 0) {
+        return 200;
+    }
     if(strcmp(path, "/games") == 0) {
         m_string_set_cstr(body, "[]");
         return 200;
@@ -343,8 +360,13 @@ static int32_t extension_handler(void* ctx, const char* path, m_string_ptr body)
     return 404;
 }
 
-// Whether the integrated extension's data requests reach the RPC server
-static bool real_extension_requests(net_proxy_t proxy) {
+// Whether the integrated extension's requests reach the RPC server, with the request heads it got
+static bool real_extension_requests(
+    net_proxy_t proxy,
+    const char* page,
+    const char* const* paths,
+    size_t paths_count,
+    m_string_ptr heads) {
     plat_path_t* dir = test_temp_dir_init();
     const char* home = getenv("HOME");
     m_string_t old_home;
@@ -353,15 +375,16 @@ static bool real_extension_requests(net_proxy_t proxy) {
     setenv("QT_QPA_PLATFORM", "offscreen", 1);
     http_server_t http;
     http_server_init(&http, extension_handler, NULL);
-    m_string_t url;
+    m_string_t url, page_url;
     m_string_init_printf(url, "http://127.0.0.1:%d", http.port);
+    m_string_init_printf(page_url, "http://127.0.0.1:%d%s", http.port, page);
     events_t events;
     events_init(&events);
     webview_t* webview = webview_start(
         TEST_WEBVIEW_EXE,
         &(webview_params_t){
             .action = WEBVIEW_ACTION_OPEN,
-            .url = m_string_get_cstr(url),
+            .url = m_string_get_cstr(page_url),
             .extension = true,
             .rpc_url = m_string_get_cstr(url),
             .private_profile = true,
@@ -378,8 +401,15 @@ static bool real_extension_requests(net_proxy_t proxy) {
         plat_run_tick();
         plat_time_sleep_ms(1);
         plat_mutex_acquire(http.mutex, PLAT_TIMEOUT_FOREVER);
-        requested = strstr(m_string_get_cstr(http.requests), "/games\n") != NULL &&
-                    strstr(m_string_get_cstr(http.requests), "/settings\n") != NULL;
+        requested = true;
+        for(size_t j = 0; j < paths_count; j++) {
+            m_string_t line;
+            m_string_init_printf(line, "%s\n", paths[j]);
+            requested = requested &&
+                        strstr(m_string_get_cstr(http.requests), m_string_get_cstr(line)) != NULL;
+            m_string_clear(line);
+        }
+        m_string_set(heads, http.heads);
         plat_mutex_release(http.mutex);
     }
     if(webview != NULL) webview_free(webview);
@@ -393,18 +423,51 @@ static bool real_extension_requests(net_proxy_t proxy) {
     unsetenv("QT_QPA_PLATFORM");
     m_string_clear(old_home);
     m_string_clear(url);
+    m_string_clear(page_url);
     test_temp_dir_free(dir);
     events_clear(&events);
     return webview != NULL && requested;
 }
 
+static const char* const real_extension_data_paths[] = {"/games", "/settings"};
+
 // Requests without a body (null in JavaScript) reach the RPC server too
 TEST(real_extension_get) {
-    CHECK(real_extension_requests(NET_PROXY_NONE));
+    m_string_t heads;
+    m_string_init(heads);
+    CHECK(real_extension_requests(
+        NET_PROXY_NONE,
+        "/",
+        real_extension_data_paths,
+        ARRAY_LEN(real_extension_data_paths),
+        heads));
+    m_string_clear(heads);
 }
 
 // The RPC server is local, so like Python the proxy is only for pages
 TEST(real_extension_proxy) {
-    CHECK(real_extension_requests(NET_PROXY_HTTP));
+    m_string_t heads;
+    m_string_init(heads);
+    CHECK(real_extension_requests(
+        NET_PROXY_HTTP,
+        "/",
+        real_extension_data_paths,
+        ARRAY_LEN(real_extension_data_paths),
+        heads));
+    m_string_clear(heads);
+}
+
+// With the type a browser gives a string body, so Qt doesn't warn about guessing one
+TEST(real_extension_post) {
+    const char* const paths[] = {"/games/add"};
+    m_string_t heads;
+    m_string_init(heads);
+    CHECK(real_extension_requests(NET_PROXY_NONE, "/add", paths, ARRAY_LEN(paths), heads));
+    const char* post = strstr(m_string_get_cstr(heads), "POST /games/add ");
+    CHECK(post != NULL);
+    const char* end = post != NULL ? strstr(post, "\r\n\r\n") : NULL;
+    const char* type = post != NULL ? strcasestr(post, "\r\nContent-Type: text/plain") : NULL;
+    CHECK(type != NULL && end != NULL && type < end);
+    m_string_clear(heads);
 }
 #endif
