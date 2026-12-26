@@ -1,6 +1,7 @@
 #define TEST_SUITE "webview"
 #include "test.h"
 
+#include "http_server.h"
 #include "webview/webview.h"
 
 #include <json-c/json.h>
@@ -322,6 +323,76 @@ TEST(real_user_agent) {
     CHECK_INT(events.code, 0);
     CHECK_INT(events.types[0], WEBVIEW_EVENT_USER_AGENT);
     CHECK(strstr(m_string_get_cstr(events.values[0]), "QtWebEngine") != NULL);
+    events_clear(&events);
+}
+
+static int32_t extension_handler(void* ctx, const char* path, m_string_ptr body) {
+    UNUSED(ctx);
+    if(strcmp(path, "/") == 0) {
+        m_string_set_cstr(body, "<html><head><title>Page</title></head><body></body></html>");
+        return 200;
+    }
+    if(strcmp(path, "/games") == 0) {
+        m_string_set_cstr(body, "[]");
+        return 200;
+    }
+    if(strcmp(path, "/settings") == 0) {
+        m_string_set_cstr(body, "{}");
+        return 200;
+    }
+    return 404;
+}
+
+// The integrated extension's requests without a body (null in JavaScript) reach the RPC server
+TEST(real_extension_get) {
+    plat_path_t* dir = test_temp_dir_init();
+    const char* home = getenv("HOME");
+    m_string_t old_home;
+    m_string_init_set_cstr(old_home, home != NULL ? home : "");
+    setenv("HOME", plat_path_cstr(dir), 1);
+    setenv("QT_QPA_PLATFORM", "offscreen", 1);
+    http_server_t http;
+    http_server_init(&http, extension_handler, NULL);
+    m_string_t url;
+    m_string_init_printf(url, "http://127.0.0.1:%d", http.port);
+    events_t events;
+    events_init(&events);
+    webview_t* webview = webview_start(
+        TEST_WEBVIEW_EXE,
+        &(webview_params_t){
+            .action = WEBVIEW_ACTION_OPEN,
+            .url = m_string_get_cstr(url),
+            .extension = true,
+            .rpc_url = m_string_get_cstr(url),
+            .private_profile = true,
+            .software = true,
+        },
+        events_callback,
+        &events);
+    bool requested = false;
+    for(int32_t i = 0; i < 30000 && !requested && !events.closed; i++) {
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+        plat_mutex_acquire(http.mutex, PLAT_TIMEOUT_FOREVER);
+        requested = strstr(m_string_get_cstr(http.requests), "/games\n") != NULL &&
+                    strstr(m_string_get_cstr(http.requests), "/settings\n") != NULL;
+        plat_mutex_release(http.mutex);
+    }
+    if(webview != NULL) webview_free(webview);
+    events_wait_closed(&events);
+    http_server_free(&http);
+    if(home != NULL) {
+        setenv("HOME", m_string_get_cstr(old_home), 1);
+    } else {
+        unsetenv("HOME");
+    }
+    unsetenv("QT_QPA_PLATFORM");
+    m_string_clear(old_home);
+    m_string_clear(url);
+    test_temp_dir_free(dir);
+
+    CHECK(webview != NULL);
+    CHECK(requested);
     events_clear(&events);
 }
 #endif

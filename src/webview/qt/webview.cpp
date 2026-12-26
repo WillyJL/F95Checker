@@ -128,10 +128,14 @@ public:
 
     Q_INVOKABLE QVariantMap
         handle(const QVariant& method, const QVariant& path, const QVariant& body) {
-        if(body.isValid() && !body.isNull() && body.typeId() != QMetaType::QString) return {};
+        // JavaScript's null comes as std::nullptr_t, which QVariant::isNull() doesn't count
+        const bool string = body.typeId() == QMetaType::QString;
+        if(!string && body.isValid() && !body.isNull() && body.typeId() != QMetaType::Nullptr) {
+            return {};
+        }
         QNetworkRequest request(QUrl(rpc_url + path.toString()));
         QByteArray data;
-        if(body.typeId() == QMetaType::QString) data = body.toString().toUtf8();
+        if(string) data = body.toString().toUtf8();
         QNetworkReply* reply = network.sendCustomRequest(request, method.toString().toUtf8(), data);
         // The page waits on the result of the call, like Python's blocking wait
         QEventLoop loop;
