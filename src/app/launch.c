@@ -377,14 +377,13 @@ bool app_open_default(app_t* app, const char* what, const char* cwd, m_string_pt
     return true;
 }
 
-void app_open_webpage(app_t* app, const char* url) {
+void app_open_webpage_url(app_t* app, const char* url) {
     settings_t* settings = app->settings;
     browser_ptr browser = settings->browser;
     m_string_t error;
     m_string_init(error);
     const char* name;
     bool opened;
-    // TODO: browser_html needs the F95zone session
     if(browser == NULL || browser->hash == BROWSER_HASH_INTEGRATED) {
         name = "the integrated browser";
         webview_params_t params = {

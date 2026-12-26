@@ -33,6 +33,8 @@ typedef struct {
     size_t notifs_served;
     // Latest updates pages that say to log in, before the others
     int32_t logged_out;
+    // For thread pages
+    const char* page;
 } server_t;
 
 static int32_t server_handler(void* ctx, const char* path, m_string_ptr body) {
@@ -41,6 +43,11 @@ static int32_t server_handler(void* ctx, const char* path, m_string_ptr body) {
         server->served++;
         const size_t i = MIN(server->notifs_served++, server->notifs_count - 1);
         m_string_set_cstr(body, server->notifs[i]);
+        return 200;
+    }
+    if(server->page != NULL && strncmp(path, "/threads/", 9) == 0) {
+        server->served++;
+        m_string_set_cstr(body, server->page);
         return 200;
     }
     if(server->logged_out > 0 && strcmp(path, "/sam/latest_alpha/") == 0) {
@@ -882,6 +889,105 @@ TEST(notifs_cancel) {
     CHECK(f.app->refresh.failed);
     CHECK(msgbox_ptr_list_empty_p(f.app->msgboxes));
     fixture_free(&f);
+}
+
+// Python's download_webpage(): saved with links to the site and opened from a temp file, which is
+// removed at exit
+TEST(browser_html) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    f.server.page = "<html><body><a href=\"/threads/2/\">Next</a><img src=\"//cdn/x.png\"></body>"
+                    "</html>";
+    const char* old_tmp = getenv("TMPDIR");
+    char* saved_tmp = old_tmp != NULL ? strdup(old_tmp) : NULL;
+    setenv("TMPDIR", plat_path_cstr(f.dir), 1);
+    f.app->settings->browser_html = true;
+    m_string_t url;
+    m_string_t configs;
+    m_string_t page;
+    m_string_init_printf(url, "%s/threads/1/", m_string_get_cstr(f.host));
+    m_string_init(configs);
+    m_string_init(page);
+
+    app_open_webpage(f.app, m_string_get_cstr(url));
+    const bool opened = WAIT_FOR(
+        f.app,
+        (fixture_configs(&f, configs), strstr(m_string_get_cstr(configs), "\"open\"") != NULL));
+    // The last one, after the user agent
+    const char* last = strstr(m_string_get_cstr(configs), "{\"action\":\"open\"");
+    json_object* json = json_tokener_parse(last != NULL ? last : "null");
+    const char* file_url = json_object_get_string(json_object_object_get(json, "url"));
+    const bool is_temp = file_url != NULL && strncmp(file_url, "file://", 7) == 0 &&
+                         strstr(file_url, "/F95Checker-Temp-") != NULL &&
+                         strstr(file_url, ".html") != NULL;
+    plat_path_t* file = plat_path_init(is_temp ? file_url + 7 : "/nonexistent");
+    const bool read = plat_path_read_text(file, page);
+    m_string_t link;
+    m_string_init_printf(link, "href=\"%s/threads/2/\"", m_string_get_cstr(f.host));
+    const bool absolute = strstr(m_string_get_cstr(page), m_string_get_cstr(link)) != NULL &&
+                          strstr(m_string_get_cstr(page), "src=\"https://cdn/x.png\"") != NULL;
+    const char* requests = m_string_get_cstr(f.http.requests);
+    const bool requested = strcmp(requests, "/sam/latest_alpha/\n/threads/1/\n") == 0;
+
+    fixture_free(&f);
+    const bool removed = !plat_path_is_file(file);
+    if(saved_tmp != NULL) {
+        setenv("TMPDIR", saved_tmp, 1);
+        free(saved_tmp);
+    } else {
+        unsetenv("TMPDIR");
+    }
+    plat_path_free(file);
+    json_object_put(json);
+    m_string_clear(link);
+    m_string_clear(url);
+    m_string_clear(configs);
+    m_string_clear(page);
+
+    CHECK(opened);
+    CHECK(is_temp);
+    CHECK(read);
+    CHECK(absolute);
+    CHECK(requested);
+    CHECK(removed);
+}
+
+// Other sites open as they are, and nothing opens when not logged in
+TEST(browser_html_skipped) {
+    fixture_t f;
+    fixture_init(&f, SERVER_LOGGED_OUT, 2);
+    f.app->settings->browser_html = true;
+    m_string_t configs;
+    m_string_init(configs);
+    m_string_t url;
+    m_string_init_printf(url, "%s/threads/1/", m_string_get_cstr(f.host));
+
+    app_open_webpage(f.app, "https://example.com/threads/1/");
+    const bool other = WAIT_FOR(
+        f.app,
+        (fixture_configs(&f, configs),
+         strstr(m_string_get_cstr(configs), "\"open\"") != NULL &&
+             strstr(m_string_get_cstr(configs), "example.com") != NULL));
+    const int32_t other_requests = fixture_served(&f);
+    unlink(plat_path_cstr(f.configs));
+
+    app_open_webpage(f.app, m_string_get_cstr(url));
+    const bool checked = WAIT_FOR(f.app, fixture_served(&f) == 2);
+    // The login window closes without logging in, then it's checked again
+    const bool rechecked = WAIT_FOR(f.app, app_webview_array_empty_p(f.app->webviews));
+    plat_time_sleep_ms(100);
+    plat_run_tick();
+    fixture_configs(&f, configs);
+    const bool not_opened = strstr(m_string_get_cstr(configs), "\"open\"") == NULL;
+
+    m_string_clear(url);
+    m_string_clear(configs);
+    fixture_free(&f);
+    CHECK(other);
+    CHECK_INT(other_requests, 0);
+    CHECK(checked);
+    CHECK(rechecked);
+    CHECK(not_opened);
 }
 
 #endif

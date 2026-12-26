@@ -57,6 +57,11 @@ void app_f95zone_cancel_refresh(app_t* app);
 // For tests, instead of Python's 5 seconds more for each ratelimit retry and 2 minutes for captchas
 void app_f95zone_set_waits(app_t* app, int32_t ratelimit_step_ms, int32_t captcha_timeout_ms);
 
+// Opens it as is, without browser_html
+void app_open_webpage_url(app_t* app, const char* url);
+// Like Python at exit, removes the temp files of all instances, but only once this one made some
+void app_temp_files_cleanup(app_t* app);
+
 void app_webviews_init(app_t* app);
 // Closes the ones not detached
 void app_webviews_free(app_t* app);

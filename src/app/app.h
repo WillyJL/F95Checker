@@ -144,6 +144,8 @@ typedef struct app_t {
     int32_t window_height;
     // Set by the gui, captchas are only asked about while the window is shown, like Python
     bool window_hidden;
+    // Made temp files this session, which are cleaned up at exit
+    bool temp_files;
     // F95zone itself, tests point it to a local server
     const char* f95zone_host;
     app_f95zone_t* f95zone;
@@ -330,7 +332,8 @@ app_launch_state_t app_game_launch_state(app_t* app, game_id_t id);
 float64_t app_game_playtime(app_t* app, const game_t* game);
 // Like Python's open_game_folder() for one executable
 void app_game_open_folder(app_t* app, game_t* game, const char* executable);
-// With the browser from the settings
+// With the browser from the settings. F95zone pages are saved and opened from a temp file when
+// browser_html is on, like Python.
 void app_open_webpage(app_t* app, const char* url);
 
 // Time based work, called often by the gui
