@@ -91,6 +91,8 @@ typedef struct gui_t {
         // Last refresh results shown
         uint32_t refresh_results_generation;
         uint32_t refresh_updates_generation;
+        // Captcha prompt shown, 0 for none
+        uint32_t captcha_prompt;
         // Eased towards the progress of the running refresh
         float32_t refresh_ratio_smooth;
         // Smooth scrolling gives fractions of a step each frame, the whole steps go to zoom_area

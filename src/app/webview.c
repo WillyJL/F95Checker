@@ -48,6 +48,17 @@ static void app_webview_callback(void* ctx, webview_t* webview, const webview_ev
     free(item);
 }
 
+void app_webview_close(app_t* app, webview_t* webview) {
+    for(size_t i = 0; i < app_webview_array_size(app->webviews); i++) {
+        app_webview_t* item = *app_webview_array_get(app->webviews, i);
+        if(item->webview != webview) continue;
+        webview_free(webview);
+        app_webview_array_erase(app->webviews, i);
+        free(item);
+        return;
+    }
+}
+
 // Truncated and lowercase like Python's rgba_0_1_to_hex(), without the alpha like create_kwargs()
 static void app_webview_color(ImColor4 color, char out[8]) {
     snprintf(
@@ -107,7 +118,7 @@ webview_t* app_webview_start(
                 .value = m_string_get_cstr(pair->value),
             };
         }
-        params->cookies_url = "https://" F95ZONE_DOMAIN;
+        params->cookies_url = app->f95zone_host;
         params->cookies = cookies;
         params->cookies_count = cookies_count;
     }

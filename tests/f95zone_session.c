@@ -1,0 +1,678 @@
+#define TEST_SUITE "f95zone_session"
+#include "test.h"
+
+#include "http_server.h"
+
+#include "app/_app.h"
+
+#if PLAT_OS != PLAT_OS_WINDOWS
+
+#include <sys/stat.h>
+
+#define CAPTCHA_PAGE   "<html><title>Just a moment...</title></html>"
+#define RATELIMIT_PAGE "<html><title>429 Too Many Requests</title></html>"
+#define LOGGED_OUT_PAGE \
+    "<pre>Sorry, you have to be <a href=\"/login\">logged in</a> to access this page</a></pre>"
+
+typedef enum {
+    SERVER_OK,
+    // The first `count` requests
+    SERVER_CAPTCHA,
+    SERVER_RATELIMIT,
+    SERVER_RATELIMIT_PAGE,
+    SERVER_LOGGED_OUT,
+} server_mode_t;
+
+typedef struct {
+    server_mode_t mode;
+    int32_t count;
+    int32_t served;
+} server_t;
+
+static int32_t server_handler(void* ctx, const char* path, m_string_ptr body) {
+    UNUSED(path);
+    server_t* server = ctx;
+    const bool special = server->served++ < server->count;
+    m_string_set_cstr(body, "ok");
+    if(!special) return 200;
+    switch(server->mode) {
+    case SERVER_OK:
+        break;
+    case SERVER_CAPTCHA:
+        m_string_set_cstr(body, CAPTCHA_PAGE);
+        return 403;
+    case SERVER_RATELIMIT:
+        m_string_set_cstr(body, "slow down");
+        return 429;
+    case SERVER_RATELIMIT_PAGE:
+        m_string_set_cstr(body, RATELIMIT_PAGE);
+        return 200;
+    case SERVER_LOGGED_OUT:
+        m_string_set_cstr(body, LOGGED_OUT_PAGE);
+        return 200;
+    }
+    return 200;
+}
+
+typedef struct {
+    plat_path_t* dir;
+    app_t* app;
+    http_server_t http;
+    server_t server;
+    m_string_t host;
+    plat_path_t* webview;
+    // Every config the fake webview was started with, one per line
+    plat_path_t* configs;
+} fixture_t;
+
+typedef struct {
+    bool done;
+    net_error_t error;
+    int32_t status;
+    m_string_t body;
+} result_t;
+
+typedef struct {
+    bool done;
+    app_f95zone_login_t result;
+} login_result_t;
+
+static plat_path_t* fixture_path(fixture_t* f, const char* name) {
+    plat_path_t* path = plat_path_dup(f->dir);
+    plat_path_join(path, name);
+    return path;
+}
+
+static void fixture_write(fixture_t* f, const char* name, const char* text) {
+    plat_path_t* path = fixture_path(f, name);
+    plat_path_write_raw(path, text, strlen(text));
+    plat_path_free(path);
+}
+
+// The fake webview reports a user agent, and for the cookies action prints events.txt, then
+// stays open if there is a hold file
+static void fixture_init(fixture_t* f, server_mode_t mode, int32_t count) {
+    f->dir = test_temp_dir_init();
+    f->app = app_init(f->dir);
+    plat_assert(f->app != NULL);
+    f->server = (server_t){.mode = mode, .count = count};
+    http_server_init(&f->http, server_handler, &f->server);
+    m_string_init_printf(f->host, "http://127.0.0.1:%d", f->http.port);
+    f->app->f95zone_host = m_string_get_cstr(f->host);
+    f->app->window_hidden = false;
+    app_f95zone_set_waits(f->app, 5000, 120000);
+
+    f->webview = fixture_path(f, "webview.sh");
+    f->configs = fixture_path(f, "configs.txt");
+    fixture_write(
+        f,
+        "webview.sh",
+        "#!/bin/sh\n"
+        "dir=\"$(dirname \"$0\")\"\n"
+        "read config\n"
+        "printf '%s\\n' \"$config\" >> \"$dir/configs.txt\"\n"
+        "case \"$config\" in\n"
+        "*'\"user_agent\"'*) echo '{\"event\":\"user_agent\",\"value\":\"TestUA/1.0\"}' ;;\n"
+        "*'\"cookies\"'*)\n"
+        "    [ -f \"$dir/events.txt\" ] && cat \"$dir/events.txt\"\n"
+        "    [ -f \"$dir/hold\" ] && sleep 5\n"
+        "    ;;\n"
+        "esac\n"
+        "exit 0\n");
+    chmod(plat_path_cstr(f->webview), 0755);
+    f->app->webview_exe = plat_path_cstr(f->webview);
+}
+
+static void fixture_free(fixture_t* f) {
+    app_free(f->app);
+    http_server_free(&f->http);
+    m_string_clear(f->host);
+    plat_path_free(f->webview);
+    plat_path_free(f->configs);
+    test_temp_dir_free(f->dir);
+}
+
+static void fixture_cookie(fixture_t* f, const char* name, const char* value) {
+    m_string_t key;
+    m_string_t val;
+    m_string_init_set_cstr(key, name);
+    m_string_init_set_cstr(val, value);
+    cookie_dict_set_at(f->app->cookies, key, val);
+    m_string_clear(key);
+    m_string_clear(val);
+}
+
+static const char* fixture_cookie_get(fixture_t* f, const char* name) {
+    m_string_t key;
+    m_string_init_set_cstr(key, name);
+    const m_string_t* value = cookie_dict_get(f->app->cookies, key);
+    m_string_clear(key);
+    return value != NULL ? m_string_get_cstr(*value) : NULL;
+}
+
+static void fixture_configs(fixture_t* f, m_string_ptr out) {
+    m_string_reset(out);
+    if(plat_path_is_file(f->configs)) plat_path_read_text(f->configs, out);
+}
+
+static size_t count_lines(const m_string_t text) {
+    size_t count = 0;
+    for(const char* c = m_string_get_cstr(text); *c != '\0'; c++) {
+        if(*c == '\n') count++;
+    }
+    return count;
+}
+
+static void fixture_heads(fixture_t* f, m_string_ptr out) {
+    plat_mutex_acquire(f->http.mutex, PLAT_TIMEOUT_FOREVER);
+    m_string_set(out, f->http.heads);
+    plat_mutex_release(f->http.mutex);
+}
+
+static int32_t fixture_served(fixture_t* f) {
+    plat_mutex_acquire(f->http.mutex, PLAT_TIMEOUT_FOREVER);
+    const int32_t served = f->server.served;
+    plat_mutex_release(f->http.mutex);
+    return served;
+}
+
+// Hands back results and ticks the app until the condition holds, false if it takes too long
+#define WAIT_FOR(app, cond)                              \
+    ({                                                   \
+        bool _done = false;                              \
+        for(int32_t _i = 0; _i < 2000 && !_done; _i++) { \
+            plat_run_tick();                             \
+            _done = (cond);                              \
+            if(!_done) {                                 \
+                app_tick(app);                           \
+                plat_time_sleep_ms(5);                   \
+            }                                            \
+        }                                                \
+        _done;                                           \
+    })
+
+static void result_done(app_t* app, void* ctx, net_response_t* response) {
+    UNUSED(app);
+    result_t* result = ctx;
+    result->done = true;
+    result->error = response->error;
+    result->status = response->status;
+    const size_t size = m_bstring_size(response->body);
+    m_string_reset(result->body);
+    if(size > 0) {
+        m_string_set_cstrn(
+            result->body,
+            (const char*)m_bstring_view(response->body, 0, size),
+            size);
+    }
+}
+
+static void result_init(result_t* result) {
+    *result = (result_t){};
+    m_string_init(result->body);
+}
+
+static void fixture_get(fixture_t* f, const char* path, bool refresh, result_t* result) {
+    m_string_t url;
+    m_string_init_printf(url, "%s%s", m_string_get_cstr(f->host), path);
+    app_f95zone_request(
+        f->app,
+        &(app_f95zone_params_t){
+            .method = NET_METHOD_GET,
+            .url = m_string_get_cstr(url),
+            .refresh = refresh,
+            .done = result_done,
+            .ctx = result,
+        });
+    m_string_clear(url);
+}
+
+static void login_done(app_t* app, void* ctx, app_f95zone_login_t result) {
+    UNUSED(app);
+    login_result_t* login = ctx;
+    login->done = true;
+    login->result = result;
+}
+
+// The forum sees the integrated browser's user agent, asked once, and a request a second like
+// Python, the /sam/ endpoints don't
+TEST(user_agent) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    fixture_cookie(&f, "xf_user", "1,abc");
+    result_t sam;
+    result_t first;
+    result_t second;
+    result_init(&sam);
+    result_init(&first);
+    result_init(&second);
+    m_string_t heads_sam;
+    m_string_t heads;
+    m_string_t configs;
+    m_string_init(heads_sam);
+    m_string_init(heads);
+    m_string_init(configs);
+
+    fixture_get(&f, "/sam/latest_alpha/", false, &sam);
+    const bool sam_done = WAIT_FOR(f.app, sam.done);
+    fixture_heads(&f, heads_sam);
+    fixture_configs(&f, configs);
+    const bool sam_no_webview = m_string_empty_p(configs);
+    const plat_time_ms_t start = plat_time_get_mono_ms();
+    fixture_get(&f, "/threads/1/", false, &first);
+    fixture_get(&f, "/threads/2/", false, &second);
+    const bool done = WAIT_FOR(f.app, first.done && second.done);
+    const plat_time_ms_t took = plat_time_get_mono_ms() - start;
+    fixture_heads(&f, heads);
+    fixture_configs(&f, configs);
+
+    CHECK(sam_done);
+    CHECK(sam_no_webview);
+    CHECK(strstr(m_string_get_cstr(heads_sam), "TestUA") == NULL);
+    CHECK(strstr(m_string_get_cstr(heads_sam), "xf_user=1,abc") != NULL);
+    CHECK(done);
+    CHECK(took >= 900);
+    CHECK_INT(first.status, 200);
+    CHECK_STR(m_string_get_cstr(first.body), "ok");
+    CHECK(strstr(m_string_get_cstr(heads), "User-Agent: TestUA/1.0\r\n") != NULL);
+    CHECK(strstr(m_string_get_cstr(heads), "Cookie: xf_user=1,abc\r\n") != NULL);
+    CHECK_INT(count_lines(configs), 1);
+    CHECK(strstr(m_string_get_cstr(configs), "\"private\":true") != NULL);
+
+    m_string_clear(heads_sam);
+    m_string_clear(heads);
+    m_string_clear(configs);
+    m_string_clear(sam.body);
+    m_string_clear(first.body);
+    m_string_clear(second.body);
+    fixture_free(&f);
+}
+
+// Without the integrated browser, the forum is still requested with the default user agent
+TEST(user_agent_missing) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    f.app->webview_exe = "/nonexistent/F95Checker-webview";
+    result_t result;
+    result_init(&result);
+    fixture_get(&f, "/threads/1/", false, &result);
+    const bool done = WAIT_FOR(f.app, result.done);
+    const bool no_error = msgbox_ptr_list_empty_p(f.app->msgboxes);
+    m_string_clear(result.body);
+    fixture_free(&f);
+    CHECK(done);
+    CHECK(no_error);
+    CHECK_INT(result.status, 200);
+}
+
+// Retried with 5 seconds more each time like Python, which the status text shows
+TEST(ratelimit) {
+    fixture_t f;
+    fixture_init(&f, SERVER_RATELIMIT, 2);
+    app_f95zone_set_waits(f.app, 20, 120000);
+    result_t result;
+    result_init(&result);
+    fixture_get(&f, "/sam/latest_alpha/", false, &result);
+    const bool sleeping = WAIT_FOR(f.app, app_f95zone_ratelimited(f.app));
+    const bool done = WAIT_FOR(f.app, result.done);
+    const bool awake = !app_f95zone_ratelimited(f.app);
+    const int32_t served = fixture_served(&f);
+    CHECK(sleeping);
+    CHECK(done);
+    CHECK(awake);
+    CHECK_INT(served, 3);
+    CHECK_INT(result.status, 200);
+    m_string_clear(result.body);
+    fixture_free(&f);
+}
+
+// Ratelimit pages that don't say 429 count too, and it gives up after 10 tries like Python
+TEST(ratelimit_gives_up) {
+    fixture_t f;
+    fixture_init(&f, SERVER_RATELIMIT_PAGE, 100);
+    app_f95zone_set_waits(f.app, 1, 120000);
+    result_t result;
+    result_init(&result);
+    fixture_get(&f, "/sam/latest_alpha/", false, &result);
+    const bool done = WAIT_FOR(f.app, result.done);
+    const int32_t served = fixture_served(&f);
+    CHECK(done);
+    CHECK_INT(served, 10);
+    CHECK_STR(m_string_get_cstr(result.body), RATELIMIT_PAGE);
+    CHECK(!app_f95zone_ratelimited(f.app));
+    m_string_clear(result.body);
+    fixture_free(&f);
+}
+
+// Requests that hit a captcha share one prompt, solving it saves the cookies and retries them
+TEST(captcha_solve) {
+    fixture_t f;
+    fixture_init(&f, SERVER_CAPTCHA, 2);
+    fixture_cookie(&f, "xf_user", "1,abc");
+    fixture_write(
+        &f,
+        "events.txt",
+        "{\"event\":\"cookie\",\"name\":\"cf_clearance\",\"value\":\"solved\"}\n"
+        "{\"event\":\"title_found\"}\n");
+    result_t first;
+    result_t second;
+    result_init(&first);
+    result_init(&second);
+    m_string_t configs;
+    m_string_init(configs);
+
+    fixture_get(&f, "/threads/1/", false, &first);
+    fixture_get(&f, "/threads/2/", false, &second);
+    const bool both_held = WAIT_FOR(f.app, fixture_served(&f) == 2) &&
+                           WAIT_FOR(f.app, app_f95zone_captcha_prompt(f.app) != 0);
+    plat_time_sleep_ms(50);
+    plat_run_tick();
+    const uint32_t prompt = app_f95zone_captcha_prompt(f.app);
+    const bool waiting = !first.done && !second.done;
+    // A stale prompt does nothing
+    app_f95zone_captcha_answer(f.app, prompt + 1, false);
+    const bool still_prompt = app_f95zone_captcha_prompt(f.app) == prompt;
+    app_f95zone_captcha_answer(f.app, prompt, true);
+    const bool prompt_gone = app_f95zone_captcha_prompt(f.app) == 0;
+    const bool done = WAIT_FOR(f.app, first.done && second.done);
+    fixture_configs(&f, configs);
+    const char* clearance = fixture_cookie_get(&f, "cf_clearance");
+    const char* user = fixture_cookie_get(&f, "xf_user");
+
+    CHECK(both_held);
+    CHECK(prompt != 0);
+    CHECK(waiting);
+    CHECK(still_prompt);
+    CHECK(prompt_gone);
+    CHECK(done);
+    CHECK_STR(m_string_get_cstr(first.body), "ok");
+    CHECK_STR(m_string_get_cstr(second.body), "ok");
+    CHECK_INT(fixture_served(&f), 4);
+    CHECK_STR(clearance, "solved");
+    CHECK_STR(user, "1,abc");
+    CHECK(strstr(m_string_get_cstr(configs), "F95Checker: Solve Cloudflare Captcha") != NULL);
+    CHECK(strstr(m_string_get_cstr(configs), "\"title_search\":\"F95zone\"") != NULL);
+    CHECK(strstr(m_string_get_cstr(configs), "\"xf_user\":\"1,abc\"") != NULL);
+
+    m_string_clear(configs);
+    m_string_clear(first.body);
+    m_string_clear(second.body);
+    fixture_free(&f);
+}
+
+// Closing the window without solving it gives back the captcha page for the caller to report
+TEST(captcha_unsolved) {
+    fixture_t f;
+    fixture_init(&f, SERVER_CAPTCHA, 1);
+    result_t result;
+    result_init(&result);
+    fixture_get(&f, "/threads/1/", false, &result);
+    const bool prompted = WAIT_FOR(f.app, app_f95zone_captcha_prompt(f.app) != 0);
+    app_f95zone_captcha_answer(f.app, app_f95zone_captcha_prompt(f.app), true);
+    const bool done = WAIT_FOR(f.app, result.done);
+    CHECK(prompted);
+    CHECK(done);
+    CHECK_INT(result.status, 403);
+    CHECK_STR(m_string_get_cstr(result.body), CAPTCHA_PAGE);
+    CHECK_INT(fixture_served(&f), 1);
+    m_string_clear(result.body);
+    fixture_free(&f);
+}
+
+TEST(captcha_cancel) {
+    fixture_t f;
+    fixture_init(&f, SERVER_CAPTCHA, 1);
+    result_t result;
+    result_init(&result);
+    fixture_get(&f, "/threads/1/", false, &result);
+    const bool prompted = WAIT_FOR(f.app, app_f95zone_captcha_prompt(f.app) != 0);
+    app_f95zone_captcha_answer(f.app, app_f95zone_captcha_prompt(f.app), false);
+    const bool done = WAIT_FOR(f.app, result.done);
+    m_string_t configs;
+    m_string_init(configs);
+    fixture_configs(&f, configs);
+    CHECK(prompted);
+    CHECK(done);
+    CHECK_STR(m_string_get_cstr(result.body), CAPTCHA_PAGE);
+    CHECK(strstr(m_string_get_cstr(configs), "Captcha") == NULL);
+    m_string_clear(configs);
+    m_string_clear(result.body);
+    fixture_free(&f);
+}
+
+// Unanswered prompts and unsolved windows expire, the window is closed without saving cookies
+TEST(captcha_timeout) {
+    fixture_t f;
+    fixture_init(&f, SERVER_CAPTCHA, 2);
+    app_f95zone_set_waits(f.app, 5000, 100);
+    fixture_write(
+        &f,
+        "events.txt",
+        "{\"event\":\"cookie\",\"name\":\"cf_clearance\",\"value\":\"partial\"}\n");
+    fixture_write(&f, "hold", "");
+    result_t first;
+    result_t second;
+    result_init(&first);
+    result_init(&second);
+
+    fixture_get(&f, "/threads/1/", false, &first);
+    const bool prompt_expired = WAIT_FOR(f.app, first.done);
+    fixture_get(&f, "/threads/2/", false, &second);
+    const bool prompted = WAIT_FOR(f.app, app_f95zone_captcha_prompt(f.app) != 0);
+    app_f95zone_captcha_answer(f.app, app_f95zone_captcha_prompt(f.app), true);
+    const bool window_expired = WAIT_FOR(f.app, second.done);
+    const bool closed = WAIT_FOR(f.app, app_webview_array_empty_p(f.app->webviews));
+    const char* clearance = fixture_cookie_get(&f, "cf_clearance");
+
+    CHECK(prompt_expired);
+    CHECK_STR(m_string_get_cstr(first.body), CAPTCHA_PAGE);
+    CHECK(prompted);
+    CHECK(window_expired);
+    CHECK_STR(m_string_get_cstr(second.body), CAPTCHA_PAGE);
+    CHECK(closed);
+    CHECK(clearance == NULL);
+    CHECK_INT(app_f95zone_captcha_prompt(f.app), 0);
+    m_string_clear(first.body);
+    m_string_clear(second.body);
+    fixture_free(&f);
+}
+
+// Like Python, no prompt while in background mode and /sam/ pages never get one
+TEST(captcha_no_prompt) {
+    fixture_t f;
+    fixture_init(&f, SERVER_CAPTCHA, 2);
+    f.app->window_hidden = true;
+    result_t hidden;
+    result_t sam;
+    result_init(&hidden);
+    result_init(&sam);
+    fixture_get(&f, "/threads/1/", false, &hidden);
+    const bool hidden_done = WAIT_FOR(f.app, hidden.done);
+    f.app->window_hidden = false;
+    fixture_get(&f, "/sam/latest_alpha/", false, &sam);
+    const bool sam_done = WAIT_FOR(f.app, sam.done);
+    CHECK(hidden_done);
+    CHECK(sam_done);
+    CHECK_STR(m_string_get_cstr(hidden.body), CAPTCHA_PAGE);
+    CHECK_STR(m_string_get_cstr(sam.body), CAPTCHA_PAGE);
+    CHECK_INT(app_f95zone_captcha_prompt(f.app), 0);
+    m_string_clear(hidden.body);
+    m_string_clear(sam.body);
+    fixture_free(&f);
+}
+
+// Done once xf_user changes, the window is closed and the cookies saved
+TEST(login) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    fixture_cookie(&f, "xf_user", "old");
+    fixture_cookie(&f, "other", "kept");
+    fixture_write(
+        &f,
+        "events.txt",
+        "{\"event\":\"cookie\",\"name\":\"xf_user\",\"value\":\"old\"}\n"
+        "{\"event\":\"cookie\",\"name\":\"xf_session\",\"value\":\"s\"}\n"
+        "{\"event\":\"cookie\",\"name\":\"xf_user\",\"value\":\"new\"}\n");
+    fixture_write(&f, "hold", "");
+    login_result_t first = {};
+    login_result_t second = {};
+    m_string_t configs;
+    m_string_init(configs);
+
+    app_f95zone_login(f.app, login_done, &first);
+    app_f95zone_login(f.app, login_done, &second);
+    const plat_time_ms_t start = plat_time_get_mono_ms();
+    const bool done = WAIT_FOR(f.app, first.done && second.done);
+    const plat_time_ms_t took = plat_time_get_mono_ms() - start;
+    const bool closed = WAIT_FOR(f.app, app_webview_array_empty_p(f.app->webviews));
+    fixture_configs(&f, configs);
+    const char* user = fixture_cookie_get(&f, "xf_user");
+    const char* session = fixture_cookie_get(&f, "xf_session");
+    const char* other = fixture_cookie_get(&f, "other");
+
+    CHECK(done);
+    CHECK(took < 3000);
+    CHECK(closed);
+    CHECK_INT(first.result, APP_F95ZONE_LOGIN_OK);
+    CHECK_INT(second.result, APP_F95ZONE_LOGIN_OK);
+    CHECK_INT(count_lines(configs), 1);
+    CHECK(strstr(m_string_get_cstr(configs), "F95Checker: Login to F95zone") != NULL);
+    CHECK(strstr(m_string_get_cstr(configs), "/login/") != NULL);
+    CHECK_STR(user, "new");
+    CHECK_STR(session, "s");
+    CHECK_STR(other, "kept");
+
+    m_string_clear(configs);
+    fixture_free(&f);
+}
+
+// Closing the window isn't an error, the cookies are still saved like Python
+TEST(login_closed) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    fixture_cookie(&f, "xf_user", "old");
+    fixture_write(
+        &f,
+        "events.txt",
+        "{\"event\":\"cookie\",\"name\":\"xf_user\",\"value\":\"old\"}\n"
+        "{\"event\":\"cookie\",\"name\":\"xf_csrf\",\"value\":\"c\"}\n");
+    login_result_t login = {};
+    app_f95zone_login(f.app, login_done, &login);
+    const bool done = WAIT_FOR(f.app, login.done);
+    const char* csrf = fixture_cookie_get(&f, "xf_csrf");
+    const bool no_error = msgbox_ptr_list_empty_p(f.app->msgboxes);
+    CHECK(done);
+    CHECK_INT(login.result, APP_F95ZONE_LOGIN_FAILED);
+    CHECK_STR(csrf, "c");
+    CHECK(no_error);
+    fixture_free(&f);
+}
+
+TEST(login_missing) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    f.app->webview_exe = "/nonexistent/F95Checker-webview";
+    login_result_t login = {};
+    app_f95zone_login(f.app, login_done, &login);
+    msgbox_t* msgbox = app_msgbox_pop(f.app);
+    const bool title = msgbox != NULL &&
+                       m_string_equal_cstr_p(msgbox->title, "Login window failure");
+    if(msgbox != NULL) msgbox_free(msgbox);
+    fixture_free(&f);
+    CHECK(login.done);
+    CHECK_INT(login.result, APP_F95ZONE_LOGIN_ERROR);
+    CHECK(title);
+}
+
+// Python's assert_login(): checks the latest updates page, logs in and checks again
+TEST(assert_login) {
+    fixture_t f;
+    fixture_init(&f, SERVER_LOGGED_OUT, 1);
+    fixture_write(
+        &f,
+        "events.txt",
+        "{\"event\":\"cookie\",\"name\":\"xf_user\",\"value\":\"new\"}\n");
+    fixture_write(&f, "hold", "");
+    login_result_t logged_out = {};
+    login_result_t logged_in = {};
+    m_string_t configs;
+    m_string_init(configs);
+
+    app_f95zone_assert_login(f.app, false, login_done, &logged_out);
+    const bool first_done = WAIT_FOR(f.app, logged_out.done);
+    fixture_configs(&f, configs);
+    const bool logged_in_window = strstr(m_string_get_cstr(configs), "Login") != NULL;
+    unlink(plat_path_cstr(f.configs));
+    app_f95zone_assert_login(f.app, false, login_done, &logged_in);
+    const bool second_done = WAIT_FOR(f.app, logged_in.done);
+    fixture_configs(&f, configs);
+    const char* path = m_string_get_cstr(f.http.requests);
+
+    CHECK(first_done);
+    CHECK_INT(logged_out.result, APP_F95ZONE_LOGIN_OK);
+    CHECK(logged_in_window);
+    CHECK(second_done);
+    CHECK_INT(logged_in.result, APP_F95ZONE_LOGIN_OK);
+    CHECK(m_string_empty_p(configs));
+    CHECK_STR(path, "/sam/latest_alpha/\n/sam/latest_alpha/\n/sam/latest_alpha/\n");
+
+    m_string_clear(configs);
+    fixture_free(&f);
+}
+
+// Still logged out after the window means the login failed
+TEST(assert_login_failed) {
+    fixture_t f;
+    fixture_init(&f, SERVER_LOGGED_OUT, 2);
+    login_result_t login = {};
+    app_f95zone_assert_login(f.app, false, login_done, &login);
+    const bool done = WAIT_FOR(f.app, login.done);
+    CHECK(done);
+    CHECK_INT(login.result, APP_F95ZONE_LOGIN_FAILED);
+    fixture_free(&f);
+}
+
+// Cancelling a refresh also stops its F95zone requests, even while they wait
+TEST(refresh_cancel) {
+    fixture_t f;
+    fixture_init(&f, SERVER_RATELIMIT, 100);
+    result_t refresh;
+    result_t other;
+    result_init(&refresh);
+    result_init(&other);
+    fixture_get(&f, "/sam/1/", true, &refresh);
+    fixture_get(&f, "/sam/2/", false, &other);
+    const bool sleeping = WAIT_FOR(
+        f.app,
+        fixture_served(&f) == 2 && app_f95zone_ratelimited(f.app));
+    app_refresh_cancel(f.app);
+    const bool cancelled = WAIT_FOR(f.app, refresh.done);
+    const bool other_waiting = !other.done;
+    fixture_free(&f);
+    CHECK(sleeping);
+    CHECK(cancelled);
+    CHECK_INT(refresh.error, NET_ERROR_CANCELLED);
+    CHECK(other_waiting);
+    // Given back when the app is freed
+    CHECK(other.done);
+    CHECK_INT(other.error, NET_ERROR_CANCELLED);
+    m_string_clear(refresh.body);
+    m_string_clear(other.body);
+}
+
+// Requests waiting for the captcha answer are given back when the app quits
+TEST(free_captcha) {
+    fixture_t f;
+    fixture_init(&f, SERVER_CAPTCHA, 1);
+    result_t result;
+    result_init(&result);
+    fixture_get(&f, "/threads/1/", false, &result);
+    const bool prompted = WAIT_FOR(f.app, app_f95zone_captcha_prompt(f.app) != 0);
+    fixture_free(&f);
+    CHECK(prompted);
+    CHECK(result.done);
+    CHECK_INT(result.error, NET_ERROR_CANCELLED);
+    m_string_clear(result.body);
+}
+
+#endif

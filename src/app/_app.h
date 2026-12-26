@@ -41,6 +41,18 @@ const char* app_image_download_url(app_image_download_t* download);
 #define APP_WEBVIEW_BROWSER_WIDTH  1269
 #define APP_WEBVIEW_BROWSER_HEIGHT 969
 
+void app_f95zone_init(app_t* app);
+// Before the requests are done, gives back the ones waiting for something else
+void app_f95zone_stop(app_t* app);
+// After the requests are done
+void app_f95zone_free(app_t* app);
+// Like Python's f95_host, the start of all F95zone urls
+const char* app_f95zone_host(app_t* app);
+// Cancels the requests of refresh tasks
+void app_f95zone_cancel_refresh(app_t* app);
+// For tests, instead of Python's 5 seconds more for each ratelimit retry and 2 minutes for captchas
+void app_f95zone_set_waits(app_t* app, int32_t ratelimit_step_ms, int32_t captcha_timeout_ms);
+
 void app_webviews_init(app_t* app);
 // Closes the ones not detached
 void app_webviews_free(app_t* app);

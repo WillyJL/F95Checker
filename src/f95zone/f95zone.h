@@ -25,6 +25,13 @@ typedef enum : uint8_t {
 f95zone_result_t f95zone_classify(const m_bstring_t body);
 f95zone_result_t f95zone_classify_json(json_object* json);
 
+// Like Python's request(), which retries rate limit pages and asks to solve captchas before the
+// caller classifies the response
+bool f95zone_is_rate_limit(const m_bstring_t body);
+bool f95zone_is_captcha(const m_bstring_t body);
+// Of the latest updates page Python uses to check the login quickly
+bool f95zone_is_logged_in(const m_bstring_t body);
+
 // Message for the user about a result that is not OK, for the same response that was classified.
 // Python doesn't show it for a captcha, since the user was already asked to solve it.
 msgbox_t* f95zone_result_msgbox(f95zone_result_t result, const m_bstring_t body);

@@ -18,6 +18,7 @@ void gui_ui_init(gui_t* gui) {
     gui->ui_state.file_picker = NULL;
     gui->ui_state.refresh_results_generation = gui->app->refresh.results_generation;
     gui->ui_state.refresh_updates_generation = gui->app->refresh.updates_generation;
+    gui->ui_state.captcha_prompt = 0;
     gui->ui_state.refresh_ratio_smooth = 0.0f;
     gui->ui_state.zoom_area_wheel = 0.0f;
     gui->ui_state.refresh_bar_shown = false;
@@ -355,6 +356,7 @@ void gui_ui_draw(gui_t* gui) {
 
 void gui_ui_tick(gui_t* gui) {
     gui_ui_refresh_results(gui);
+    gui_ui_f95zone(gui);
     msgbox_t* msgbox;
     while((msgbox = app_msgbox_pop(gui->app)) != NULL) {
         gui_ui_msgbox_push(gui, msgbox, NULL, 0, NULL, NULL);

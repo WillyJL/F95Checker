@@ -57,6 +57,26 @@ static bool f95zone_has_any_marker(
     return false;
 }
 
+bool f95zone_is_rate_limit(const m_bstring_t body) {
+    return f95zone_has_any_marker(
+        body,
+        f95zone_rate_limit_markers,
+        ARRAY_LEN(f95zone_rate_limit_markers));
+}
+
+bool f95zone_is_captcha(const m_bstring_t body) {
+    return f95zone_has_any_marker(
+        body,
+        f95zone_captcha_markers,
+        ARRAY_LEN(f95zone_captcha_markers));
+}
+
+bool f95zone_is_logged_in(const m_bstring_t body) {
+    return !f95zone_has_marker(
+        body,
+        "<pre>Sorry, you have to be <a href=\"/login\">logged in</a> to access this page</a></pre>");
+}
+
 // Order matters, pages can have markers of more than one kind
 f95zone_result_t f95zone_classify(const m_bstring_t body) {
     if(f95zone_has_marker(body, f95zone_forum_error_marker)) {

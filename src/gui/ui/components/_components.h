@@ -67,6 +67,8 @@ void gui_ui_games_add(
 void gui_ui_games_imports(gui_t* gui);
 // Asks for confirmation if the settings or the count want it
 void gui_ui_games_remove(gui_t* gui, game_t* const* games, size_t count);
+// Shows and closes the captcha prompt of F95zone requests
+void gui_ui_f95zone(gui_t* gui);
 // Opens the updates, API errors and missing threads popups after a refresh
 void gui_ui_refresh_results(gui_t* gui);
 // Updated games that still exist, in the order the updates popup shows them

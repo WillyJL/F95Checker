@@ -42,6 +42,9 @@ M_DICT_DEF2(app_previews_dict, game_id_t, M_OPL_game_id_t(), app_previews_t*, M_
 
 typedef struct app_launches_t app_launches_t;
 
+typedef struct app_f95zone_t app_f95zone_t;
+typedef struct app_f95zone_request_t app_f95zone_request_t;
+
 typedef struct app_webview_t app_webview_t;
 M_ARRAY_DEF(app_webview_array, app_webview_t*, M_PTR_OPLIST)
 #define M_OPL_app_webview_array_t() M_ARRAY_OPLIST(app_webview_array, M_PTR_OPLIST)
@@ -139,6 +142,11 @@ typedef struct app_t {
     int32_t window_y;
     int32_t window_width;
     int32_t window_height;
+    // Set by the gui, captchas are only asked about while the window is shown, like Python
+    bool window_hidden;
+    // F95zone itself, tests point it to a local server
+    const char* f95zone_host;
+    app_f95zone_t* f95zone;
     // The integrated browser, NULL for the one next to the executable, tests point it elsewhere
     const char* webview_exe;
     // Closed with the app unless detached
@@ -321,6 +329,53 @@ void app_game_open_folder(app_t* app, game_t* game, const char* executable);
 // With the browser from the settings
 void app_open_webpage(app_t* app, const char* url);
 
+// Time based work, called often by the gui
+void app_tick(app_t* app);
+
+// Called once on the main thread, also when cancelled. The response is freed after this returns.
+typedef void (*app_f95zone_done_t)(app_t* app, void* ctx, net_response_t* response);
+
+typedef struct {
+    net_method_t method;
+    const char* url;
+    const net_header_t* headers;
+    size_t headers_count;
+    const void* body;
+    size_t body_size;
+    // Cancelled by app_refresh_cancel(), for the requests of refresh tasks
+    bool refresh;
+    app_f95zone_done_t done;
+    void* ctx;
+} app_f95zone_params_t;
+
+// Like Python's request(): with the F95zone cookies, the forum and its ratelimit, the user agent
+// of the integrated browser and the captcha prompt for forum pages, retrying ratelimited ones
+app_f95zone_request_t* app_f95zone_request(app_t* app, const app_f95zone_params_t* params);
+void app_f95zone_cancel(app_t* app, app_f95zone_request_t* request);
+// Waiting for the F95zone ratelimit, for the status text
+bool app_f95zone_ratelimited(app_t* app);
+
+// Asking whether to solve a captcha, 0 when not, otherwise an id for app_f95zone_captcha_answer()
+uint32_t app_f95zone_captcha_prompt(app_t* app);
+void app_f95zone_captcha_answer(app_t* app, uint32_t prompt, bool solve);
+
+typedef enum : uint8_t {
+    APP_F95ZONE_LOGIN_OK,
+    APP_F95ZONE_LOGIN_FAILED,
+    // The user was told why, or it was cancelled
+    APP_F95ZONE_LOGIN_ERROR,
+} app_f95zone_login_t;
+
+typedef void (*app_f95zone_login_done_t)(app_t* app, void* ctx, app_f95zone_login_t result);
+
+// Python's login(), the login window until a new xf_user cookie is set. Only one at a time, others
+// wait for it.
+void app_f95zone_login(app_t* app, app_f95zone_login_done_t done, void* ctx);
+// Python's assert_login(), checks the login and logs in if needed
+void app_f95zone_assert_login(app_t* app, bool refresh, app_f95zone_login_done_t done, void* ctx);
+// Replaces all cookies, like Python's db.update_cookies()
+void app_cookies_set(app_t* app, const cookie_dict_t cookies);
+
 // Like Python's webview.start(), fills in the settings, centers it on the window when it has a
 // size, and adds the F95zone cookies if asked. Callback can be NULL. NULL with error set if it
 // couldn't be started.
@@ -331,6 +386,9 @@ webview_t* app_webview_start(
     webview_callback_t callback,
     void* ctx,
     m_string_ptr error);
+
+// Closes one from app_webview_start(), no more callbacks come for it
+void app_webview_close(app_t* app, webview_t* webview);
 
 bool app_autostart_supported();
 // Writes or removes the autostart entry, false with an error message if that failed

@@ -115,6 +115,30 @@ TEST(after_null_byte) {
     m_bstring_clear(body);
 }
 
+static bool check_body(bool (*check)(const m_bstring_t body), const char* data) {
+    m_bstring_t body;
+    m_bstring_init(body);
+    m_bstring_push_back_bytes(body, strlen(data), data);
+    const bool result = check(body);
+    m_bstring_clear(body);
+    return result;
+}
+
+// What Python's request() looks for before the caller classifies the response
+TEST(request_markers) {
+    CHECK(check_body(f95zone_is_rate_limit, "<html><title>Error 429</title>"));
+    CHECK(check_body(f95zone_is_rate_limit, "<body data-template=\"f95rl_paused\">"));
+    CHECK(!check_body(f95zone_is_rate_limit, "<title>Just a moment...</title>"));
+    CHECK(check_body(f95zone_is_captcha, "<title>Just a moment...</title>"));
+    CHECK(check_body(f95zone_is_captcha, "(function(){window._cf_chl_opt = {"));
+    CHECK(!check_body(f95zone_is_captcha, "<title>Error 429</title>"));
+    CHECK(check_body(f95zone_is_logged_in, "<html>Latest updates</html>"));
+    CHECK(!check_body(
+        f95zone_is_logged_in,
+        "<pre>Sorry, you have to be <a href=\"/login\">logged in</a> to access this page</a>"
+        "</pre>"));
+}
+
 TEST(json) {
     CHECK_INT(classify_json("{\"status\":\"ok\",\"msg\":\"hi\"}"), F95ZONE_RESULT_OK);
     CHECK_INT(classify_json("{\"status\":1}"), F95ZONE_RESULT_OK);

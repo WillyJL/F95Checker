@@ -89,6 +89,7 @@ app_t* app_init(plat_path_t* data_dir) {
     app->jobs = jobs_init(APP_JOBS_THREADS);
     app->net = net_init();
     app_net_configure(app);
+    app_f95zone_init(app);
     app_refresh_init(app);
     app_images_init(app);
     return app;
@@ -98,9 +99,11 @@ void app_free(app_t* app) {
     PLAT_LOG_D(PFX, "Freeing...");
     if(app->rpc != NULL) rpc_free(app->rpc);
     app_webviews_free(app);
+    app_f95zone_stop(app);
     // Finishing requests and jobs can still use the rest of the app
     net_free(app->net);
     jobs_free(app->jobs);
+    app_f95zone_free(app);
     app_launches_free(app);
     app_autostart_free(app);
     app_refresh_free(app);

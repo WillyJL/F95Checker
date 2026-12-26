@@ -20,6 +20,8 @@ typedef struct {
     plat_mutex_t* mutex;
     // Paths requested so far, newline separated
     m_string_t requests;
+    // Request lines and headers of all requests so far
+    m_string_t heads;
     plat_thread_t* thread;
 } http_server_t;
 
@@ -49,6 +51,7 @@ static plat_thread_result_t http_server_thread(void* ctx) {
         m_string_init(body);
         plat_mutex_acquire(server->mutex, PLAT_TIMEOUT_FOREVER);
         m_string_cat_printf(server->requests, "%s\n", path);
+        m_string_cat_cstr(server->heads, request);
         const int32_t status = server->handler(server->ctx, path, body);
         plat_mutex_release(server->mutex);
 
@@ -77,6 +80,7 @@ static inline void http_server_init(
     server->ctx = ctx;
     server->mutex = plat_mutex_alloc(PLAT_MUTEX_TYPE_NORMAL);
     m_string_init(server->requests);
+    m_string_init(server->heads);
     struct sockaddr_in addr = {
         .sin_family = AF_INET,
         .sin_addr.s_addr = htonl(INADDR_LOOPBACK),
@@ -97,5 +101,6 @@ static inline void http_server_free(http_server_t* server) {
     plat_thread_join(server->thread, NULL, PLAT_TIMEOUT_FOREVER);
     close(server->listener);
     m_string_clear(server->requests);
+    m_string_clear(server->heads);
     plat_mutex_free(server->mutex);
 }

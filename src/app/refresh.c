@@ -448,6 +448,7 @@ void app_refresh_cancel(app_t* app) {
     for each(app_image_download_t**, download, app_image_download_ptr_array_t, app->refresh.downloads) {
         app_image_download_cancel(*download);
     }
+    app_f95zone_cancel_refresh(app);
     app->refresh.failed = app->refresh.active;
 }
 

@@ -56,6 +56,12 @@ void app_setting_changed(app_t* app, db_settings_column_t column) {
     }
 }
 
+void app_cookies_set(app_t* app, const cookie_dict_t cookies) {
+    PLAT_LOG_D(PFX, "Saving %zu cookies", cookie_dict_size(cookies));
+    cookie_dict_set(app->cookies, cookies);
+    db_save_cookies(app->db, app->cookies);
+}
+
 void app_cookies_clear(app_t* app) {
     PLAT_LOG_D(PFX, "Clearing cookies");
     cookie_dict_reset(app->cookies);
