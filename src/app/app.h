@@ -356,7 +356,7 @@ typedef struct {
 // of the integrated browser and the captcha prompt for forum pages, retrying ratelimited ones
 app_f95zone_request_t* app_f95zone_request(app_t* app, const app_f95zone_params_t* params);
 void app_f95zone_cancel(app_t* app, app_f95zone_request_t* request);
-// Waiting for the F95zone ratelimit, for the status text
+// Waiting for the F95zone ratelimit or retrying after hitting it, for the status text
 bool app_f95zone_ratelimited(app_t* app);
 
 // Asking whether to solve a captcha, 0 when not, otherwise an id for app_f95zone_captcha_answer()

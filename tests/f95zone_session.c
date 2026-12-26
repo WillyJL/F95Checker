@@ -138,6 +138,9 @@ static void fixture_init(fixture_t* f, server_mode_t mode, int32_t count) {
         "exit 0\n");
     chmod(plat_path_cstr(f->webview), 0755);
     f->app->webview_exe = plat_path_cstr(f->webview);
+    // Never the real port or desktop notifications
+    f->app->rpc_port = 0;
+    f->app->notify_bus = "";
 }
 
 static void fixture_free(fixture_t* f) {
@@ -278,6 +281,8 @@ TEST(user_agent) {
     const plat_time_ms_t start = plat_time_get_mono_ms();
     fixture_get(&f, "/threads/1/", false, &first);
     fixture_get(&f, "/threads/2/", false, &second);
+    // Queued for the forum's limit, which the status text shows like Python
+    const bool queued = WAIT_FOR(f.app, app_f95zone_ratelimited(f.app));
     const bool done = WAIT_FOR(f.app, first.done && second.done);
     const plat_time_ms_t took = plat_time_get_mono_ms() - start;
     fixture_heads(&f, heads);
@@ -287,6 +292,8 @@ TEST(user_agent) {
     CHECK(sam_no_webview);
     CHECK(strstr(m_string_get_cstr(heads_sam), "TestUA") == NULL);
     CHECK(strstr(m_string_get_cstr(heads_sam), "xf_user=1,abc") != NULL);
+    CHECK(queued);
+    CHECK(!app_f95zone_ratelimited(f.app));
     CHECK(done);
     CHECK(took >= 900);
     CHECK_INT(first.status, 200);
@@ -331,10 +338,16 @@ TEST(ratelimit) {
     result_init(&result);
     fixture_get(&f, "/sam/latest_alpha/", false, &result);
     const bool sleeping = WAIT_FOR(f.app, app_f95zone_ratelimited(f.app));
+    m_string_t status;
+    m_string_init(status);
+    app_status_text(f.app, status);
+    const bool status_text = m_string_equal_cstr_p(status, "Waiting for F95zone ratelimit...");
+    m_string_clear(status);
     const bool done = WAIT_FOR(f.app, result.done);
     const bool awake = !app_f95zone_ratelimited(f.app);
     const int32_t served = fixture_served(&f);
     CHECK(sleeping);
+    CHECK(status_text);
     CHECK(done);
     CHECK(awake);
     CHECK_INT(served, 3);

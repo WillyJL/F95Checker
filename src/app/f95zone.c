@@ -341,8 +341,15 @@ void app_f95zone_set_waits(app_t* app, int32_t ratelimit_step_ms, int32_t captch
     app->f95zone->captcha_timeout_ms = captcha_timeout_ms;
 }
 
+// Like Python, also when forum requests queue up for its limit of one a second
 bool app_f95zone_ratelimited(app_t* app) {
-    return app->f95zone->sleeping > 0;
+    const app_f95zone_t* f95zone = app->f95zone;
+    if(f95zone->sleeping > 0) return true;
+    size_t forum = 0;
+    for each(app_f95zone_request_t**, request, app_f95zone_request_array_t, f95zone->requests) {
+        if((*request)->forum && (*request)->state == APP_F95ZONE_REQUEST_ACTIVE) forum++;
+    }
+    return forum > 1;
 }
 
 // Captchas, one prompt for all the requests that hit one instead of one each like Python

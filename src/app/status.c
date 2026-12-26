@@ -14,8 +14,10 @@ bool app_status_text(app_t* app, m_string_ptr out) {
         m_string_printf(out, "Fetching %zu full thread%s...", count, app_plural(count));
     } else if((count = refresh->fast_check_items) > 0) {
         m_string_printf(out, "Validating %zu cached item%s...", count, app_plural(count));
+    } else if(app_f95zone_ratelimited(app)) {
+        // TODO: the update check comes before, like Python
+        m_string_set_cstr(out, "Waiting for F95zone ratelimit...");
     } else if((count = app_images_compressing(app)) > 0) {
-        // TODO: update check and F95zone ratelimit waits come before, like Python
         // Images left instead of Python's frames, which Basis Universal can't count while compressing
         m_string_printf(out, "Compressing %zu image%s...", count, app_plural(count));
     } else {
