@@ -73,6 +73,10 @@ void gui_ui_search_open(gui_t* gui, const char* query);
 void gui_ui_game_downloads_header(gui_t* gui, const game_t* game);
 // Python's open_ddl_popup(), loading the F95zone donor DDL files of the game
 void gui_ui_ddl_open(gui_t* gui, game_t* game);
+// Python's rpdl.open_search_popup(), searching RPDL torrents for the game right away
+void gui_ui_rpdl_search_open(gui_t* gui, game_t* game);
+// Shows and closes the RPDL account popup when a login is needed
+void gui_ui_rpdl(gui_t* gui);
 // Shows and closes the captcha prompt of F95zone requests, and shows the notifications found
 void gui_ui_f95zone(gui_t* gui);
 // Opens the updates, API errors and missing threads popups after a refresh

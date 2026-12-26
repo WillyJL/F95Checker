@@ -358,6 +358,7 @@ void gui_ui_draw(gui_t* gui) {
 void gui_ui_tick(gui_t* gui) {
     gui_ui_refresh_results(gui);
     gui_ui_f95zone(gui);
+    gui_ui_rpdl(gui);
     msgbox_t* msgbox;
     while((msgbox = app_msgbox_pop(gui->app)) != NULL) {
         gui_ui_msgbox_push(gui, msgbox, NULL, 0, NULL, NULL);

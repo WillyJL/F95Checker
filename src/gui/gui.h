@@ -99,6 +99,8 @@ typedef struct gui_t {
         uint32_t refresh_updates_generation;
         // Captcha prompt shown, 0 for none
         uint32_t captcha_prompt;
+        // RPDL login prompt shown, 0 for none
+        uint32_t rpdl_prompt;
         uint32_t notifs_generation;
         // Eased towards the progress of the running refresh
         float32_t refresh_ratio_smooth;

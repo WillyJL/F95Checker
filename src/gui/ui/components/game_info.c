@@ -319,12 +319,11 @@ static void gui_ui_game_info_download_link(gui_t* gui, game_t* game, game_downlo
 
 static void gui_ui_game_info_downloads(gui_t* gui, game_t* game) {
     ImGui_Spacing();
-    // TODO: RPDL torrents
-    ImGui_BeginDisabled(true);
     ImGui_TextUnformatted("RPDL Torrents:");
     ImGui_SameLine();
-    ImGui_SmallButton(mdi_magnify "Search");
-    ImGui_EndDisabled();
+    if(ImGui_SmallButton(mdi_magnify "Search")) {
+        gui_ui_rpdl_search_open(gui, game);
+    }
     ImGui_Spacing();
     ImGui_TextUnformatted("F95zone Donor DDL:");
     ImGui_SameLine();

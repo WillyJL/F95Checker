@@ -28,6 +28,7 @@
   - Donor DDL archives are extracted with 7-Zip, so RAR archives don't need `unrar` installed
   - Donor DDL downloads that are cut short and can't be resumed stop with an error, instead of starting over without truncating the file, and error pages are not saved as the file
   - Donor DDL file names can't place files outside of the game's downloads folder
+  - The RPDL torrent search says when it failed instead of searching forever, and torrent names can't place files outside of the downloads folder
   - Covers are stored in a folder for each game, so finding them stays fast with large libraries. Going back to the Python version after this downloads covers again, and custom covers set by hand would need to be set again
 - While games are selected, clicking a game only changes the selection, so buttons and checkboxes can't be pressed by accident (by @WillyJL)
 - In kanban view, shift click selects a range within the same column, and the arrows in the info popup go through that column's games (by @WillyJL)
