@@ -170,17 +170,6 @@ static int32_t fixture_requests(fixture_t* f) {
     return count;
 }
 
-static int64_t fixture_file_size(fixture_t* f, const char* name) {
-    plat_path_t* path = fixture_path(f, name);
-    FILE* file = plat_path_open(path, "rb");
-    plat_path_free(path);
-    if(file == NULL) return -1;
-    fseek(file, 0, SEEK_END);
-    const int64_t size = ftell(file);
-    fclose(file);
-    return size;
-}
-
 static bool fixture_file_is(fixture_t* f, const char* name, const char* expected) {
     plat_path_t* path = fixture_path(f, name);
     m_string_t text;
@@ -315,7 +304,7 @@ TEST(error_status) {
     CHECK(WAIT_FOR(download->state == APP_DOWNLOAD_STOPPED));
     CHECK_MSTR(download->error, "The server responded with status 404");
     // Not the error page
-    CHECK_INT(fixture_file_size(&f, "Downloads/Game/file.txt"), 0);
+    CHECK(fixture_file_is(&f, "Downloads/Game/file.txt", ""));
     fixture_free(&f);
 }
 
@@ -333,7 +322,7 @@ TEST(stop) {
     app_download_remove(f.app, download);
     CHECK(app_download_find(f.app, "/hold") == NULL);
     // The files are kept
-    CHECK_INT(fixture_file_size(&f, "Downloads/Game/file.txt"), 0);
+    CHECK(fixture_file_is(&f, "Downloads/Game/file.txt", ""));
     fixture_free(&f);
 }
 
