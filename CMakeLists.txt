@@ -298,13 +298,15 @@ set(SDLIMAGE_WEBP ON)
 foreach(format ANI BMP JXL LBM PCX PNM QOI SVG TGA TIF XCF XPM XV)
     set(SDLIMAGE_${format} OFF)
 endforeach()
-foreach(format ANI AVIF BMP GIF JPG PNG TGA WEBP)
+foreach(format ANI AVIF BMP GIF JPG TGA WEBP)
     set(SDLIMAGE_${format}_SAVE OFF)
 endforeach()
+# For the icon of desktop notifications
+set(SDLIMAGE_PNG_SAVE ON)
 set(BUILD_SHARED_LIBS OFF)
 add_subdirectory(lib/sdl3_image EXCLUDE_FROM_ALL)
 unset(BUILD_SHARED_LIBS)
-# Save support is disabled, leaving its helpers unused
+# Save support is mostly disabled, leaving its helpers unused
 target_compile_options(SDL3_image-static PRIVATE "-Wno-unused-function")
 target_link_libraries(${CORE} SDL3_image::SDL3_image-static)
 

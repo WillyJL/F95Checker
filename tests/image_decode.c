@@ -3,6 +3,8 @@
 
 #include "images/decode.h"
 
+#include <SDL3_image/SDL_image.h>
+
 #include <basis/basisu/zstd/zstd.h>
 
 // Frame count, 0 if it failed
@@ -513,4 +515,28 @@ TEST(stream) {
     image_stream_check(IMAGE_STREAM_SOURCE);
     image_stream_check(IMAGE_STREAM_CACHE);
     image_stream_check(IMAGE_STREAM_PYTHON_CACHE);
+}
+
+// Notifications write the app icon as a PNG for the server
+TEST(save_png) {
+    plat_path_t* dir = test_temp_dir_init();
+    plat_path_t* path = plat_path_dup(dir);
+    plat_path_join(path, "icon.png");
+    const uint32_t pixels[4] = {0xFF0000FF, 0xFF00FF00, 0xFFFF0000, 0x80FFFFFF};
+    SDL_Surface*
+        surface = SDL_CreateSurfaceFrom(2, 2, SDL_PIXELFORMAT_ABGR8888, (void*)pixels, 2 * 4);
+    const bool saved = surface != NULL && IMG_SavePNG(surface, plat_path_cstr(path));
+    SDL_DestroySurface(surface);
+    m_string_t error;
+    m_string_init(error);
+    images_frames_t frames = {};
+    const bool decoded = saved && images_decode(plat_path_cstr(path), false, NULL, &frames, error);
+    const bool same = decoded && frames.width == 2 && frames.height == 2 &&
+                      memcmp(frames.frames[0], pixels, sizeof(pixels)) == 0;
+    images_frames_free(&frames);
+    m_string_clear(error);
+    plat_path_free(path);
+    test_temp_dir_free(dir);
+    CHECK(saved);
+    CHECK(same);
 }
