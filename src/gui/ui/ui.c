@@ -323,7 +323,8 @@ void gui_ui_draw(gui_t* gui) {
     // Status text, sized before the sidebar so it can leave room for it
     // TODO: drop " beta" and add " by WillyJL" in release builds, like Python
     const char* status_text = "F95Checker " PLAT_APP_VERSION " beta";
-    if(app_status_text(gui->app, gui->ui_state.status_text)) {
+    const bool busy = app_status_text(gui->app, gui->ui_state.status_text);
+    if(busy) {
         status_text = m_string_get_cstr(gui->ui_state.status_text);
     }
     const float32_t _3 = gui_ui_size(gui, 3.0f);
@@ -356,6 +357,14 @@ void gui_ui_draw(gui_t* gui) {
     }
     ImGui_SetCursorScreenPos((ImVec2){text_x, text_y});
     ImGui_TextUnformatted(status_text);
+    if(busy) {
+        const float32_t radius = text_size.y * 0.4f;
+        gui_ui_spinner(
+            gui,
+            (ImVec2){text_x - _6 - radius, text_y + text_size.y / 2.0f},
+            radius,
+            ImGui_GetColorU32(ImGuiCol_ButtonHovered));
+    }
 
     gui_ui_game_exes_missing(gui);
     gui_ui_popups(gui);

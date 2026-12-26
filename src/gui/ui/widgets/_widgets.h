@@ -92,6 +92,10 @@ void gui_ui_tab_name(gui_t* gui, tab_ptr tab, m_string_ptr out);
 // Shows hover_text in a tooltip when the last item or this text is hovered. Text can be NULL to use
 // the last item, force shows it regardless.
 void gui_ui_hover_text(gui_t* gui, const char* hover_text, const char* text, bool force);
+// Material Design's spinning arc for waiting without known progress, drawn without taking space
+void gui_ui_spinner(gui_t* gui, ImVec2 center, float32_t radius, ImU32 color);
+// Angles of the arc in radians at a time in seconds, end is always after start
+void gui_ui_spinner_arc(float64_t time, float32_t* start, float32_t* end);
 // Updates value while clicking or dragging, true once let go so it can be saved. Negative shows
 // no stars, for setting many at once.
 bool gui_ui_rating(gui_t* gui, const char* id, float32_t* value);

@@ -173,6 +173,66 @@ TEST(input_text_clear) {
     CHECK_INT(edited_enter, 1);
 }
 
+// Turns smoothly with an arc that grows and shrinks without ever jumping, also between cycles
+TEST(spinner_arc) {
+    const float32_t tau = 6.2831853f;
+    float32_t prev_start;
+    float32_t prev_end;
+    gui_ui_spinner_arc(0.0, &prev_start, &prev_end);
+    float32_t min_length = tau;
+    float32_t max_length = 0.0f;
+    float32_t max_step = 0.0f;
+    for(int32_t frame = 1; frame <= 60 * 10; frame++) {
+        float32_t start;
+        float32_t end;
+        gui_ui_spinner_arc(frame / 60.0, &start, &end);
+        min_length = MIN(min_length, end - start);
+        max_length = MAX(max_length, end - start);
+        // Wrapping a whole turn draws the same
+        float32_t start_step = fmodf(fabsf(start - prev_start), tau);
+        float32_t end_step = fmodf(fabsf(end - prev_end), tau);
+        start_step = MIN(start_step, tau - start_step);
+        end_step = MIN(end_step, tau - end_step);
+        max_step = MAX(max_step, MAX(start_step, end_step));
+        prev_start = start;
+        prev_end = end;
+    }
+    CHECK(min_length > 0.0f);
+    CHECK(min_length < tau * 0.05f);
+    CHECK(max_length > tau * 0.7f);
+    CHECK(max_length < tau);
+    // Turning while the head runs ahead at its fastest, a jump between cycles would be most of a turn
+    CHECK(max_step < tau * 0.06f);
+}
+
+static void spinner_draw(gui_env_t* env) {
+    gui_ui_spinner(&env->gui, (ImVec2){100.0f, 100.0f}, 10.0f, IM_COL32(255, 0, 0, 255));
+}
+
+// Strokes a ring of the given thickness around the center, not a hairline or nothing
+TEST(spinner_draw) {
+    gui_env_t env;
+    gui_env_init(&env, spinner_draw);
+    gui_env_frame(&env);
+    const ImDrawList* draw_list = ImGui_FindWindowByName("main")->DrawList;
+    int32_t vertices = 0;
+    float32_t min_distance = 100.0f;
+    float32_t max_distance = 0.0f;
+    for(int32_t i = 0; i < draw_list->VtxBuffer.Size; i++) {
+        const ImDrawVert* vertex = &draw_list->VtxBuffer.Data[i];
+        if((vertex->col & ~IM_COL32_A_MASK) != IM_COL32(255, 0, 0, 0)) continue;
+        vertices++;
+        const float32_t distance = hypotf(vertex->pos.x - 100.0f, vertex->pos.y - 100.0f);
+        min_distance = MIN(min_distance, distance);
+        max_distance = MAX(max_distance, distance);
+    }
+    gui_env_free(&env);
+    CHECK(vertices > 0);
+    CHECK(min_distance > 5.0f);
+    CHECK(max_distance < 11.0f);
+    CHECK(max_distance - min_distance > 2.0f);
+}
+
 TEST(set_finished_installed_events) {
     gui_env_t env;
     gui_env_init(&env, NULL);

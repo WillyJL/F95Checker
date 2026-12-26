@@ -4,6 +4,7 @@
 - Chinese, Japanese and Korean text and emoji are displayed using fonts installed on the system (by @WillyJL)
 - `--rpc-port` command line option to run the browser extension server on another port, or on a free one with `0` (by @WillyJL)
 - Filter/add bar and settings search have a button to clear them (by @WillyJL)
+- A spinner next to the status text in the corner shows when something is in progress, like refreshing or compressing images (by @WillyJL)
 
 ### Updated:
 - Full rewrite in C, replacing the Python version (by @WillyJL):
