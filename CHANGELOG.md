@@ -24,6 +24,10 @@
   - The integrated browser gets the F95zone cookies and proxy password through a pipe instead of its command line, where other programs could read them
   - Requests that hit a Cloudflare captcha at the same time share a single prompt to solve it, instead of one each
   - The F95zone thread search says when it failed instead of searching forever
+  - The F95zone Donor DDL popup says when loading the files failed instead of loading forever
+  - Donor DDL archives are extracted with 7-Zip, so RAR archives don't need `unrar` installed
+  - Donor DDL downloads that are cut short and can't be resumed stop with an error, instead of starting over without truncating the file, and error pages are not saved as the file
+  - Donor DDL file names can't place files outside of the game's downloads folder
   - Covers are stored in a folder for each game, so finding them stays fast with large libraries. Going back to the Python version after this downloads covers again, and custom covers set by hand would need to be set again
 - While games are selected, clicking a game only changes the selection, so buttons and checkboxes can't be pressed by accident (by @WillyJL)
 - In kanban view, shift click selects a range within the same column, and the arrows in the info popup go through that column's games (by @WillyJL)

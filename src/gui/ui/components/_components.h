@@ -69,6 +69,10 @@ void gui_ui_games_imports(gui_t* gui);
 void gui_ui_games_remove(gui_t* gui, game_t* const* games, size_t count);
 // Python's open_search_popup(), searching F95zone's Latest Updates for the query right away
 void gui_ui_search_open(gui_t* gui, const char* query);
+// Python's draw_game_downloads_header(), above the lists of downloads
+void gui_ui_game_downloads_header(gui_t* gui, const game_t* game);
+// Python's open_ddl_popup(), loading the F95zone donor DDL files of the game
+void gui_ui_ddl_open(gui_t* gui, game_t* game);
 // Shows and closes the captcha prompt of F95zone requests, and shows the notifications found
 void gui_ui_f95zone(gui_t* gui);
 // Opens the updates, API errors and missing threads popups after a refresh
