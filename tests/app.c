@@ -611,6 +611,39 @@ TEST(compress_count) {
     CHECK_INT(done, 0);
 }
 
+// The cover being compressed is counted once, also when shown or scanned again meanwhile
+TEST(compress_count_current) {
+    fixture_t f;
+    fixture_init(&f);
+    fixture_wait_jobs(&f);
+    CHECK(fixture_set_sample_cover(&f, app_game_create(f.app, 1), "sample.png"));
+    fixture_wait_jobs(&f);
+    f.app->settings->tex_compress = TEX_COMPRESS_BC7;
+
+    app_images_compress_all(f.app);
+    // Shown before the scan is done, which starts compressing it
+    app_images_compress_first(f.app, 1);
+    const bool started = f.app->images_compress != NULL;
+    app_images_compress_first(f.app, 1);
+    const size_t shown_again = app_images_compressing(f.app);
+    for(int32_t i = 0; i < 5000 && f.app->images_compress_scan != NULL; i++) {
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    // Compressing outlasts the scan of a single cover
+    const bool still_compressing = f.app->images_compress != NULL;
+    const size_t scanned = app_images_compressing(f.app);
+    fixture_wait_jobs(&f);
+    const size_t done = app_images_compressing(f.app);
+
+    fixture_free(&f);
+    CHECK(started);
+    CHECK_INT(shown_again, 1);
+    CHECK(still_compressing);
+    CHECK_INT(scanned, 1);
+    CHECK_INT(done, 0);
+}
+
 // A 4x4 BC7 texture in Python's zstd compressed KTX
 static void fixture_python_cache(plat_path_t* path) {
     uint8_t ktx[64 + 4 + 16] = {0xAB, 'K', 'T', 'X', ' ', '1', '1', 0xBB, '\r', '\n', 0x1A, '\n'};

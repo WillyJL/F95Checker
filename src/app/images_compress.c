@@ -41,6 +41,13 @@ static plat_path_t* app_compress_temp_path(plat_path_t* cache) {
     return temp;
 }
 
+// A cover that is already being compressed isn't queued again, unless it changed meanwhile
+static bool app_compress_is_current(app_t* app, game_id_t id) {
+    const app_compress_t* compress = app->images_compress;
+    return compress != NULL && compress->id == id &&
+           compress->version == app_game_cover_version(app, id);
+}
+
 static void app_compress_work(job_t* job, void* ctx) {
     app_compress_t* compress = ctx;
     if(job_is_cancelled(job) || plat_path_is_file(compress->cache)) return;
@@ -174,7 +181,7 @@ static void app_compress_scan_done(void* ctx, bool cancelled) {
         app->images_compress_scan = NULL;
         // After the ones queued meanwhile, which are being shown
         for each(game_id_t*, id, game_id_array_t, scan->missing) {
-            bool queued = false;
+            bool queued = app_compress_is_current(app, *id);
             for each(game_id_t*, other, game_id_array_t, app->images_compress_queue) {
                 queued = queued || *other == *id;
             }
@@ -213,7 +220,9 @@ void app_images_compress_all(app_t* app) {
 }
 
 void app_images_compress_first(app_t* app, game_id_t id) {
-    if(app->settings->tex_compress == TEX_COMPRESS_DISABLED) return;
+    if(app->settings->tex_compress == TEX_COMPRESS_DISABLED || app_compress_is_current(app, id)) {
+        return;
+    }
     for(size_t i = 0; i < game_id_array_size(app->images_compress_queue); i++) {
         if(*game_id_array_get(app->images_compress_queue, i) == id) {
             game_id_array_erase(app->images_compress_queue, i);
