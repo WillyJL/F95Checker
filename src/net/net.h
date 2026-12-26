@@ -86,6 +86,8 @@ typedef void (*net_progress_t)(void* ctx, int64_t received, int64_t total);
 // Runs on the network thread, so it must be quick and only touch what ctx owns
 typedef void (*net_data_t)(net_request_t* request, void* ctx, const void* data, size_t size);
 
+#define NET_REQUEST_LIMITS (2)
+
 // Everything is copied, 0 or NULL where not needed
 typedef struct {
     net_method_t method;
@@ -103,7 +105,11 @@ typedef struct {
     int32_t attempts;
     bool no_redirects;
     bool insecure_ssl;
-    net_limit_t* limit;
+    // Each one must allow it to start
+    net_limit_t* limits[NET_REQUEST_LIMITS];
+    // Started before waiting requests without it, for follow ups that shouldn't wait behind the
+    // others sharing a limit
+    bool first;
     // Save body to a file instead of memory, removed if the request fails
     plat_path_t* file;
     // Pass body to this instead of keeping it in memory. Not retried after the first call.

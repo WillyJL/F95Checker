@@ -36,7 +36,8 @@ struct net_request_t {
     int32_t proxy_port;
     m_string_t proxy_username;
     m_string_t proxy_password;
-    net_limit_t* limit;
+    net_limit_t* limits[NET_REQUEST_LIMITS];
+    bool first;
     plat_path_t* file_path;
     net_data_t data;
     net_progress_t progress;
@@ -78,6 +79,8 @@ struct net_t {
 
     // Only used on the network thread
     net_request_ptr_list_t waiting;
+    // Started before waiting
+    net_request_ptr_list_t waiting_first;
     net_request_ptr_list_t active;
 
     // Only used on the main thread
@@ -402,17 +405,28 @@ static bool net_request_complete(net_t* net, net_request_t* request, CURLcode co
 }
 
 static void net_limit_release(net_request_t* request) {
-    if(request->limit != NULL) {
-        request->limit->active--;
+    for(size_t i = 0; i < NET_REQUEST_LIMITS; i++) {
+        if(request->limits[i] != NULL) {
+            request->limits[i]->active--;
+        }
+    }
+}
+
+static void net_request_wait(net_t* net, net_request_t* request) {
+    net_request_ptr_list_push_back(request->first ? net->waiting_first : net->waiting, request);
+}
+
+static void net_cancel_waiting(net_request_ptr_list_t waiting) {
+    for each(net_request_t**, request, net_request_ptr_list_t, waiting) {
+        if(!net_request_is_cancelled(*request)) continue;
+        net_request_finish(*request);
+        net_request_ptr_list_remove(waiting, request_it);
     }
 }
 
 static void net_cancel_requests(net_t* net) {
-    for each(net_request_t**, request, net_request_ptr_list_t, net->waiting) {
-        if(!net_request_is_cancelled(*request)) continue;
-        net_request_finish(*request);
-        net_request_ptr_list_remove(net->waiting, request_it);
-    }
+    net_cancel_waiting(net->waiting_first);
+    net_cancel_waiting(net->waiting);
     for each(net_request_t**, request, net_request_ptr_list_t, net->active) {
         if(!net_request_is_cancelled(*request)) continue;
         net_limit_release(*request);
@@ -422,35 +436,57 @@ static void net_cancel_requests(net_t* net) {
     }
 }
 
+// How long until the limits allow it to start, 0 if they do now
+static int32_t net_limits_wait(net_request_t* request, plat_time_ms_t now) {
+    int32_t wait = 0;
+    for(size_t i = 0; i < NET_REQUEST_LIMITS; i++) {
+        const net_limit_t* limit = request->limits[i];
+        if(limit == NULL) continue;
+        const int32_t max_active = atomic_load(&limit->max_active);
+        if(max_active > 0 && limit->active >= max_active) return NET_IDLE_MS;
+        if(now < limit->next_start) {
+            wait = MAX(wait, (int32_t)(limit->next_start - now));
+        }
+    }
+    return wait;
+}
+
 // Returns how long until another request can start
-static int32_t net_start_requests(net_t* net) {
-    int32_t wait = NET_IDLE_MS;
+static int32_t net_start_waiting(net_t* net, net_request_ptr_list_t waiting, int32_t wait) {
     size_t active = net_request_ptr_list_size(net->active);
-    for each(net_request_t**, request, net_request_ptr_list_t, net->waiting) {
+    for each(net_request_t**, request, net_request_ptr_list_t, waiting) {
         if(active >= NET_MAX_ACTIVE) break;
 
-        net_limit_t* limit = (*request)->limit;
-        if(limit != NULL) {
-            const int32_t max_active = atomic_load(&limit->max_active);
-            if(max_active > 0 && limit->active >= max_active) continue;
-            const plat_time_ms_t now = plat_time_get_mono_ms();
-            if(now < limit->next_start) {
-                wait = MIN(wait, (int32_t)(limit->next_start - now));
-                continue;
+        const plat_time_ms_t now = plat_time_get_mono_ms();
+        const int32_t limits_wait = net_limits_wait(*request, now);
+        if(limits_wait > 0) {
+            wait = MIN(wait, limits_wait);
+            continue;
+        }
+        for(size_t i = 0; i < NET_REQUEST_LIMITS; i++) {
+            net_limit_t* limit = (*request)->limits[i];
+            if(limit != NULL) {
+                limit->next_start = now + atomic_load(&limit->interval_ms);
             }
-            limit->next_start = now + atomic_load(&limit->interval_ms);
         }
 
         if(net_request_start(net, *request)) {
             net_request_ptr_list_push_back(net->active, *request);
-            if(limit != NULL) limit->active++;
+            for(size_t i = 0; i < NET_REQUEST_LIMITS; i++) {
+                if((*request)->limits[i] != NULL) (*request)->limits[i]->active++;
+            }
             active++;
         } else {
             net_request_finish(*request);
         }
-        net_request_ptr_list_remove(net->waiting, request_it);
+        net_request_ptr_list_remove(waiting, request_it);
     }
     return wait;
+}
+
+static int32_t net_start_requests(net_t* net) {
+    const int32_t wait = net_start_waiting(net, net->waiting_first, NET_IDLE_MS);
+    return net_start_waiting(net, net->waiting, wait);
 }
 
 // Returns true if any finished, which can allow others to start
@@ -471,7 +507,7 @@ static bool net_finish_requests(net_t* net) {
         net_limit_release(request);
         // Frees msg
         if(net_request_complete(net, request, msg->data.result)) {
-            net_request_ptr_list_push_back(net->waiting, request);
+            net_request_wait(net, request);
         } else {
             net_request_finish(request);
         }
@@ -495,7 +531,7 @@ static plat_thread_result_t net_thread(void* ctx) {
         while(!net_request_ptr_list_empty_p(net->submitted)) {
             net_request_t* request;
             net_request_ptr_list_pop_front(&request, net->submitted);
-            net_request_ptr_list_push_back(net->waiting, request);
+            net_request_wait(net, request);
         }
         plat_mutex_release(net->mutex);
 
@@ -537,6 +573,7 @@ net_t* net_init() {
     net->mutex = plat_mutex_alloc(PLAT_MUTEX_TYPE_NORMAL);
     net_request_ptr_list_init(net->submitted);
     net_request_ptr_list_init(net->waiting);
+    net_request_ptr_list_init(net->waiting_first);
     net_request_ptr_list_init(net->active);
 
     net_limit_ptr_array_init(net->limits);
@@ -564,6 +601,7 @@ void net_free(net_t* net) {
     curl_multi_cleanup(net->multi);
     net_request_ptr_list_clear(net->submitted);
     net_request_ptr_list_clear(net->waiting);
+    net_request_ptr_list_clear(net->waiting_first);
     net_request_ptr_list_clear(net->active);
     plat_mutex_free(net->mutex);
     for each(net_limit_t**, limit, net_limit_ptr_array_t, net->limits) {
@@ -679,7 +717,10 @@ net_request_t* net_submit(net_t* net, const net_request_params_t* params) {
     request->proxy_port = net->proxy_port;
     m_string_init_set(request->proxy_username, net->proxy_username);
     m_string_init_set(request->proxy_password, net->proxy_password);
-    request->limit = params->limit;
+    for(size_t i = 0; i < NET_REQUEST_LIMITS; i++) {
+        request->limits[i] = params->limits[i];
+    }
+    request->first = params->first;
     request->file_path = params->file != NULL ? plat_path_dup(params->file) : NULL;
     request->data = params->data;
     request->progress = params->progress;

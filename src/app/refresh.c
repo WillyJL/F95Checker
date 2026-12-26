@@ -329,7 +329,7 @@ static void app_refresh_submit_full(app_t* app, game_t* game, timestamp_t last_c
         &(net_request_params_t){
             .url = m_string_get_cstr(url),
             .timeout = app->settings->request_timeout * 2,
-            .limit = app->refresh.full_limit,
+            .limits = {app->refresh.full_limit},
             .done = app_refresh_full_done,
             .ctx = full,
         });
@@ -396,7 +396,7 @@ static void app_refresh_submit_fast(app_t* app, app_refresh_fast_t* fast) {
         &(net_request_params_t){
             .url = m_string_get_cstr(url),
             .timeout = APP_REFRESH_FAST_TIMEOUT,
-            .limit = app->refresh.fast_limit,
+            .limits = {app->refresh.fast_limit},
             .done = app_refresh_fast_done,
             .ctx = fast,
         });

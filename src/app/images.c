@@ -350,7 +350,7 @@ static void app_image_download_submit(app_image_download_t* download) {
             .url = url,
             .timeout = app->settings->request_timeout * 4,
             .no_redirects = true,
-            .limit = images_is_attachments_url(url) ? app->images_attachments_limit : NULL,
+            .limits = {images_is_attachments_url(url) ? app->images_attachments_limit : NULL},
             .done = app_image_download_response,
             .ctx = download,
         });

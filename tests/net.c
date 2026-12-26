@@ -770,11 +770,11 @@ TEST(file_kept_if_never_started) {
     CHECK(plat_path_write_raw(path, "old", 3));
 
     net_limit_t* limit = net_limit_add(env.net, 1, 0);
-    net_request_t* blocker = env_submit(&env, "/hang", (net_request_params_t){.limit = limit});
+    net_request_t* blocker = env_submit(&env, "/hang", (net_request_params_t){.limits = {limit}});
     net_request_t* request = env_submit(
         &env,
         "/echo",
-        (net_request_params_t){.file = path, .limit = limit});
+        (net_request_params_t){.file = path, .limits = {limit}});
     net_cancel(request);
     const plat_time_ms_t deadline = plat_time_get_mono_ms() + WAIT_MS;
     while(env.done == 0 && plat_time_get_mono_ms() < deadline) {
@@ -862,7 +862,7 @@ TEST(free_cancels_everything) {
     env_init(&env);
     net_limit_t* limit = net_limit_add(env.net, 2, 0);
     for(int32_t i = 0; i < 10; i++) {
-        env_submit(&env, "/hang", (net_request_params_t){.limit = limit});
+        env_submit(&env, "/hang", (net_request_params_t){.limits = {limit}});
     }
     // Other callbacks that were already queued don't know about it
     resubmit_t state = {.env = &env};
@@ -881,7 +881,7 @@ TEST(limit_active) {
     env_init(&env);
     net_limit_t* limit = net_limit_add(env.net, 2, 0);
     for(int32_t i = 0; i < 10; i++) {
-        env_submit(&env, "/slow", (net_request_params_t){.limit = limit});
+        env_submit(&env, "/slow", (net_request_params_t){.limits = {limit}});
     }
     CHECK(env_wait(&env));
     CHECK_INT(env.done, 10);
@@ -890,8 +890,8 @@ TEST(limit_active) {
     // Others are not affected
     net_limit_set(limit, 1, 0);
     atomic_store(&env.server.max_active, 0);
-    env_submit(&env, "/slow", (net_request_params_t){.limit = limit});
-    env_submit(&env, "/slow", (net_request_params_t){.limit = limit});
+    env_submit(&env, "/slow", (net_request_params_t){.limits = {limit}});
+    env_submit(&env, "/slow", (net_request_params_t){.limits = {limit}});
     env_submit(&env, "/slow", (net_request_params_t){});
     env_submit(&env, "/slow", (net_request_params_t){});
     CHECK(env_wait(&env));
@@ -905,11 +905,50 @@ TEST(limit_interval) {
     net_limit_t* limit = net_limit_add(env.net, 0, 100);
     const plat_time_ms_t start = plat_time_get_mono_ms();
     for(int32_t i = 0; i < 4; i++) {
-        env_submit(&env, "/echo", (net_request_params_t){.limit = limit});
+        env_submit(&env, "/echo", (net_request_params_t){.limits = {limit}});
     }
     CHECK(env_wait(&env));
     CHECK_INT(env.done, 4);
     CHECK(plat_time_get_mono_ms() - start >= 300);
+    env_free(&env);
+}
+
+TEST(limit_several) {
+    env_t env;
+    env_init(&env);
+    net_limit_t* wide = net_limit_add(env.net, 3, 0);
+    net_limit_t* narrow = net_limit_add(env.net, 1, 0);
+    for(int32_t i = 0; i < 4; i++) {
+        env_submit(&env, "/slow", (net_request_params_t){.limits = {wide, narrow}});
+    }
+    CHECK(env_wait(&env));
+    CHECK_INT(env.done, 4);
+    CHECK_INT(env.server.max_active, 1);
+
+    // Still counted in the wide one
+    atomic_store(&env.server.max_active, 0);
+    for(int32_t i = 0; i < 4; i++) {
+        env_submit(&env, "/slow", (net_request_params_t){.limits = {narrow, wide}});
+        env_submit(&env, "/slow", (net_request_params_t){.limits = {wide}});
+    }
+    CHECK(env_wait(&env));
+    CHECK_INT(env.done, 12);
+    CHECK_INT(env.server.max_active, 3);
+    env_free(&env);
+}
+
+TEST(limit_first) {
+    env_t env;
+    env_init(&env);
+    net_limit_t* limit = net_limit_add(env.net, 1, 0);
+    env_submit(&env, "/slow", (net_request_params_t){.limits = {limit}});
+    for(int32_t i = 0; i < 3; i++) {
+        env_submit(&env, "/other", (net_request_params_t){.limits = {limit}});
+    }
+    env_submit(&env, "/first", (net_request_params_t){.limits = {limit}, .first = true});
+    CHECK(env_wait(&env));
+    CHECK_INT(env.done, 5);
+    CHECK(m_string_end_with_str_p(env.url, "/other"));
     env_free(&env);
 }
 

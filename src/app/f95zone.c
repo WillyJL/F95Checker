@@ -228,7 +228,7 @@ static void app_f95zone_submit(app_t* app, app_f95zone_request_t* request) {
                         NULL :
                         m_bstring_view(request->body, 0, m_bstring_size(request->body)),
             .body_size = m_bstring_size(request->body),
-            .limit = request->forum ? f95zone->forum_limit : NULL,
+            .limits = {request->forum ? f95zone->forum_limit : NULL},
             .done = app_f95zone_net_done,
             .ctx = request,
         });
