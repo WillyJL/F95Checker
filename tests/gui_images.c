@@ -1,6 +1,9 @@
 #define TEST_SUITE "gui_images"
 #include "gui_env.h"
 
+#include "gui/_images.h"
+#include "images/decode.h"
+
 #include <basis/basisu/zstd/zstd.h>
 
 typedef struct {
@@ -319,4 +322,55 @@ TEST(compressed_reload) {
     CHECK(always_shown);
     CHECK(cached);
     CHECK_INT(status, GUI_IMAGE_READY);
+}
+
+// The first frame shows while the rest decodes like Python, and animated images wait for a slot
+TEST(animated_stream) {
+    gui_env_t env;
+    images_env_t t;
+    images_env_init(&env, &t);
+    env.app->settings->play_gifs = true;
+    plat_semaphore_t* slots = gui_images_gif_slots(&env.gui);
+    int32_t held = 0;
+    while(plat_semaphore_take(slots, 0)) {
+        held++;
+    }
+    images_env_set_cover(&env, &t, "rgbrgb.gif");
+    const gui_image_status_t first = images_env_settle(&env, &t);
+    for(int32_t i = 0; i < 50; i++) {
+        gui_env_frame(&env);
+        gui_images_tick(&env.gui);
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    const size_t waiting = gui_images_uploaded(&env.gui, t.game->id);
+    const bool decoding = jobs_pending(env.app->jobs) > 0;
+
+    for(int32_t i = 0; i < held; i++) {
+        plat_semaphore_give(slots);
+    }
+    images_frames_t frames;
+    m_string_t error;
+    m_string_init(error);
+    const bool decoded = images_decode(TEST_IMAGES_DIR "/rgbrgb.gif", true, NULL, &frames, error);
+    size_t uploaded = 0;
+    for(int32_t i = 0; i < 2000 && (uploaded < frames.count || jobs_pending(env.app->jobs) > 0);
+        i++) {
+        gui_env_frame(&env);
+        gui_images_use(&env.gui, t.game->id, NULL);
+        gui_images_tick(&env.gui);
+        plat_run_tick();
+        uploaded = gui_images_uploaded(&env.gui, t.game->id);
+        plat_time_sleep_ms(1);
+    }
+    gui_env_free(&env);
+    CHECK(held > 0);
+    CHECK_INT(first, GUI_IMAGE_READY);
+    CHECK_INT(waiting, 1);
+    CHECK(decoding);
+    CHECK(decoded);
+    CHECK(frames.count > 1);
+    CHECK_INT(uploaded, frames.count);
+    images_frames_free(&frames);
+    m_string_clear(error);
 }

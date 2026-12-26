@@ -28,13 +28,34 @@ typedef struct {
     bool astc_6x6;
 } images_gpu_formats_t;
 
+// Gets each frame as soon as it's decoded, on the decoding thread, and owns its pixels. frames has
+// the size and format, and counts the frames before this one. False stops decoding.
+typedef bool (*images_frame_cb_t)(
+    void* ctx,
+    const images_frames_t* frames,
+    uint8_t* pixels,
+    float32_t duration);
+
+// Where decoded frames go: with a callback they're streamed to it and out only gets the size, format
+// and count, without one they're all collected in out
+typedef struct {
+    images_frame_cb_t func;
+    void* ctx;
+} images_stream_t;
+
 // To RGBA32, only the first frame unless animated. False with the error if it can't be decoded.
-bool images_decode(const char* path, bool animated, images_frames_t* out, m_string_ptr error);
+bool images_decode(
+    const char* path,
+    bool animated,
+    const images_stream_t* stream,
+    images_frames_t* out,
+    m_string_ptr error);
 // A compressed cache, to its own format if the GPU supports it, else to one it can use
 bool images_decode_cache(
     const char* path,
     bool animated,
     images_gpu_formats_t gpu,
+    const images_stream_t* stream,
     images_frames_t* out,
     m_string_ptr error);
 // Python's zstd compressed KTX files of BC7 or ASTC 6x6 frames, kept as is if the GPU supports
@@ -43,6 +64,7 @@ bool images_decode_python_cache(
     const char* path,
     bool animated,
     images_gpu_formats_t gpu,
+    const images_stream_t* stream,
     images_frames_t* out,
     m_string_ptr error);
 void images_frames_free(images_frames_t* frames);

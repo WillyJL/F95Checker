@@ -51,9 +51,10 @@ static void app_compress_work(job_t* job, void* ctx) {
                                  cover,
                                  true,
                                  (images_gpu_formats_t){},
+                                 NULL,
                                  &frames,
                                  compress->error) :
-                             images_decode(cover, true, &frames, compress->error);
+                             images_decode(cover, true, NULL, &frames, compress->error);
     if(!decoded) return;
     size_t size;
     void* data = images_compress(

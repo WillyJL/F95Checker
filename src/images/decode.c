@@ -67,81 +67,147 @@ static SDL_IOStream* images_guard_open(const char* path) {
     return stream;
 }
 
-bool images_decode(const char* path, bool animated, images_frames_t* out, m_string_ptr error) {
-    *out = (images_frames_t){};
-    SDL_IOStream* stream = images_guard_open(path);
-    IMG_Animation* animation = stream != NULL ? IMG_LoadAnimation_IO(stream, true) : NULL;
-    if(animation == NULL || animation->count < 1) {
-        m_string_printf(error, "Can't decode the image: %s", SDL_GetError());
-        IMG_FreeAnimation(animation);
-        return false;
-    }
-    const size_t count = animated ? (size_t)animation->count : 1;
-    out->width = (uint32_t)animation->w;
-    out->height = (uint32_t)animation->h;
-    out->pixels = IMAGES_PIXELS_RGBA32;
-    out->frame_size = (size_t)out->width * out->height * 4;
-    out->frames = calloc(count, sizeof(uint8_t*));
-    out->durations = calloc(count, sizeof(float32_t));
-    for(size_t i = 0; i < count; i++) {
-        SDL_Surface* frame = SDL_ConvertSurface(animation->frames[i], SDL_PIXELFORMAT_RGBA32);
-        if(frame == NULL || (uint32_t)frame->w != out->width ||
-           (uint32_t)frame->h != out->height) {
-            m_string_printf(error, "Can't convert the image: %s", SDL_GetError());
-            SDL_DestroySurface(frame);
-            IMG_FreeAnimation(animation);
-            images_frames_free(out);
+// Takes the pixels, also when it fails
+static bool images_frames_push(
+    images_frames_t* out,
+    const images_stream_t* stream,
+    uint8_t* pixels,
+    float32_t duration,
+    m_string_ptr error) {
+    if(stream != NULL) {
+        if(!stream->func(stream->ctx, out, pixels, duration)) {
+            m_string_set_cstr(error, "Stopped");
             return false;
         }
-        const size_t row = (size_t)out->width * 4;
-        uint8_t* pixels = malloc(out->frame_size);
-        for(uint32_t y = 0; y < out->height; y++) {
-            memcpy(
-                pixels + y * row,
-                (const uint8_t*)frame->pixels + (size_t)y * (size_t)frame->pitch,
-                row);
-        }
-        SDL_DestroySurface(frame);
-        out->frames[i] = pixels;
-        out->durations[i] = images_duration(animation->delays[i]);
-        out->count++;
+    } else {
+        out->frames = realloc(out->frames, (out->count + 1) * sizeof(uint8_t*));
+        out->durations = realloc(out->durations, (out->count + 1) * sizeof(float32_t));
+        out->frames[out->count] = pixels;
+        out->durations[out->count] = duration;
     }
-    IMG_FreeAnimation(animation);
+    out->count++;
     return true;
 }
 
-bool images_decode_cache(
+static bool images_frames_push_surface(
+    images_frames_t* out,
+    const images_stream_t* stream,
+    SDL_Surface* surface,
+    int64_t duration_ms,
+    m_string_ptr error) {
+    SDL_Surface* frame = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA32);
+    if(frame == NULL || (out->count > 0 && ((uint32_t)frame->w != out->width ||
+                                            (uint32_t)frame->h != out->height))) {
+        m_string_printf(error, "Can't convert the image: %s", SDL_GetError());
+        SDL_DestroySurface(frame);
+        return false;
+    }
+    if(out->count == 0) {
+        out->width = (uint32_t)frame->w;
+        out->height = (uint32_t)frame->h;
+        out->pixels = IMAGES_PIXELS_RGBA32;
+        out->frame_size = (size_t)out->width * out->height * 4;
+    }
+    const size_t row = (size_t)out->width * 4;
+    uint8_t* pixels = malloc(out->frame_size);
+    for(uint32_t y = 0; y < out->height; y++) {
+        memcpy(
+            pixels + y * row,
+            (const uint8_t*)frame->pixels + (size_t)y * (size_t)frame->pitch,
+            row);
+    }
+    SDL_DestroySurface(frame);
+    return images_frames_push(out, stream, pixels, images_duration(duration_ms), error);
+}
+
+// The animation decoder for the type, detected like IMG_LoadAnimation_IO(), NULL for still images
+static const char* images_animation_type(SDL_IOStream* stream) {
+    static const struct {
+        const char* type;
+        bool (*is)(SDL_IOStream*);
+    } types[] = {
+        {"gif", IMG_isGIF},
+        {"webp", IMG_isWEBP},
+        {"apng", IMG_isPNG},
+        {"avifs", IMG_isAVIF},
+        {"ani", IMG_isANI},
+    };
+    for(size_t i = 0; i < ARRAY_LEN(types); i++) {
+        if(types[i].is(stream)) return types[i].type;
+    }
+    return NULL;
+}
+
+bool images_decode(
     const char* path,
     bool animated,
-    images_gpu_formats_t gpu,
+    const images_stream_t* stream,
     images_frames_t* out,
     m_string_ptr error) {
     *out = (images_frames_t){};
-    size_t size;
-    void* data = SDL_LoadFile(path, &size);
-    if(data == NULL) {
-        m_string_printf(error, "Can't read the image: %s", SDL_GetError());
+    SDL_IOStream* io = images_guard_open(path);
+    if(io == NULL) {
+        m_string_printf(error, "Can't decode the image: %s", SDL_GetError());
         return false;
     }
-    basis_image_t image;
-    char basis_error[128];
-    const bool decoded = basis_decode(
-        data,
-        size,
-        gpu.bc7,
-        gpu.astc_6x6,
-        animated ? 0 : 1,
-        &image,
-        basis_error,
-        sizeof(basis_error));
-    SDL_free(data);
-    if(!decoded) {
-        m_string_printf(error, "Compressed image malformed:\n%s", basis_error);
-        return false;
+    const char* type = images_animation_type(io);
+    bool ok;
+    if(type == NULL) {
+        SDL_Surface* surface = IMG_Load_IO(io, true);
+        if(surface == NULL) {
+            m_string_printf(error, "Can't decode the image: %s", SDL_GetError());
+            return false;
+        }
+        ok = images_frames_push_surface(out, stream, surface, 0, error);
+        SDL_DestroySurface(surface);
+    } else {
+        // One frame at a time, so they can be shown while the rest is decoded like Python
+        IMG_AnimationDecoder* decoder = IMG_CreateAnimationDecoder_IO(io, true, type);
+        if(decoder == NULL) {
+            m_string_printf(error, "Can't decode the image: %s", SDL_GetError());
+            return false;
+        }
+        ok = true;
+        while(ok && (animated || out->count == 0)) {
+            SDL_Surface* frame;
+            Uint64 duration;
+            if(!IMG_GetAnimationDecoderFrame(decoder, &frame, &duration)) {
+                if(IMG_GetAnimationDecoderStatus(decoder) == IMG_DECODER_STATUS_FAILED) {
+                    m_string_printf(error, "Can't decode the image: %s", SDL_GetError());
+                    ok = false;
+                }
+                break;
+            }
+            ok = images_frames_push_surface(out, stream, frame, (int64_t)duration, error);
+            SDL_DestroySurface(frame);
+        }
+        IMG_CloseAnimationDecoder(decoder);
+        if(ok && out->count == 0) {
+            m_string_set_cstr(error, "Can't decode the image: Animation didn't contain any frames");
+            ok = false;
+        }
     }
-    out->width = image.width;
-    out->height = image.height;
-    switch(image.target) {
+    if(!ok) images_frames_free(out);
+    return ok;
+}
+
+typedef struct {
+    images_frames_t* out;
+    const images_stream_t* stream;
+    m_string_ptr error;
+    bool stopped;
+} images_basis_ctx_t;
+
+static bool images_basis_frame(
+    void* ctx,
+    const basis_image_t* info,
+    uint8_t* pixels,
+    uint32_t duration_ms) {
+    images_basis_ctx_t* basis = ctx;
+    images_frames_t* out = basis->out;
+    out->width = info->width;
+    out->height = info->height;
+    switch(info->target) {
     case BASIS_TARGET_RGBA32:
         out->pixels = IMAGES_PIXELS_RGBA32;
         break;
@@ -152,14 +218,50 @@ bool images_decode_cache(
         out->pixels = IMAGES_PIXELS_ASTC_6X6;
         break;
     }
-    out->frame_size = image.frame_size;
-    out->count = image.count;
-    out->frames = image.frames;
-    out->durations = calloc(image.count, sizeof(float32_t));
-    for(size_t i = 0; i < image.count; i++) {
-        out->durations[i] = images_duration(image.durations_ms[i]);
+    out->frame_size = info->frame_size;
+    basis->stopped = !images_frames_push(
+        out,
+        basis->stream,
+        pixels,
+        images_duration(duration_ms),
+        basis->error);
+    return !basis->stopped;
+}
+
+bool images_decode_cache(
+    const char* path,
+    bool animated,
+    images_gpu_formats_t gpu,
+    const images_stream_t* stream,
+    images_frames_t* out,
+    m_string_ptr error) {
+    *out = (images_frames_t){};
+    size_t size;
+    void* data = SDL_LoadFile(path, &size);
+    if(data == NULL) {
+        m_string_printf(error, "Can't read the image: %s", SDL_GetError());
+        return false;
     }
-    free(image.durations_ms);
+    images_basis_ctx_t ctx = {.out = out, .stream = stream, .error = error};
+    char basis_error[128];
+    const bool decoded = basis_decode_stream(
+        data,
+        size,
+        gpu.bc7,
+        gpu.astc_6x6,
+        animated ? 0 : 1,
+        images_basis_frame,
+        &ctx,
+        basis_error,
+        sizeof(basis_error));
+    SDL_free(data);
+    if(!decoded) {
+        if(!ctx.stopped) {
+            m_string_printf(error, "Compressed image malformed:\n%s", basis_error);
+        }
+        images_frames_free(out);
+        return false;
+    }
     return true;
 }
 
@@ -187,6 +289,8 @@ static uint32_t images_ktx_u32(const images_ktx_t* ktx, size_t offset) {
 static bool images_ktx_parse(
     const images_ktx_t* ktx,
     bool animated,
+    images_gpu_formats_t gpu,
+    const images_stream_t* stream,
     images_frames_t* out,
     m_string_ptr error) {
     static const uint8_t magic[] =
@@ -206,11 +310,12 @@ static bool images_ktx_parse(
         return false;
     }
     uint32_t block_size;
+    images_pixels_t pixels;
     if(gl_internal_format == IMAGES_GL_BC7) {
-        out->pixels = IMAGES_PIXELS_BC7;
+        pixels = IMAGES_PIXELS_BC7;
         block_size = 4;
     } else if(gl_internal_format == IMAGES_GL_ASTC_6X6) {
-        out->pixels = IMAGES_PIXELS_ASTC_6X6;
+        pixels = IMAGES_PIXELS_ASTC_6X6;
         block_size = 6;
     } else {
         m_string_set_cstr(
@@ -227,8 +332,13 @@ static bool images_ktx_parse(
         return false;
     }
     const uint32_t array_size = MAX(images_ktx_u32(ktx, 48), 1);
-    out->frame_size = (size_t)((out->width + block_size - 1) / block_size) *
-                      ((out->height + block_size - 1) / block_size) * 16;
+    const size_t blocks_size = (size_t)((out->width + block_size - 1) / block_size) *
+                               ((out->height + block_size - 1) / block_size) * 16;
+    // For GPUs without the format
+    const bool unpack = !(pixels == IMAGES_PIXELS_BC7 && gpu.bc7) &&
+                        !(pixels == IMAGES_PIXELS_ASTC_6X6 && gpu.astc_6x6);
+    out->pixels = unpack ? IMAGES_PIXELS_RGBA32 : pixels;
+    out->frame_size = unpack ? (size_t)out->width * out->height * 4 : blocks_size;
 
     // Durations are in the key/value data like Python writes them, each pair padded to 4 bytes
     const size_t kv_size = images_ktx_u32(ktx, 60);
@@ -247,56 +357,39 @@ static bool images_ktx_parse(
     }
 
     const size_t count = animated ? array_size : 1;
-    out->frames = calloc(count, sizeof(uint8_t*));
-    out->durations = calloc(count, sizeof(float32_t));
     size_t pos = IMAGES_KTX_HEADER_SIZE + kv_size;
     while(out->count < count && pos + 4 <= ktx->size) {
         const size_t size = images_ktx_u32(ktx, pos);
         pos += 4;
-        if(size != out->frame_size || pos + size > ktx->size) {
+        if(size != blocks_size || pos + size > ktx->size) {
             m_string_set_cstr(error, "KTX malformed:\nWrong texture size");
-            images_frames_free(out);
             return false;
         }
-        out->frames[out->count] = malloc(size);
-        memcpy(out->frames[out->count], ktx->data + pos, size);
+        uint8_t* frame = malloc(out->frame_size);
+        if(!unpack) {
+            memcpy(frame, ktx->data + pos, size);
+        } else if(!basis_unpack(
+                      pixels == IMAGES_PIXELS_BC7 ? BASIS_TARGET_BC7 : BASIS_TARGET_ASTC_6X6,
+                      ktx->data + pos,
+                      out->width,
+                      out->height,
+                      frame)) {
+            free(frame);
+            m_string_set_cstr(error, "KTX malformed:\nInvalid texture blocks");
+            return false;
+        }
         pos += size;
         uint32_t duration = 0;
         if(out->count < durations_count) {
             memcpy(&duration, &durations[out->count], 4);
             duration = ktx->swap ? SDL_Swap32(duration) : duration;
         }
-        out->durations[out->count] = images_duration(duration);
-        out->count++;
+        if(!images_frames_push(out, stream, frame, images_duration(duration), error)) return false;
     }
     if(out->count == 0) {
         m_string_set_cstr(error, "KTX malformed:\nNo textures");
-        images_frames_free(out);
         return false;
     }
-    return true;
-}
-
-// For GPUs without the format
-static bool images_unpack(images_frames_t* frames, m_string_ptr error) {
-    const size_t frame_size = (size_t)frames->width * frames->height * 4;
-    for(size_t i = 0; i < frames->count; i++) {
-        uint8_t* rgba = malloc(frame_size);
-        if(!basis_unpack(
-               frames->pixels == IMAGES_PIXELS_BC7 ? BASIS_TARGET_BC7 : BASIS_TARGET_ASTC_6X6,
-               frames->frames[i],
-               frames->width,
-               frames->height,
-               rgba)) {
-            free(rgba);
-            m_string_set_cstr(error, "KTX malformed:\nInvalid texture blocks");
-            return false;
-        }
-        free(frames->frames[i]);
-        frames->frames[i] = rgba;
-    }
-    frames->pixels = IMAGES_PIXELS_RGBA32;
-    frames->frame_size = frame_size;
     return true;
 }
 
@@ -304,6 +397,7 @@ bool images_decode_python_cache(
     const char* path,
     bool animated,
     images_gpu_formats_t gpu,
+    const images_stream_t* stream,
     images_frames_t* out,
     m_string_ptr error) {
     *out = (images_frames_t){};
@@ -323,19 +417,15 @@ bool images_decode_python_cache(
     }
     images_ktx_t ktx = {.data = ktx_data, .size = ktx_size};
     ktx.swap = images_ktx_u32(&ktx, 12) != IMAGES_KTX_ENDIANNESS;
-    bool ok = images_ktx_parse(&ktx, animated, out, error);
+    const bool ok = images_ktx_parse(&ktx, animated, gpu, stream, out, error);
     free(ktx_data);
-    const bool supported = (out->pixels == IMAGES_PIXELS_BC7 && gpu.bc7) ||
-                           (out->pixels == IMAGES_PIXELS_ASTC_6X6 && gpu.astc_6x6);
-    if(ok && !supported && !images_unpack(out, error)) {
-        images_frames_free(out);
-        ok = false;
-    }
+    if(!ok) images_frames_free(out);
     return ok;
 }
 
 void images_frames_free(images_frames_t* frames) {
-    for(size_t i = 0; i < frames->count; i++) {
+    // Streamed ones were never kept
+    for(size_t i = 0; frames->frames != NULL && i < frames->count; i++) {
         free(frames->frames[i]);
     }
     free(frames->frames);

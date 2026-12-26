@@ -13,7 +13,7 @@ static size_t image_decode_count(const char* name, bool animated) {
     m_string_t error;
     m_string_init(error);
     size_t count = 0;
-    if(images_decode(path, animated, &frames, error)) {
+    if(images_decode(path, animated, NULL, &frames, error)) {
         count = frames.count;
         if(frames.pixels != IMAGES_PIXELS_RGBA32 ||
            frames.frame_size != (size_t)frames.width * frames.height * 4) {
@@ -55,7 +55,7 @@ TEST(broken_gif) {
     m_string_init(error);
     images_frames_t frames;
     // Used to overflow the stack in SDL_image
-    const bool decoded = images_decode(plat_path_cstr(path), true, &frames, error);
+    const bool decoded = images_decode(plat_path_cstr(path), true, NULL, &frames, error);
     CHECK(!decoded);
     CHECK(!m_string_empty_p(error));
     m_string_clear(error);
@@ -67,8 +67,8 @@ TEST(invalid) {
     m_string_t error;
     m_string_init(error);
     images_frames_t frames;
-    const bool missing = images_decode(TEST_IMAGES_DIR "/missing.png", true, &frames, error);
-    const bool not_image = images_decode(TEST_IMAGES_DIR "/README.md", true, &frames, error);
+    const bool missing = images_decode(TEST_IMAGES_DIR "/missing.png", true, NULL, &frames, error);
+    const bool not_image = images_decode(TEST_IMAGES_DIR "/README.md", true, NULL, &frames, error);
     CHECK(!missing);
     CHECK(!not_image);
     CHECK(!m_string_empty_p(error));
@@ -86,7 +86,7 @@ static bool image_decode_cache(
     m_string_t error;
     m_string_init(error);
     images_frames_t frames;
-    bool ok = images_decode(path, true, &frames, error);
+    bool ok = images_decode(path, true, NULL, &frames, error);
     plat_path_t* dir = test_temp_dir_init();
     plat_path_t* cache = plat_path_dup(dir);
     plat_path_join(cache, "cache.ktx2");
@@ -98,7 +98,7 @@ static bool image_decode_cache(
         images_frames_free(&frames);
     }
     if(ok) {
-        ok = images_decode_cache(plat_path_cstr(cache), true, gpu, out, error);
+        ok = images_decode_cache(plat_path_cstr(cache), true, gpu, NULL, out, error);
     }
     plat_path_free(cache);
     test_temp_dir_free(dir);
@@ -149,7 +149,7 @@ TEST(cache_animated) {
     m_string_t error;
     m_string_init(error);
     images_frames_t source;
-    const bool decoded = images_decode(path, true, &source, error);
+    const bool decoded = images_decode(path, true, NULL, &source, error);
     images_frames_t frames = {};
     const bool cached = image_decode_cache(
         "rgbrgb.gif",
@@ -182,6 +182,7 @@ TEST(cache_invalid) {
         plat_path_cstr(cache),
         true,
         (images_gpu_formats_t){},
+        NULL,
         &frames,
         error);
     CHECK(!decoded);
@@ -200,7 +201,7 @@ static float32_t image_decode_cache_error(tex_compress_t format) {
     images_frames_t source;
     images_frames_t frames;
     float32_t diff = 255.0f;
-    if(images_decode(path, false, &source, error)) {
+    if(images_decode(path, false, NULL, &source, error)) {
         if(image_decode_cache("sample.png", format, (images_gpu_formats_t){}, &frames)) {
             uint64_t total = 0;
             for(size_t i = 0; i < source.frame_size; i++) {
@@ -300,7 +301,7 @@ static void image_python_cache_check(const char* name, tex_compress_t format) {
     const images_gpu_formats_t gpu = {
         .bc7 = format == TEX_COMPRESS_BC7,
         .astc_6x6 = format == TEX_COMPRESS_ASTC};
-    CHECK(images_decode_python_cache(plat_path_cstr(path), true, gpu, &frames, error));
+    CHECK(images_decode_python_cache(plat_path_cstr(path), true, gpu, NULL, &frames, error));
     CHECK_INT(frames.pixels, blocks.pixels);
     CHECK_INT(frames.count, blocks.count);
     CHECK_INT(frames.width, blocks.width);
@@ -316,11 +317,12 @@ static void image_python_cache_check(const char* name, tex_compress_t format) {
     char source_path[512];
     snprintf(source_path, sizeof(source_path), "%s/%s", TEST_IMAGES_DIR, name);
     images_frames_t source;
-    CHECK(images_decode(source_path, false, &source, error));
+    CHECK(images_decode(source_path, false, NULL, &source, error));
     CHECK(images_decode_python_cache(
         plat_path_cstr(path),
         false,
         (images_gpu_formats_t){},
+        NULL,
         &frames,
         error));
     CHECK_INT(frames.pixels, IMAGES_PIXELS_RGBA32);
@@ -358,6 +360,7 @@ TEST(python_cache_invalid) {
         plat_path_cstr(path),
         true,
         (images_gpu_formats_t){},
+        NULL,
         &frames,
         error);
     char zst[64];
@@ -367,6 +370,7 @@ TEST(python_cache_invalid) {
         plat_path_cstr(path),
         true,
         (images_gpu_formats_t){},
+        NULL,
         &frames,
         error);
     const bool explained = m_string_start_with_str_p(error, "KTX malformed");
@@ -377,4 +381,136 @@ TEST(python_cache_invalid) {
     CHECK(!not_zstd);
     CHECK(!not_ktx);
     CHECK(explained);
+}
+
+typedef enum {
+    IMAGE_STREAM_SOURCE,
+    IMAGE_STREAM_CACHE,
+    IMAGE_STREAM_PYTHON_CACHE,
+} image_stream_kind_t;
+
+typedef struct {
+    images_frames_t got;
+    // Returns false for this frame
+    size_t stop_at;
+    // Each frame came with the ones before counted
+    bool counted;
+} image_stream_t;
+
+static bool image_stream_frame(
+    void* ctx,
+    const images_frames_t* frames,
+    uint8_t* pixels,
+    float32_t duration) {
+    image_stream_t* stream = ctx;
+    stream->counted = stream->counted && frames->count == stream->got.count;
+    if(stream->got.count == stream->stop_at) {
+        free(pixels);
+        return false;
+    }
+    images_frames_t* got = &stream->got;
+    got->width = frames->width;
+    got->height = frames->height;
+    got->pixels = frames->pixels;
+    got->frame_size = frames->frame_size;
+    got->frames = realloc(got->frames, (got->count + 1) * sizeof(uint8_t*));
+    got->durations = realloc(got->durations, (got->count + 1) * sizeof(float32_t));
+    got->frames[got->count] = pixels;
+    got->durations[got->count] = duration;
+    got->count++;
+    return true;
+}
+
+static bool image_stream_decode(
+    image_stream_kind_t kind,
+    const char* path,
+    bool animated,
+    const images_stream_t* stream,
+    images_frames_t* out,
+    m_string_ptr error) {
+    const images_gpu_formats_t gpu = {.bc7 = true};
+    switch(kind) {
+    case IMAGE_STREAM_SOURCE:
+        return images_decode(path, animated, stream, out, error);
+    case IMAGE_STREAM_CACHE:
+        return images_decode_cache(path, animated, gpu, stream, out, error);
+    case IMAGE_STREAM_PYTHON_CACHE:
+        return images_decode_python_cache(path, animated, gpu, stream, out, error);
+    }
+    return false;
+}
+
+static bool image_frames_same(const images_frames_t* a, const images_frames_t* b) {
+    bool same = a->width == b->width && a->height == b->height && a->pixels == b->pixels &&
+                a->frame_size == b->frame_size && a->count == b->count;
+    for(size_t i = 0; same && i < a->count; i++) {
+        same = memcmp(a->frames[i], b->frames[i], a->frame_size) == 0 &&
+               a->durations[i] == b->durations[i];
+    }
+    return same;
+}
+
+// Streamed frames are the same as collected ones, in order, and stop when asked
+static void image_stream_check(image_stream_kind_t kind) {
+    plat_path_t* dir = test_temp_dir_init();
+    plat_path_t* path = plat_path_dup(dir);
+    m_string_t error;
+    m_string_init(error);
+    images_frames_t frames = {};
+    switch(kind) {
+    case IMAGE_STREAM_SOURCE:
+        plat_path_set(path, TEST_IMAGES_DIR "/rgbrgb.gif");
+        break;
+    case IMAGE_STREAM_CACHE: {
+        plat_path_join(path, "1.bc7.ktx2");
+        CHECK(images_decode(TEST_IMAGES_DIR "/rgbrgb.gif", true, NULL, &frames, error));
+        size_t size;
+        void* data = images_compress(&frames, TEX_COMPRESS_BC7, 2, &size, error);
+        CHECK(data != NULL && plat_path_write_raw(path, data, size));
+        free(data);
+        images_frames_free(&frames);
+        break;
+    }
+    case IMAGE_STREAM_PYTHON_CACHE:
+        plat_path_join(path, "1.bc7.ktx.zst");
+        CHECK(image_python_cache_write("rgbrgb.gif", TEX_COMPRESS_BC7, path, &frames));
+        images_frames_free(&frames);
+        break;
+    }
+
+    const char* file = plat_path_cstr(path);
+    CHECK(image_stream_decode(kind, file, true, NULL, &frames, error));
+    image_stream_t all = {.stop_at = SIZE_MAX, .counted = true};
+    const images_stream_t stream_all = {.func = image_stream_frame, .ctx = &all};
+    images_frames_t info;
+    CHECK(image_stream_decode(kind, file, true, &stream_all, &info, error));
+    CHECK(frames.count > 1);
+    CHECK(image_frames_same(&frames, &all.got));
+    CHECK(all.counted);
+    CHECK_INT(info.count, frames.count);
+    CHECK(info.frames == NULL && info.durations == NULL);
+
+    image_stream_t stopped = {.stop_at = 1, .counted = true};
+    const images_stream_t stream_stopped = {.func = image_stream_frame, .ctx = &stopped};
+    CHECK(!image_stream_decode(kind, file, true, &stream_stopped, &info, error));
+    CHECK_INT(stopped.got.count, 1);
+
+    image_stream_t still = {.stop_at = SIZE_MAX, .counted = true};
+    const images_stream_t stream_still = {.func = image_stream_frame, .ctx = &still};
+    CHECK(image_stream_decode(kind, file, false, &stream_still, &info, error));
+    CHECK_INT(still.got.count, 1);
+
+    images_frames_free(&frames);
+    images_frames_free(&all.got);
+    images_frames_free(&stopped.got);
+    images_frames_free(&still.got);
+    m_string_clear(error);
+    plat_path_free(path);
+    test_temp_dir_free(dir);
+}
+
+TEST(stream) {
+    image_stream_check(IMAGE_STREAM_SOURCE);
+    image_stream_check(IMAGE_STREAM_CACHE);
+    image_stream_check(IMAGE_STREAM_PYTHON_CACHE);
 }

@@ -1,4 +1,4 @@
-#include "images.h"
+#include "_images.h"
 
 #include "images/decode.h"
 #include "images/layout.h"
@@ -45,12 +45,21 @@ M_DICT_DEF2(gui_image_dict, gui_image_key_t, M_BASIC_OPLIST, gui_image_t*, M_PTR
 M_ARRAY_DEF(gui_image_ptr_array, gui_image_t*, M_PTR_OPLIST)
 #define M_OPL_gui_image_ptr_array_t() M_ARRAY_OPLIST(gui_image_ptr_array, M_PTR_OPLIST)
 
+// Limits how many animated images decode at once like Python's image_decode_gif_max, sized when
+// starting like Python. Loads can outlive the gui, so it's freed with the last one, counted on the
+// main thread.
+typedef struct {
+    size_t refs;
+    plat_semaphore_t* slots;
+} gui_images_gifs_t;
+
 struct gui_images_t {
     gui_image_dict_t images;
     // Waiting for a free decode slot, in order of use
     gui_image_ptr_array_t queued;
     size_t decoding;
     images_gpu_formats_t gpu;
+    gui_images_gifs_t* gifs;
 };
 
 // Outlives the image if it's unloaded meanwhile
@@ -64,7 +73,13 @@ struct gui_image_load_t {
     images_gpu_formats_t gpu;
     bool animated;
     bool from_cache;
-    images_frames_t frames;
+    gui_images_gifs_t* gifs;
+    // Only used by the worker
+    bool gif_slot;
+    plat_mutex_t* mutex;
+    // Decoded and not handed to the image yet, guarded by the mutex
+    images_frames_t pending;
+    bool posted;
     m_string_t error;
     bool ok;
 };
@@ -75,6 +90,12 @@ void gui_images_init(gui_t* gui) {
     gui_image_ptr_array_init(gui->images->queued);
     gui->images->decoding = 0;
     gui->images->gpu = (images_gpu_formats_t){};
+    gui->images->gifs = malloc(sizeof(gui_images_gifs_t));
+    const size_t gifs = (size_t)MAX(gui->app->settings->image_decode_gif_max, 1);
+    *gui->images->gifs = (gui_images_gifs_t){
+        .refs = 1,
+        .slots = plat_semaphore_alloc(gifs, gifs),
+    };
     if(gui->window_gpu != NULL) {
         gui->images->gpu.bc7 = SDL_GPUTextureSupportsFormat(
             gui->window_gpu,
@@ -102,6 +123,12 @@ static void gui_images_release(gui_t* gui, SDL_GPUTexture** textures, size_t cou
         }
     }
     free(textures);
+}
+
+static void gui_images_gifs_release(gui_images_gifs_t* gifs) {
+    if(--gifs->refs > 0) return;
+    plat_semaphore_free(gifs->slots);
+    free(gifs);
 }
 
 static void gui_images_release_textures(gui_t* gui, gui_image_t* image) {
@@ -159,13 +186,93 @@ void gui_images_free(gui_t* gui) {
     }
     gui_image_dict_clear(gui->images->images);
     gui_image_ptr_array_clear(gui->images->queued);
+    gui_images_gifs_release(gui->images->gifs);
     free(gui->images);
+}
+
+// Moves the frames decoded so far to the image, which uploads them from the next frame on
+static void gui_images_take_frames(gui_image_load_t* load) {
+    plat_mutex_acquire(load->mutex, PLAT_TIMEOUT_FOREVER);
+    images_frames_t pending = load->pending;
+    load->pending = (images_frames_t){};
+    load->posted = false;
+    plat_mutex_release(load->mutex);
+
+    gui_image_t* image = load->gui != NULL ? load->image : NULL;
+    if(image == NULL || pending.count == 0) {
+        images_frames_free(&pending);
+        return;
+    }
+    images_frames_t* frames = &image->frames;
+    const size_t count = frames->count + pending.count;
+    frames->width = pending.width;
+    frames->height = pending.height;
+    frames->pixels = pending.pixels;
+    frames->frame_size = pending.frame_size;
+    frames->frames = realloc(frames->frames, count * sizeof(uint8_t*));
+    frames->durations = realloc(frames->durations, count * sizeof(float32_t));
+    memcpy(frames->frames + frames->count, pending.frames, pending.count * sizeof(uint8_t*));
+    memcpy(frames->durations + frames->count, pending.durations, pending.count * sizeof(float32_t));
+    frames->count = count;
+    image->textures = realloc(image->textures, count * sizeof(SDL_GPUTexture*));
+    image->decoded = true;
+    free(pending.frames);
+    free(pending.durations);
+}
+
+static void gui_images_load_progress(void* ctx) {
+    gui_images_take_frames(ctx);
+}
+
+typedef struct {
+    job_t* job;
+    gui_image_load_t* load;
+} gui_image_stream_t;
+
+// On the worker, hands each frame to the main thread as soon as it's decoded, like Python shows
+// the first frame while decoding the rest
+static bool gui_images_load_frame(
+    void* ctx,
+    const images_frames_t* frames,
+    uint8_t* pixels,
+    float32_t duration) {
+    gui_image_stream_t* stream = ctx;
+    gui_image_load_t* load = stream->load;
+    // Python knows it's animated before decoding, here it's from the second frame
+    while(frames->count > 0 && !load->gif_slot && !job_is_cancelled(stream->job)) {
+        load->gif_slot = plat_semaphore_take(load->gifs->slots, 10);
+    }
+    if(job_is_cancelled(stream->job)) {
+        free(pixels);
+        return false;
+    }
+
+    plat_mutex_acquire(load->mutex, PLAT_TIMEOUT_FOREVER);
+    images_frames_t* pending = &load->pending;
+    pending->width = frames->width;
+    pending->height = frames->height;
+    pending->pixels = frames->pixels;
+    pending->frame_size = frames->frame_size;
+    pending->frames = realloc(pending->frames, (pending->count + 1) * sizeof(uint8_t*));
+    pending->durations = realloc(pending->durations, (pending->count + 1) * sizeof(float32_t));
+    pending->frames[pending->count] = pixels;
+    pending->durations[pending->count] = duration;
+    pending->count++;
+    const bool post = !load->posted;
+    load->posted = true;
+    plat_mutex_release(load->mutex);
+
+    // Delivered before the job is done, the main thread runs them in order
+    if(post) plat_run_soon(gui_images_load_progress, load);
+    return true;
 }
 
 // The cache in the current format first, then a cache left alone by compress replace
 static void gui_images_load_work(job_t* job, void* ctx) {
-    UNUSED(job);
     gui_image_load_t* load = ctx;
+    gui_image_stream_t stream_ctx = {.job = job, .load = load};
+    const images_stream_t stream = {.func = gui_images_load_frame, .ctx = &stream_ctx};
+    images_frames_t info;
     const char* path = plat_path_cstr(load->path);
     if(load->cache != NULL && plat_path_is_file(load->cache)) {
         path = plat_path_cstr(load->cache);
@@ -174,25 +281,36 @@ static void gui_images_load_work(job_t* job, void* ctx) {
         load->from_cache = true;
     }
     if(load->from_cache) {
-        load->ok = images_decode_cache(path, load->animated, load->gpu, &load->frames, load->error);
+        load->ok = images_decode_cache(
+            path,
+            load->animated,
+            load->gpu,
+            &stream,
+            &info,
+            load->error);
     } else if(images_is_python_cache(path)) {
         load->ok = images_decode_python_cache(
             path,
             load->animated,
             load->gpu,
-            &load->frames,
+            &stream,
+            &info,
             load->error);
     } else {
-        load->ok = images_decode(path, load->animated, &load->frames, load->error);
+        load->ok = images_decode(path, load->animated, &stream, &info, load->error);
+    }
+    if(load->gif_slot) {
+        plat_semaphore_give(load->gifs->slots);
+        load->gif_slot = false;
     }
 }
 
 static void gui_images_start_queued(gui_t* gui);
 
 static void gui_images_load_free(gui_image_load_t* load) {
-    if(load->ok) {
-        images_frames_free(&load->frames);
-    }
+    images_frames_free(&load->pending);
+    plat_mutex_free(load->mutex);
+    gui_images_gifs_release(load->gifs);
     m_string_clear(load->error);
     if(load->cache != NULL) {
         plat_path_free(load->cache);
@@ -230,12 +348,10 @@ static void gui_images_load_done(void* ctx, bool cancelled) {
     gui->images->decoding--;
     gui_image_t* image = load->image;
     if(image != NULL && !cancelled) {
+        // Frames come before this, but just in case
+        gui_images_take_frames(load);
         image->load = NULL;
         if(load->ok) {
-            image->frames = load->frames;
-            load->frames = (images_frames_t){};
-            image->decoded = true;
-            image->textures = calloc(image->frames.count, sizeof(SDL_GPUTexture*));
             gui_images_loaded(gui, image, load);
         } else {
             if(image->preview > 0) {
@@ -248,7 +364,15 @@ static void gui_images_load_done(void* ctx, bool cancelled) {
             } else {
                 PLAT_LOG_W(PFX, "Cover of game %d: %s", image->id, m_string_get_cstr(load->error));
             }
+            // Frames shown so far go too, it's broken like when none could be decoded
             gui_images_release_previous(gui, image);
+            gui_images_release_textures(gui, image);
+            if(image->decoded) {
+                images_frames_free(&image->frames);
+                image->decoded = false;
+            }
+            image->frame = 0;
+            image->elapsed = 0.0f;
             image->status = GUI_IMAGE_ERROR;
             m_string_move(image->error, load->error);
             m_string_init(load->error);
@@ -283,7 +407,12 @@ static void gui_images_start_queued(gui_t* gui) {
         load->gpu = images->gpu;
         load->from_cache = false;
         load->animated = gui->app->settings->play_gifs;
-        load->frames = (images_frames_t){};
+        load->gifs = images->gifs;
+        load->gifs->refs++;
+        load->gif_slot = false;
+        load->mutex = plat_mutex_alloc(PLAT_MUTEX_TYPE_NORMAL);
+        load->pending = (images_frames_t){};
+        load->posted = false;
         m_string_init(load->error);
         load->ok = false;
         image->load = load;
@@ -587,4 +716,13 @@ void gui_images_unload_all(gui_t* gui) {
             image->status = GUI_IMAGE_LOADING;
         }
     }
+}
+
+plat_semaphore_t* gui_images_gif_slots(gui_t* gui) {
+    return gui->images->gifs->slots;
+}
+
+size_t gui_images_uploaded(gui_t* gui, game_id_t id) {
+    gui_image_t** found = gui_image_dict_get(gui->images->images, gui_image_key(id, 0));
+    return found != NULL ? (*found)->uploaded : 0;
 }
