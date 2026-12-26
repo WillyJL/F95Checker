@@ -102,7 +102,7 @@ static void app_search_done(app_t* app, void* ctx, net_response_t* response) {
     if(f95zone_search_needs_login(json)) {
         json_object_put(json);
         if(do_login) {
-            app_f95zone_login(app, app_search_logged_in, (void*)(uintptr_t)search->id);
+            app_f95zone_login(app, false, app_search_logged_in, (void*)(uintptr_t)search->id);
         } else {
             search->state = APP_SEARCH_LOGIN;
         }

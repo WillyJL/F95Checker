@@ -48,7 +48,6 @@ static void app_notifs_request(app_t* app, app_notifs_t* notifs);
 
 static void app_notifs_logged_in(app_t* app, void* ctx, app_f95zone_login_t result) {
     app_notifs_t* notifs = ctx;
-    // Cancelled while the login window was open, it can't be closed from here
     if(app->refresh.failed) {
         app_notifs_end(app, notifs, NULL);
         return;
@@ -64,7 +63,8 @@ static void app_notifs_logged_in(app_t* app, void* ctx, app_f95zone_login_t resu
         app_notifs_end(app, notifs, NULL);
         break;
     case APP_F95ZONE_LOGIN_ERROR:
-        // Already told the user
+    case APP_F95ZONE_LOGIN_CANCELLED:
+        // Already told the user, or it was cancelled
         app->refresh.failed = true;
         app_notifs_end(app, notifs, NULL);
         break;

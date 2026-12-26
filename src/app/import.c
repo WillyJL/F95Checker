@@ -218,7 +218,7 @@ static void app_import_f95zone_logged_in(app_t* app, void* ctx, app_f95zone_logi
     app_import_f95zone_t* import = ctx;
     if(app->refresh.failed || result != APP_F95ZONE_LOGIN_OK) {
         // Errors were already shown, Python stops quietly when not logged in
-        if(result == APP_F95ZONE_LOGIN_ERROR) app->refresh.failed = true;
+        if(result != APP_F95ZONE_LOGIN_FAILED) app->refresh.failed = true;
         app_import_f95zone_end(app, import, NULL);
         return;
     }

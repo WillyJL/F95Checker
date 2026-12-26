@@ -60,6 +60,8 @@ typedef enum : uint8_t {
 } app_f95zone_captcha_state_t;
 
 typedef struct {
+    // Of a refresh task, cancelled with it
+    bool refresh;
     app_f95zone_login_done_t done;
     void* ctx;
 } app_f95zone_login_waiter_t;
@@ -326,6 +328,9 @@ void app_f95zone_cancel(app_t* app, app_f95zone_request_t* request) {
     app_f95zone_deliver_cancelled(request);
 }
 
+static void app_f95zone_login_cancel_refresh(app_t* app);
+static void app_f95zone_captcha_cancel_unused(app_t* app);
+
 void app_f95zone_cancel_refresh(app_t* app) {
     // Copied, cancelling takes them off the list
     app_f95zone_request_array_t requests;
@@ -334,6 +339,8 @@ void app_f95zone_cancel_refresh(app_t* app) {
         if((*request)->refresh) app_f95zone_cancel(app, *request);
     }
     app_f95zone_request_array_clear(requests);
+    app_f95zone_login_cancel_refresh(app);
+    app_f95zone_captcha_cancel_unused(app);
 }
 
 void app_f95zone_set_waits(
@@ -392,6 +399,19 @@ static void app_f95zone_captcha_finish(app_t* app, bool solved) {
         }
     }
     app_f95zone_request_array_clear(requests);
+}
+
+// Nothing waits for it after cancelling a refresh, the prompt or window goes away
+static void app_f95zone_captcha_cancel_unused(app_t* app) {
+    app_f95zone_t* f95zone = app->f95zone;
+    if(f95zone->captcha_state == APP_F95ZONE_CAPTCHA_NONE) return;
+    for each(app_f95zone_request_t**, request, app_f95zone_request_array_t, f95zone->requests) {
+        if((*request)->state == APP_F95ZONE_REQUEST_CAPTCHA) return;
+    }
+    PLAT_LOG_I(PFX, "Captcha cancelled");
+    if(f95zone->captcha_webview != NULL) app_webview_close(app, f95zone->captcha_webview);
+    f95zone->captcha_webview = NULL;
+    f95zone->captcha_state = APP_F95ZONE_CAPTCHA_NONE;
 }
 
 uint32_t app_f95zone_captcha_prompt(app_t* app) {
@@ -498,6 +518,17 @@ void app_tick(app_t* app) {
 
 // Login
 
+// Taken off first, the callbacks can log in again
+static void app_f95zone_login_done_all(app_t* app, app_f95zone_login_t result) {
+    app_f95zone_login_waiters_t waiters;
+    app_f95zone_login_waiters_init_move(waiters, app->f95zone->login_waiters);
+    app_f95zone_login_waiters_init(app->f95zone->login_waiters);
+    for each(app_f95zone_login_waiter_t*, waiter, app_f95zone_login_waiters_t, waiters) {
+        waiter->done(app, waiter->ctx, result);
+    }
+    app_f95zone_login_waiters_clear(waiters);
+}
+
 static void app_f95zone_login_finish(app_t* app) {
     app_f95zone_t* f95zone = app->f95zone;
     f95zone->login_webview = NULL;
@@ -505,13 +536,7 @@ static void app_f95zone_login_finish(app_t* app) {
     const app_f95zone_login_t result = f95zone->login_ok ? APP_F95ZONE_LOGIN_OK :
                                                            APP_F95ZONE_LOGIN_FAILED;
     PLAT_LOG_I(PFX, "Login %s", f95zone->login_ok ? "done" : "window closed");
-    app_f95zone_login_waiters_t waiters;
-    app_f95zone_login_waiters_init_move(waiters, f95zone->login_waiters);
-    app_f95zone_login_waiters_init(f95zone->login_waiters);
-    for each(app_f95zone_login_waiter_t*, waiter, app_f95zone_login_waiters_t, waiters) {
-        waiter->done(app, waiter->ctx, result);
-    }
-    app_f95zone_login_waiters_clear(waiters);
+    app_f95zone_login_done_all(app, result);
 }
 
 static void app_f95zone_login_event(void* ctx, webview_t* webview, const webview_event_t* event) {
@@ -540,11 +565,11 @@ static void app_f95zone_login_event(void* ctx, webview_t* webview, const webview
     }
 }
 
-void app_f95zone_login(app_t* app, app_f95zone_login_done_t done, void* ctx) {
+void app_f95zone_login(app_t* app, bool refresh, app_f95zone_login_done_t done, void* ctx) {
     app_f95zone_t* f95zone = app->f95zone;
     app_f95zone_login_waiters_push_back(
         f95zone->login_waiters,
-        (app_f95zone_login_waiter_t){.done = done, .ctx = ctx});
+        (app_f95zone_login_waiter_t){.refresh = refresh, .done = done, .ctx = ctx});
     if(f95zone->login_webview != NULL) return;
 
     m_string_t url;
@@ -579,18 +604,41 @@ void app_f95zone_login(app_t* app, app_f95zone_login_done_t done, void* ctx) {
             "Please submit a bug report on F95zone or GitHub including this file.",
             m_string_get_cstr(error));
         app_msgbox_push(app, msgbox);
-        app_f95zone_login_waiters_t waiters;
-        app_f95zone_login_waiters_init_move(waiters, f95zone->login_waiters);
-        app_f95zone_login_waiters_init(f95zone->login_waiters);
-        for each(app_f95zone_login_waiter_t*, waiter, app_f95zone_login_waiters_t, waiters) {
-            waiter->done(app, waiter->ctx, APP_F95ZONE_LOGIN_ERROR);
-        }
-        app_f95zone_login_waiters_clear(waiters);
+        app_f95zone_login_done_all(app, APP_F95ZONE_LOGIN_ERROR);
     } else {
         PLAT_LOG_I(PFX, "Logging in");
     }
     m_string_clear(error);
     m_string_clear(url);
+}
+
+// Refresh waiters are told it was cancelled, the window is closed when no others wait for it.
+// Like cancelling in Python, the cookies aren't saved then.
+static void app_f95zone_login_cancel_refresh(app_t* app) {
+    app_f95zone_t* f95zone = app->f95zone;
+    if(f95zone->login_webview == NULL) return;
+    app_f95zone_login_waiters_t cancelled;
+    app_f95zone_login_waiters_init(cancelled);
+    for(size_t i = 0; i < app_f95zone_login_waiters_size(f95zone->login_waiters);) {
+        const app_f95zone_login_waiter_t* waiter = app_f95zone_login_waiters_get(
+            f95zone->login_waiters,
+            i);
+        if(waiter->refresh) {
+            app_f95zone_login_waiters_push_back(cancelled, *waiter);
+            app_f95zone_login_waiters_erase(f95zone->login_waiters, i);
+        } else {
+            i++;
+        }
+    }
+    if(app_f95zone_login_waiters_empty_p(f95zone->login_waiters)) {
+        PLAT_LOG_I(PFX, "Login cancelled");
+        app_webview_close(app, f95zone->login_webview);
+        f95zone->login_webview = NULL;
+    }
+    for each(app_f95zone_login_waiter_t*, waiter, app_f95zone_login_waiters_t, cancelled) {
+        waiter->done(app, waiter->ctx, APP_F95ZONE_LOGIN_CANCELLED);
+    }
+    app_f95zone_login_waiters_clear(cancelled);
 }
 
 typedef struct {
@@ -612,8 +660,11 @@ static void app_f95zone_assert_end(
 }
 
 static void app_f95zone_assert_logged_in(app_t* app, void* ctx, app_f95zone_login_t result) {
-    UNUSED(result);
     app_f95zone_assert_t* check = ctx;
+    if(result == APP_F95ZONE_LOGIN_CANCELLED) {
+        app_f95zone_assert_end(app, check, result);
+        return;
+    }
     // Python checks again whatever the login window did
     check->second = true;
     app_f95zone_assert_check(app, check);
@@ -623,7 +674,7 @@ static void app_f95zone_assert_logged_in(app_t* app, void* ctx, app_f95zone_logi
 static void app_f95zone_assert_done(app_t* app, void* ctx, net_response_t* response) {
     app_f95zone_assert_t* check = ctx;
     if(response->error == NET_ERROR_CANCELLED) {
-        app_f95zone_assert_end(app, check, APP_F95ZONE_LOGIN_ERROR);
+        app_f95zone_assert_end(app, check, APP_F95ZONE_LOGIN_CANCELLED);
         return;
     }
     if(response->error != NET_ERROR_NONE) {
@@ -643,7 +694,7 @@ static void app_f95zone_assert_done(app_t* app, void* ctx, net_response_t* respo
     } else if(check->second) {
         app_f95zone_assert_end(app, check, APP_F95ZONE_LOGIN_FAILED);
     } else {
-        app_f95zone_login(app, app_f95zone_assert_logged_in, check);
+        app_f95zone_login(app, check->refresh, app_f95zone_assert_logged_in, check);
     }
 }
 
@@ -676,13 +727,7 @@ void app_f95zone_stop(app_t* app) {
     f95zone->captcha_state = APP_F95ZONE_CAPTCHA_NONE;
     if(f95zone->login_webview != NULL) {
         f95zone->login_webview = NULL;
-        app_f95zone_login_waiters_t waiters;
-        app_f95zone_login_waiters_init_move(waiters, f95zone->login_waiters);
-        app_f95zone_login_waiters_init(f95zone->login_waiters);
-        for each(app_f95zone_login_waiter_t*, waiter, app_f95zone_login_waiters_t, waiters) {
-            waiter->done(app, waiter->ctx, APP_F95ZONE_LOGIN_ERROR);
-        }
-        app_f95zone_login_waiters_clear(waiters);
+        app_f95zone_login_done_all(app, APP_F95ZONE_LOGIN_CANCELLED);
     }
     // Active ones are given back cancelled by the network
     bool found;

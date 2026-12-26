@@ -374,15 +374,18 @@ void app_f95zone_captcha_answer(app_t* app, uint32_t prompt, bool solve);
 typedef enum : uint8_t {
     APP_F95ZONE_LOGIN_OK,
     APP_F95ZONE_LOGIN_FAILED,
-    // The user was told why, or it was cancelled
+    // The user was told why
     APP_F95ZONE_LOGIN_ERROR,
+    // With the refresh it was for, or quitting
+    APP_F95ZONE_LOGIN_CANCELLED,
 } app_f95zone_login_t;
 
 typedef void (*app_f95zone_login_done_t)(app_t* app, void* ctx, app_f95zone_login_t result);
 
 // Python's login(), the login window until a new xf_user cookie is set. Only one at a time, others
-// wait for it.
-void app_f95zone_login(app_t* app, app_f95zone_login_done_t done, void* ctx);
+// wait for it. Refresh ones are cancelled by app_refresh_cancel(), which closes the window when
+// nothing else waits for it.
+void app_f95zone_login(app_t* app, bool refresh, app_f95zone_login_done_t done, void* ctx);
 // Python's assert_login(), checks the login and logs in if needed
 void app_f95zone_assert_login(app_t* app, bool refresh, app_f95zone_login_done_t done, void* ctx);
 typedef enum : uint8_t {

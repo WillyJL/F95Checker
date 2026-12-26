@@ -589,8 +589,8 @@ TEST(login) {
     m_string_t configs;
     m_string_init(configs);
 
-    app_f95zone_login(f.app, login_done, &first);
-    app_f95zone_login(f.app, login_done, &second);
+    app_f95zone_login(f.app, false, login_done, &first);
+    app_f95zone_login(f.app, false, login_done, &second);
     const plat_time_ms_t start = plat_time_get_mono_ms();
     const bool done = WAIT_FOR(f.app, first.done && second.done);
     const plat_time_ms_t took = plat_time_get_mono_ms() - start;
@@ -627,7 +627,7 @@ TEST(login_closed) {
         "{\"event\":\"cookie\",\"name\":\"xf_user\",\"value\":\"old\"}\n"
         "{\"event\":\"cookie\",\"name\":\"xf_csrf\",\"value\":\"c\"}\n");
     login_result_t login = {};
-    app_f95zone_login(f.app, login_done, &login);
+    app_f95zone_login(f.app, false, login_done, &login);
     const bool done = WAIT_FOR(f.app, login.done);
     const char* csrf = fixture_cookie_get(&f, "xf_csrf");
     const bool no_error = msgbox_ptr_list_empty_p(f.app->msgboxes);
@@ -643,7 +643,7 @@ TEST(login_missing) {
     fixture_init(&f, SERVER_OK, 0);
     f.app->webview_exe = "/nonexistent/F95Checker-webview";
     login_result_t login = {};
-    app_f95zone_login(f.app, login_done, &login);
+    app_f95zone_login(f.app, false, login_done, &login);
     msgbox_t* msgbox = app_msgbox_pop(f.app);
     const bool title = msgbox != NULL &&
                        m_string_equal_cstr_p(msgbox->title, "Login window failure");
@@ -1246,6 +1246,83 @@ TEST(search_replaced) {
     CHECK(!app_f95zone_ratelimited(f.app));
     CHECK_STR(app_search_query(f.app), "second");
     CHECK_INT(fixture_served(&f), 2);
+    fixture_free(&f);
+}
+
+static bool fixture_login_open(fixture_t* f) {
+    m_string_t configs;
+    m_string_init(configs);
+    fixture_configs(f, configs);
+    const bool open = strstr(m_string_get_cstr(configs), "Login to F95zone") != NULL &&
+                      !app_webview_array_empty_p(f->app->webviews);
+    m_string_clear(configs);
+    return open;
+}
+
+// Cancelling a refresh closes the login window it opened, without saving its cookies like Python
+TEST(refresh_cancel_login) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    static const char* const notifs[] = {NOTIFS_GUEST};
+    fixture_notifs(&f, notifs, ARRAY_LEN(notifs));
+    f.server.logged_out = 1;
+    fixture_write(
+        &f,
+        "events.txt",
+        "{\"event\":\"cookie\",\"name\":\"xf_csrf\",\"value\":\"c\"}\n");
+    fixture_write(&f, "hold", "");
+    app_notifs_check(f.app);
+    const bool opened = WAIT_FOR(f.app, fixture_login_open(&f));
+    app_refresh_cancel(f.app);
+    const bool ended = !f.app->refresh.active;
+    const bool closed = app_webview_array_empty_p(f.app->webviews);
+    const bool saved = fixture_cookie_get(&f, "xf_csrf") != NULL;
+    CHECK(opened);
+    CHECK(ended);
+    CHECK(f.app->refresh.failed);
+    CHECK(closed);
+    CHECK(!saved);
+    CHECK(msgbox_ptr_list_empty_p(f.app->msgboxes));
+    fixture_free(&f);
+}
+
+// Others still waiting for the login keep the window open
+TEST(refresh_cancel_login_shared) {
+    fixture_t f;
+    fixture_init(&f, SERVER_OK, 0);
+    static const char* const notifs[] = {NOTIFS_GUEST};
+    fixture_notifs(&f, notifs, ARRAY_LEN(notifs));
+    f.server.logged_out = 1;
+    fixture_write(&f, "hold", "");
+    login_result_t other = {};
+    app_notifs_check(f.app);
+    const bool opened = WAIT_FOR(f.app, fixture_login_open(&f));
+    app_f95zone_login(f.app, false, login_done, &other);
+    app_refresh_cancel(f.app);
+    const bool ended = !f.app->refresh.active;
+    const bool open = !app_webview_array_empty_p(f.app->webviews) && !other.done;
+    // Closed by the user, here when the fake one gives up after a while
+    const bool other_done = WAIT_FOR(f.app, other.done);
+    CHECK(opened);
+    CHECK(ended);
+    CHECK(open);
+    CHECK(other_done);
+    CHECK_INT(other.result, APP_F95ZONE_LOGIN_FAILED);
+    fixture_free(&f);
+}
+
+// And the captcha prompt nothing waits for anymore goes away
+TEST(refresh_cancel_captcha) {
+    fixture_t f;
+    fixture_init(&f, SERVER_CAPTCHA, 1);
+    app_notifs_check(f.app);
+    const bool prompted = WAIT_FOR(f.app, app_f95zone_captcha_prompt(f.app) != 0);
+    app_refresh_cancel(f.app);
+    const bool ended = !f.app->refresh.active;
+    const bool gone = app_f95zone_captcha_prompt(f.app) == 0;
+    CHECK(prompted);
+    CHECK(ended);
+    CHECK(gone);
     fixture_free(&f);
 }
 
