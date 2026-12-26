@@ -192,6 +192,8 @@ static void app_refresh_download(app_t* app, game_t* game) {
             app,
             game->id,
             m_string_get_cstr(game->image_url),
+            // Within the connections of full checks, like Python where it's part of one
+            app->refresh.full_limit,
             app_refresh_download_done,
             NULL));
 }

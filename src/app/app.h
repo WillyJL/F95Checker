@@ -318,11 +318,12 @@ typedef void (*app_image_download_done_t)(
     msgbox_t* error,
     bool cancelled);
 // Saves it as the game's cover and its final url as image_url, which is "dead" or "blocked" when
-// it's gone, like Python
+// it's gone, like Python. Also counted in limit when given.
 app_image_download_t* app_image_download(
     app_t* app,
     game_id_t id,
     const char* url,
+    net_limit_t* limit,
     app_image_download_done_t done,
     void* ctx);
 void app_image_download_cancel(app_image_download_t* download);

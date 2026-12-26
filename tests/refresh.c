@@ -310,6 +310,52 @@ TEST(images) {
     CHECK_INT(msgboxes, 0);
 }
 
+// Line of the first one starting with prefix, or of the last one
+static size_t find_line(m_string_srcptr requests, const char* prefix, bool last) {
+    size_t found = SIZE_MAX;
+    size_t index = 0;
+    const char* line = m_string_get_cstr(requests);
+    while(*line != '\0') {
+        if(strncmp(line, prefix, strlen(prefix)) == 0) {
+            found = index;
+            if(!last) break;
+        }
+        index++;
+        line = strchr(line, '\n') + 1;
+    }
+    return found;
+}
+
+// Within the connections of full checks like Python, where they're part of one, and not waiting
+// behind the other full checks
+TEST(images_connections) {
+    env_t env;
+    env_init(&env, API_OK);
+    app_t* app = env.app;
+    env.server.concurrent_delay_ms = 20;
+    app->settings->max_connections = 2;
+    // Fast checked at once, so they're done before full checks start
+    (*game_ptr_dict_get(app->games, 11))->archived = true;
+    (*game_ptr_dict_get(app->games, 12))->archived = true;
+
+    for(game_id_t id = 6; id <= 10; id++) {
+        images_game_delete(app->images_dir, id, true);
+        images_covers_erase(app->images_covers, id);
+    }
+    app_refresh(app, NULL, 0, 0);
+    const bool done = env_wait(&env);
+    const size_t images = count_lines(env.server.requests, "/image");
+    const size_t first_image = find_line(env.server.requests, "/image", false);
+    const size_t last_full = find_line(env.server.requests, "/full", true);
+    const int32_t max_active = atomic_load(&env.server.max_active);
+
+    env_free(&env);
+    CHECK(done);
+    CHECK_INT(images, 5);
+    CHECK(first_image < last_full);
+    CHECK(max_active <= 2);
+}
+
 static bool env_wait_previews(env_t* env, game_id_t id) {
     for(int32_t i = 0; i < 5000; i++) {
         const app_previews_t* previews = app_game_previews(env->app, id);

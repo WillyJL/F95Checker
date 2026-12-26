@@ -181,6 +181,8 @@ struct app_image_download_t {
     // Saved as the cover, or the preview of this url
     m_string_t cover;
     m_string_t preview;
+    // Shared with the requests it follows up on, and started before the others waiting on it
+    net_limit_t* limit;
     app_image_download_done_t done;
     void* ctx;
 };
@@ -350,7 +352,12 @@ static void app_image_download_submit(app_image_download_t* download) {
             .url = url,
             .timeout = app->settings->request_timeout * 4,
             .no_redirects = true,
-            .limits = {images_is_attachments_url(url) ? app->images_attachments_limit : NULL},
+            .limits =
+                {
+                    images_is_attachments_url(url) ? app->images_attachments_limit : NULL,
+                    download->limit,
+                },
+            .first = download->limit != NULL,
             .done = app_image_download_response,
             .ctx = download,
         });
@@ -361,6 +368,7 @@ static app_image_download_t* app_image_download_start(
     game_id_t id,
     const char* url,
     const char* preview,
+    net_limit_t* limit,
     app_image_download_done_t done,
     void* ctx) {
     app_image_download_t* download = malloc(sizeof(app_image_download_t));
@@ -377,6 +385,7 @@ static app_image_download_t* app_image_download_start(
     download->written = false;
     m_string_init(download->cover);
     m_string_init_set_cstr(download->preview, preview);
+    download->limit = limit;
     download->done = done;
     download->ctx = ctx;
     app_image_download_submit(download);
@@ -387,9 +396,10 @@ app_image_download_t* app_image_download(
     app_t* app,
     game_id_t id,
     const char* url,
+    net_limit_t* limit,
     app_image_download_done_t done,
     void* ctx) {
-    return app_image_download_start(app, id, url, "", done, ctx);
+    return app_image_download_start(app, id, url, "", limit, done, ctx);
 }
 
 app_image_download_t* app_image_download_preview(
@@ -398,7 +408,7 @@ app_image_download_t* app_image_download_preview(
     const char* url,
     app_image_download_done_t done,
     void* ctx) {
-    return app_image_download_start(app, id, url, url, done, ctx);
+    return app_image_download_start(app, id, url, url, NULL, done, ctx);
 }
 
 const char* app_image_download_file(app_image_download_t* download) {
