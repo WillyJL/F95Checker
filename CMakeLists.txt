@@ -102,6 +102,9 @@ target_link_libraries(${CORE} argtable3)
 add_subdirectory(lib/c7zip EXCLUDE_FROM_ALL)
 target_link_libraries(c7zip plat)
 target_link_libraries(${CORE} c7zip)
+# Formats register themselves from objects nothing references, which the linker would leave out of
+# the core library, so executables get all of them directly
+target_link_libraries(${CORE} "$<TARGET_OBJECTS:c7zip>")
 
 # wolfSSL (before cURL, which links to it)
 set(WOLFSSL_CRYPT_TESTS OFF)

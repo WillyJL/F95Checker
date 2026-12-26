@@ -131,6 +131,13 @@ public:
     }
 };
 
+// Constructing from char* only widens each byte
+static UString c7zip_ustring(const char* utf8) {
+    UString out;
+    ConvertUTF8ToUnicode(AString(utf8), out);
+    return out;
+}
+
 bool c7zip_extract(
     const char* archive,
     const char* output,
@@ -141,6 +148,9 @@ bool c7zip_extract(
     plat_assert(output);
     plat_assert(error);
 
+    // Extractions can run on several threads at once
+    static std::mutex codecs_mutex;
+    std::unique_lock<std::mutex> codecs_lock(codecs_mutex);
     static bool codecs_loaded = false;
     if(!codecs_loaded) {
         PLAT_LOG_T(PFX, "Loading codecs...");
@@ -165,6 +175,8 @@ bool c7zip_extract(
         }
     }
 
+    codecs_lock.unlock();
+
     PLAT_LOG_I(PFX, "Extracting '%s' to '%s'", archive, output);
 
     CObjectVector<COpenType> types;
@@ -174,14 +186,14 @@ bool c7zip_extract(
 
     UStringVector archive_paths;
     UStringVector archive_paths_full;
-    archive_paths.Add(UString(archive));
-    archive_paths_full.Add(UString(archive));
+    archive_paths.Add(c7zip_ustring(archive));
+    archive_paths_full.Add(c7zip_ustring(archive));
 
     CExtractOptions options;
     options.YesToAll = true;
     options.OverwriteMode = NExtract::NOverwriteMode::kOverwrite;
     options.OverwriteMode_Force = true;
-    options.OutputDir = FString(output);
+    options.OutputDir = us2fs(c7zip_ustring(output));
 
     CExtractCallbackConsole* console = new CExtractCallbackConsole;
     CMyComPtr<IFolderArchiveExtractCallback> console_ref(console);
@@ -225,6 +237,18 @@ bool c7zip_extract(
         } else {
             m_string_printf(error, "Unknown error : code=%d", res);
         }
+        return false;
+    }
+
+    // Extract() succeeds even when the archive can't be opened or files fail, the console counts
+    // those instead
+    if(console->NumCantOpenArcs != 0) {
+        m_string_set_cstr(error, "Can not open the file as archive");
+        return false;
+    }
+    if(console->NumArcsWithError != 0 || console->NumOpenArcErrors != 0 ||
+       console->NumFileErrors != 0) {
+        m_string_set_cstr(error, "There are errors in the archive");
         return false;
     }
 
