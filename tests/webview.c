@@ -343,8 +343,8 @@ static int32_t extension_handler(void* ctx, const char* path, m_string_ptr body)
     return 404;
 }
 
-// The integrated extension's requests without a body (null in JavaScript) reach the RPC server
-TEST(real_extension_get) {
+// Whether the integrated extension's data requests reach the RPC server
+static bool real_extension_requests(net_proxy_t proxy) {
     plat_path_t* dir = test_temp_dir_init();
     const char* home = getenv("HOME");
     m_string_t old_home;
@@ -366,6 +366,10 @@ TEST(real_extension_get) {
             .rpc_url = m_string_get_cstr(url),
             .private_profile = true,
             .software = true,
+            .proxy = proxy,
+            // Nothing listens there
+            .proxy_host = "127.0.0.1",
+            .proxy_port = 1,
         },
         events_callback,
         &events);
@@ -390,9 +394,17 @@ TEST(real_extension_get) {
     m_string_clear(old_home);
     m_string_clear(url);
     test_temp_dir_free(dir);
-
-    CHECK(webview != NULL);
-    CHECK(requested);
     events_clear(&events);
+    return webview != NULL && requested;
+}
+
+// Requests without a body (null in JavaScript) reach the RPC server too
+TEST(real_extension_get) {
+    CHECK(real_extension_requests(NET_PROXY_NONE));
+}
+
+// The RPC server is local, so like Python the proxy is only for pages
+TEST(real_extension_proxy) {
+    CHECK(real_extension_requests(NET_PROXY_HTTP));
 }
 #endif
