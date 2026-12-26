@@ -46,6 +46,52 @@ typedef struct app_f95zone_t app_f95zone_t;
 typedef struct app_search_t app_search_t;
 typedef struct app_f95zone_request_t app_f95zone_request_t;
 
+typedef enum : uint8_t {
+    APP_DOWNLOAD_PREPARING,
+    APP_DOWNLOAD_DOWNLOADING,
+    APP_DOWNLOAD_VERIFYING,
+    APP_DOWNLOAD_EXTRACTING,
+    APP_DOWNLOAD_STOPPED,
+    APP_DOWNLOAD_DELETING,
+} app_download_state_t;
+
+typedef struct app_download_transfer_t app_download_transfer_t;
+
+// Python's FileDownload, only changed by the app
+typedef struct {
+    // Python's "{game id}/{file name}"
+    m_string_t id;
+    m_string_t name;
+    plat_path_t* path;
+    // Parent dirs made for it, removed with it when left empty
+    int32_t path_nest_level;
+    // Lowercase hex, empty to skip verifying
+    m_string_t sha1;
+    app_download_state_t state;
+    int64_t progress;
+    // -1 while unknown
+    int64_t total;
+    // Monotonic seconds of the start and the latest data, for the speed
+    float64_t start;
+    float64_t current;
+    bool cancel;
+    // Where it was extracted, empty if it wasn't
+    m_string_t extracted;
+    // Why it stopped early, empty if it didn't
+    m_string_t error;
+    m_string_t url;
+    cookie_dict_t cookies;
+    // Whether the server takes ranges to resume, -1 until known
+    int8_t can_resume;
+    // Starts again once deleted
+    bool retry;
+    net_request_t* request;
+    app_download_transfer_t* transfer;
+    job_t* job;
+} app_download_t;
+M_ARRAY_DEF(app_download_ptr_array, app_download_t*, M_PTR_OPLIST)
+#define M_OPL_app_download_ptr_array_t() M_ARRAY_OPLIST(app_download_ptr_array, M_PTR_OPLIST)
+
 typedef struct app_webview_t app_webview_t;
 M_ARRAY_DEF(app_webview_array, app_webview_t*, M_PTR_OPLIST)
 #define M_OPL_app_webview_array_t() M_ARRAY_OPLIST(app_webview_array, M_PTR_OPLIST)
@@ -155,6 +201,8 @@ typedef struct app_t {
     const char* webview_exe;
     // Closed with the app unless detached
     app_webview_array_t webviews;
+    // In the order they were added, like Python's dict
+    app_download_ptr_array_t downloads;
 
     // Bumped whenever games change in a way that views built from them need to know about
     uint32_t games_generation;
@@ -436,6 +484,38 @@ webview_t* app_webview_start(
 
 // Closes one from app_webview_start(), no more callbacks come for it
 void app_webview_close(app_t* app, webview_t* webview);
+
+// Where downloads go, the setting or the default. Caller frees it.
+plat_path_t* app_downloads_dir(app_t* app);
+// Python's FileDownload, preparing until started. NULL if one with this id is already there.
+app_download_t* app_download_add(
+    app_t* app,
+    const char* id,
+    const char* name,
+    plat_path_t* path,
+    int32_t path_nest_level,
+    const char* sha1);
+// NULL if there's none
+app_download_t* app_download_find(app_t* app, const char* id);
+// Python's download_file(): downloads with the cookies, resuming when the transfer is cut short,
+// then verifies and extracts it if the settings want it
+void app_download_start(
+    app_t* app,
+    app_download_t* download,
+    const char* url,
+    const cookie_dict_t cookies);
+// While downloading
+void app_download_stop(app_t* app, app_download_t* download);
+// Once stopped, deletes the files and starts again
+void app_download_retry(app_t* app, app_download_t* download);
+// Once stopped, deletes the files and forgets it
+void app_download_delete(app_t* app, app_download_t* download);
+// Forgets it, keeping the files. Once stopped, or while preparing to give up on starting it.
+void app_download_remove(app_t* app, app_download_t* download);
+// Stopped with an error or less data than expected, like Python
+bool app_download_failed(const app_download_t* download);
+// The file, or with folder where it was extracted or the folder it's in
+void app_download_open(app_t* app, app_download_t* download, bool folder);
 
 bool app_autostart_supported();
 // Writes or removes the autostart entry, false with an error message if that failed

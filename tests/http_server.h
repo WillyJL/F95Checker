@@ -9,7 +9,7 @@
 #include <unistd.h>
 
 // Plain HTTP on localhost that answers one connection at a time with a handler, closing each
-// connection after the response
+// connection after the response. Status 0 sends the body as the whole raw response.
 typedef int32_t (*http_server_handler_t)(void* ctx, const char* path, m_string_ptr body);
 
 typedef struct {
@@ -22,6 +22,11 @@ typedef struct {
     m_string_t requests;
     // Request lines and headers of all requests so far
     m_string_t heads;
+    // Of the request being handled
+    const char* head;
+    // Bytes the handler can set to send after the body, which can't hold them
+    const void* raw;
+    size_t raw_size;
     plat_thread_t* thread;
 } http_server_t;
 
@@ -52,17 +57,27 @@ static plat_thread_result_t http_server_thread(void* ctx) {
         plat_mutex_acquire(server->mutex, PLAT_TIMEOUT_FOREVER);
         m_string_cat_printf(server->requests, "%s\n", path);
         m_string_cat_cstr(server->heads, request);
+        server->head = request;
         const int32_t status = server->handler(server->ctx, path, body);
+        server->head = NULL;
         plat_mutex_release(server->mutex);
 
         m_string_t response;
-        m_string_init_printf(
-            response,
-            "HTTP/1.1 %d Status\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
-            status,
-            m_string_size(body),
-            m_string_get_cstr(body));
-        const ssize_t written = write(fd, m_string_get_cstr(response), m_string_size(response));
+        if(status == 0) {
+            m_string_init_set(response, body);
+        } else {
+            m_string_init_printf(
+                response,
+                "HTTP/1.1 %d Status\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+                status,
+                m_string_size(body),
+                m_string_get_cstr(body));
+        }
+        ssize_t written = write(fd, m_string_get_cstr(response), m_string_size(response));
+        if(server->raw != NULL) {
+            written = write(fd, server->raw, server->raw_size);
+            server->raw = NULL;
+        }
         UNUSED(written);
         shutdown(fd, SHUT_WR);
         close(fd);
@@ -78,6 +93,8 @@ static inline void http_server_init(
     void* ctx) {
     server->handler = handler;
     server->ctx = ctx;
+    server->head = NULL;
+    server->raw = NULL;
     server->mutex = plat_mutex_alloc(PLAT_MUTEX_TYPE_NORMAL);
     m_string_init(server->requests);
     m_string_init(server->heads);

@@ -71,6 +71,10 @@ void app_search_init(app_t* app);
 // After the requests are done
 void app_search_free(app_t* app);
 
+void app_downloads_init(app_t* app);
+// After the requests and jobs are done
+void app_downloads_free(app_t* app);
+
 void app_webviews_init(app_t* app);
 // Closes the ones not detached
 void app_webviews_free(app_t* app);
