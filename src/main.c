@@ -125,8 +125,8 @@ int main(int argc, char** argv) {
     app->rpc_port = rpc_port;
     app_rpc_update(app);
 
-    // Draw first frame while hidden to avoid flashbang
-    gui_tick(gui);
+    // Python draws the first frame while hidden to avoid a flash, but SDL_GPU has no swapchain for
+    // hidden windows, so the loop draws it right after. Wayland only maps windows with a frame.
     if(!gui->background_mode) {
         SDL_ShowWindow(gui->window);
     }

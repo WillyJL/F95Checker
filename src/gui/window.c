@@ -54,7 +54,7 @@ bool gui_window_init(gui_t* gui) {
         size = GUI_WINDOW_DEF_SIZE;
     }
 
-    // TODO: see if still needs to draw one frame hidden on other platforms, linux wayland doesnt
+    // TODO: check if other platforms flash before the first frame, it can't be drawn while hidden
     gui->window = SDL_CreateWindow(
         PLAT_APP_NAME " WIP C Rewrite",
         MAX(size.x, GUI_WINDOW_MIN_SIZE.x),
