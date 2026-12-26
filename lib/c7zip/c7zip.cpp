@@ -197,8 +197,8 @@ bool c7zip_extract(
 
     CExtractCallbackConsole* console = new CExtractCallbackConsole;
     CMyComPtr<IFolderArchiveExtractCallback> console_ref(console);
-    bool print_progress = false;
-    console->Init(g_StdStream, g_ErrStream, g_StdStream, !print_progress);
+    // No stdout, like 7-Zip's own -so mode, errors still go to stderr
+    console->Init(NULL, g_ErrStream, NULL, true);
     console->LogLevel = 0;
 
     CMyComPtr<IFolderArchiveExtractCallback> fae_callback(console);
