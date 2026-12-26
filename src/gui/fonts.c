@@ -70,7 +70,7 @@ typedef struct {
     float32_t height;
 } gui_fonts_bitmap_t;
 
-static bool gui_fonts_bitmap_src_init(ImFontAtlas* atlas, ImFontConfig* src) {
+GUI_IMGUI_CALLBACK static bool gui_fonts_bitmap_src_init(ImFontAtlas* atlas, ImFontConfig* src) {
     (void)atlas;
     plat_assert(src->MergeMode);
     gui_fonts_bitmap_t* bitmap = calloc(1, sizeof(gui_fonts_bitmap_t));
@@ -108,7 +108,7 @@ static bool gui_fonts_bitmap_src_init(ImFontAtlas* atlas, ImFontConfig* src) {
     return true;
 }
 
-static void gui_fonts_bitmap_src_destroy(ImFontAtlas* atlas, ImFontConfig* src) {
+GUI_IMGUI_CALLBACK static void gui_fonts_bitmap_src_destroy(ImFontAtlas* atlas, ImFontConfig* src) {
     (void)atlas;
     // Clearing fonts destroys sources twice, with the builder and with the input data
     gui_fonts_bitmap_t* bitmap = src->FontLoaderData;
@@ -119,13 +119,19 @@ static void gui_fonts_bitmap_src_destroy(ImFontAtlas* atlas, ImFontConfig* src) 
     src->FontLoaderData = NULL;
 }
 
-static int gui_fonts_bitmap_glyph_index(ImFontAtlas* atlas, ImFontConfig* src, ImWchar codepoint) {
+GUI_IMGUI_CALLBACK static int gui_fonts_bitmap_glyph_index(
+    ImFontAtlas* atlas,
+    ImFontConfig* src,
+    ImWchar codepoint) {
     (void)atlas;
     gui_fonts_bitmap_t* bitmap = src->FontLoaderData;
     return (int)FT_Get_Char_Index(bitmap->face, codepoint);
 }
 
-static bool gui_fonts_bitmap_contains(ImFontAtlas* atlas, ImFontConfig* src, int glyph_index) {
+GUI_IMGUI_CALLBACK static bool gui_fonts_bitmap_contains(
+    ImFontAtlas* atlas,
+    ImFontConfig* src,
+    int glyph_index) {
     (void)atlas;
     gui_fonts_bitmap_t* bitmap = src->FontLoaderData;
     return glyph_index > 0 && glyph_index < bitmap->face->num_glyphs;
@@ -173,7 +179,7 @@ static void gui_fonts_bitmap_scale(
     }
 }
 
-static bool gui_fonts_bitmap_load_glyph(
+GUI_IMGUI_CALLBACK static bool gui_fonts_bitmap_load_glyph(
     ImFontAtlas* atlas,
     ImFontConfig* src,
     ImFontBaked* baked,
@@ -253,7 +259,7 @@ static const ImFontLoader gui_fonts_bitmap_loader = {
     .FontBakedLoadGlyph = gui_fonts_bitmap_load_glyph,
 };
 
-static int gui_fonts_invisible_glyph_index(
+GUI_IMGUI_CALLBACK static int gui_fonts_invisible_glyph_index(
     ImFontAtlas* atlas,
     ImFontConfig* src,
     ImWchar codepoint) {
@@ -265,7 +271,7 @@ static int gui_fonts_invisible_glyph_index(
     return 0;
 }
 
-static bool gui_fonts_invisible_load_glyph(
+GUI_IMGUI_CALLBACK static bool gui_fonts_invisible_load_glyph(
     ImFontAtlas* atlas,
     ImFontConfig* src,
     ImFontBaked* baked,

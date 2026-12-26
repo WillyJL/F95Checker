@@ -9,6 +9,11 @@
 #include "sysfont/sysfont.h"
 #include "ui/popup.h"
 
+// For C callbacks that Dear ImGui calls from C++ through the bindings' casts to its own types,
+// which only differ from ours in the names of the structs. The function sanitizer compares the
+// names and reports them.
+#define GUI_IMGUI_CALLBACK __attribute__((no_sanitize("function")))
+
 // Full width highlight over a row of a games view
 typedef struct {
     float32_t min_y;

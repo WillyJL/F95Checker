@@ -1,6 +1,7 @@
 #include "../_ui.h"
 
-static int32_t gui_ui_input_text_resize_callback(ImGuiInputTextCallbackData* data) {
+GUI_IMGUI_CALLBACK static int32_t gui_ui_input_text_resize_callback(
+    ImGuiInputTextCallbackData* data) {
     if(data->EventFlag & ImGuiInputTextFlags_CallbackResize) {
         m_string_ptr str = data->UserData;
         m_str1ng_set_size(str, strlen(data->Buf));
