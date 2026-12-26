@@ -129,6 +129,8 @@ size_t net_pending(const net_t* net);
 
 // Can also be called from the data function
 void net_cancel(net_request_t* request);
+// Of the response being received, only from the data function
+int32_t net_request_status(net_request_t* request);
 
 // NULL if missing, name is not case sensitive. The last one if there are multiple.
 const char* net_response_header(const net_response_t* response, const char* name);

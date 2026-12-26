@@ -720,6 +720,12 @@ void net_cancel(net_request_t* request) {
     curl_multi_wakeup(request->net->multi);
 }
 
+int32_t net_request_status(net_request_t* request) {
+    long status = 0;
+    curl_easy_getinfo(request->easy, CURLINFO_RESPONSE_CODE, &status);
+    return (int32_t)status;
+}
+
 const char* net_response_header(const net_response_t* response, const char* name) {
     const size_t name_len = strlen(name);
     const char* value = NULL;

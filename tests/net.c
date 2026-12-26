@@ -334,6 +334,7 @@ typedef struct {
     int64_t total;
     size_t data_size;
     bool data_ok;
+    int32_t data_status;
 } env_t;
 
 static void env_init_tls(env_t* env, bool tls) {
@@ -405,8 +406,8 @@ static void env_progress(void* ctx, int64_t received, int64_t total) {
 }
 
 static void env_data(net_request_t* request, void* ctx, const void* data, size_t size) {
-    UNUSED(request);
     env_t* env = ctx;
+    env->data_status = net_request_status(request);
     const uint8_t* bytes = data;
     for(size_t i = 0; i < size; i++) {
         if(bytes[i] != (uint8_t)(env->data_size + i)) env->data_ok = false;
@@ -708,6 +709,9 @@ TEST(data) {
     CHECK_INT(env.data_size, BIG_SIZE);
     CHECK(env.data_ok);
     CHECK_INT(env.body_size, 0);
+    CHECK_INT(env.data_status, 200);
+    CHECK(env_fetch(&env, "/missing", (net_request_params_t){.data = env_data}));
+    CHECK_INT(env.data_status, 404);
 
     // Can't start over with data that was already passed on
     const int32_t connections = env.server.connections;
