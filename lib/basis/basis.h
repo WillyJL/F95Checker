@@ -66,6 +66,22 @@ bool basis_decode(
     size_t error_size);
 void basis_image_free(basis_image_t* image);
 
+// Gets each frame as soon as it's transcoded and owns its pixels. info has everything but the
+// frames, and counts the ones before this. False stops decoding.
+typedef bool (
+    *basis_frame_cb_t)(void* ctx, const basis_image_t* info, uint8_t* pixels, uint32_t duration_ms);
+// Like basis_decode(), one frame at a time
+bool basis_decode_stream(
+    const void* data,
+    size_t size,
+    bool supports_bc7,
+    bool supports_astc_6x6,
+    uint32_t max_frames,
+    basis_frame_cb_t frame,
+    void* ctx,
+    char* error,
+    size_t error_size);
+
 // Blocks of a BC7 or ASTC 6x6 texture, in rows, to tightly packed RGBA32 pixels. ASTC is decoded
 // as linear like the UNORM texture formats.
 bool basis_unpack(

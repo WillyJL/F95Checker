@@ -133,17 +133,17 @@ void basis_image_free(basis_image_t* image) {
     *image = {};
 }
 
-bool basis_decode(
+bool basis_decode_stream(
     const void* data,
     size_t size,
     bool supports_bc7,
     bool supports_astc_6x6,
     uint32_t max_frames,
-    basis_image_t* out,
+    basis_frame_cb_t frame,
+    void* ctx,
     char* error,
     size_t error_size) {
     basis_init();
-    *out = {};
     basist::ktx2_transcoder transcoder;
     if(size > UINT32_MAX || !transcoder.init(data, (uint32_t)size)) {
         snprintf(error, error_size, "Not a valid KTX2 file");
@@ -179,12 +179,11 @@ bool basis_decode(
                                frame_size /
                                    basist::basis_get_bytes_per_block_or_pixel(target_format);
 
-    out->width = width;
-    out->height = height;
-    out->target = target;
-    out->frame_size = frame_size;
-    out->frames = (uint8_t**)calloc(count, sizeof(uint8_t*));
-    out->durations_ms = (uint32_t*)calloc(count, sizeof(uint32_t));
+    basis_image_t info = {};
+    info.width = width;
+    info.height = height;
+    info.target = target;
+    info.frame_size = frame_size;
     const basisu::uint8_vec* durations = transcoder.find_key(BASIS_DURATIONS_KEY);
     const char* next = durations != nullptr ? (const char*)durations->data() : nullptr;
     for(uint32_t i = 0; i < count; i++) {
@@ -194,16 +193,61 @@ bool basis_decode(
             duration = (uint32_t)strtoul(next, &end, 10);
             next = *end == ',' ? end + 1 : end;
         }
-        out->durations_ms[i] = duration;
-    }
-    for(uint32_t i = 0; i < count; i++) {
-        out->frames[i] = (uint8_t*)malloc(frame_size);
-        out->count = i + 1;
-        if(!transcoder.transcode_image_level(0, i, 0, out->frames[i], units, target_format)) {
+        uint8_t* pixels = (uint8_t*)malloc(frame_size);
+        if(!transcoder.transcode_image_level(0, i, 0, pixels, units, target_format)) {
+            free(pixels);
             snprintf(error, error_size, "Can't transcode frame %u", (unsigned)i);
-            basis_image_free(out);
             return false;
         }
+        if(!frame(ctx, &info, pixels, duration)) {
+            snprintf(error, error_size, "Stopped");
+            return false;
+        }
+        info.count = i + 1;
+    }
+    return true;
+}
+
+static bool basis_decode_collect(
+    void* ctx,
+    const basis_image_t* info,
+    uint8_t* pixels,
+    uint32_t duration_ms) {
+    basis_image_t* out = (basis_image_t*)ctx;
+    out->width = info->width;
+    out->height = info->height;
+    out->target = info->target;
+    out->frame_size = info->frame_size;
+    out->frames = (uint8_t**)realloc(out->frames, (out->count + 1) * sizeof(uint8_t*));
+    out->durations_ms = (uint32_t*)realloc(out->durations_ms, (out->count + 1) * sizeof(uint32_t));
+    out->frames[out->count] = pixels;
+    out->durations_ms[out->count] = duration_ms;
+    out->count++;
+    return true;
+}
+
+bool basis_decode(
+    const void* data,
+    size_t size,
+    bool supports_bc7,
+    bool supports_astc_6x6,
+    uint32_t max_frames,
+    basis_image_t* out,
+    char* error,
+    size_t error_size) {
+    *out = {};
+    if(!basis_decode_stream(
+           data,
+           size,
+           supports_bc7,
+           supports_astc_6x6,
+           max_frames,
+           basis_decode_collect,
+           out,
+           error,
+           error_size)) {
+        basis_image_free(out);
+        return false;
     }
     return true;
 }
@@ -233,7 +277,9 @@ bool basis_unpack(
     basisu::color_rgba pixels[6 * 6];
     for(uint32_t by = 0; by < blocks_y; by++) {
         for(uint32_t bx = 0; bx < blocks_x; bx++) {
-            const uint8_t* block = blocks + ((size_t)by * blocks_x + bx) * 16;
+            // Basis reads blocks as structs, so they can't be at any offset in a file
+            alignas(16) uint8_t block[16];
+            memcpy(block, blocks + ((size_t)by * blocks_x + bx) * 16, sizeof(block));
             if(!basisu::unpack_block(texture_format, block, pixels, false)) return false;
             for(uint32_t y = 0; y < block_size && by * block_size + y < height; y++) {
                 for(uint32_t x = 0; x < block_size && bx * block_size + x < width; x++) {
