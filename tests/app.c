@@ -701,6 +701,9 @@ TEST(status_text) {
     m_string_t text;
     m_string_init(text);
     const bool idle = app_status_text(f.app, text);
+    f.app->refresh.notifs_running = true;
+    app_status_text(f.app, text);
+    const bool notifs = m_string_equal_cstr_p(text, "Checking notifications...");
 
     // In Python's order of importance
     f.app->refresh.fast_check_items = 1;
@@ -720,10 +723,12 @@ TEST(status_text) {
     app_image_download_ptr_array_reset(f.app->refresh.downloads);
     f.app->refresh.full_checks = 0;
     f.app->refresh.fast_check_items = 0;
+    f.app->refresh.notifs_running = false;
 
     m_string_clear(text);
     fixture_free(&f);
     CHECK(!idle);
+    CHECK(notifs);
     CHECK(fast);
     CHECK(full);
     CHECK(downloads);

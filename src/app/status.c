@@ -17,6 +17,9 @@ bool app_status_text(app_t* app, m_string_ptr out) {
     } else if(app_f95zone_ratelimited(app)) {
         // TODO: the update check comes before, like Python
         m_string_set_cstr(out, "Waiting for F95zone ratelimit...");
+    } else if(app->refresh.notifs_running) {
+        // Not in Python
+        m_string_set_cstr(out, "Checking notifications...");
     } else if((count = app_images_compressing(app)) > 0) {
         // Images left instead of Python's frames, which Basis Universal can't count while compressing
         m_string_printf(out, "Compressing %zu image%s...", count, app_plural(count));
