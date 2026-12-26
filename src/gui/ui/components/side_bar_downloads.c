@@ -22,8 +22,6 @@ static void gui_ui_side_bar_download_text(
     bool failed,
     m_string_ptr out) {
     if(download->state == APP_DOWNLOAD_DOWNLOADING) {
-        const float64_t ratio = (float64_t)download->progress /
-                                (float64_t)(download->total > 0 ? download->total : 1);
         const float64_t elapsed = download->current - download->start;
         m_string_t size, speed;
         m_string_init(size);
@@ -35,9 +33,9 @@ static void gui_ui_side_bar_download_text(
             speed);
         m_string_printf(
             out,
-            "%7s %2.0f%% (%7s/s)",
+            "%7s %2d%% (%7s/s)",
             m_string_get_cstr(size),
-            MIN(ratio, 0.99) * 100.0,
+            gui_ui_percent(download->progress, download->total),
             m_string_get_cstr(speed));
         m_string_clear(size);
         m_string_clear(speed);

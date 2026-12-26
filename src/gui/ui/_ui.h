@@ -8,6 +8,8 @@
 #define PFX "Gui"
 
 float32_t gui_ui_size(gui_t* gui, float32_t size);
+// Rounded, but only 100 once progress reaches total, so it doesn't say done while finishing
+int32_t gui_ui_percent(int64_t progress, int64_t total);
 ImColor4 gui_ui_color_alpha(gui_t* gui, ImColor4 color, float32_t alpha);
 ImColor4 gui_ui_color_text(gui_t* gui, ImColor4 background_color);
 bool gui_ui_is_topmost(gui_t* gui);

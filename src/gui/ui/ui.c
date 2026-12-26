@@ -53,6 +53,12 @@ float32_t gui_ui_size(gui_t* gui, float32_t size) {
     return size * gui->app->settings->interface_scaling;
 }
 
+int32_t gui_ui_percent(int64_t progress, int64_t total) {
+    if(total <= 0) return 0;
+    if(progress >= total) return 100;
+    return MIN((int32_t)llround((float64_t)progress * 100.0 / (float64_t)total), 99);
+}
+
 ImColor4 gui_ui_color_alpha(gui_t* gui, ImColor4 color, float32_t alpha) {
     UNUSED(gui);
 

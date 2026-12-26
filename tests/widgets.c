@@ -322,3 +322,13 @@ TEST(rating_baseline) {
     CHECK(before_top < FLT_MAX);
     CHECK_FLOAT(stars_top, before_top);
 }
+
+// Rounded, but 100% only once it's really done
+TEST(percent) {
+    CHECK_INT(gui_ui_percent(0, 0), 0);
+    CHECK_INT(gui_ui_percent(0, 200), 0);
+    CHECK_INT(gui_ui_percent(101, 200), 51);
+    CHECK_INT(gui_ui_percent(1999, 2000), 99);
+    CHECK_INT(gui_ui_percent(2000, 2000), 100);
+    CHECK_INT(gui_ui_percent(2001, 2000), 100);
+}

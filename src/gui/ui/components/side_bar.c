@@ -374,12 +374,16 @@ static void gui_ui_side_bar_refresh_context(gui_t* gui) {
 
 static void gui_ui_side_bar_refresh_progress(gui_t* gui, float32_t width, float32_t height) {
     const app_refresh_t* refresh = &gui->app->refresh;
-    // The start counts as a step like Python, so it's never 0 of 0
-    // Stays at 99% while running, it can wait a while on the last steps
-    const float32_t ratio = refresh->active ? MIN((float32_t)(refresh->progress + 1) /
-                                                      (float32_t)(refresh->total + 1),
-                                                  0.99f) :
-                                              1.0f;
+    // The start counts as a step like Python, so it's never 0 of 0. Short of full until every step
+    // is done, it can wait a while on the last ones.
+    const int32_t percent_value = refresh->active ?
+                                      gui_ui_percent(refresh->progress + 1, refresh->total + 1) :
+                                      100;
+    const float32_t ratio = refresh->active && percent_value < 100 ?
+                                MIN((float32_t)(refresh->progress + 1) /
+                                        (float32_t)(refresh->total + 1),
+                                    0.99f) :
+                                1.0f;
     gui->ui_state.refresh_ratio_smooth += (ratio - gui->ui_state.refresh_ratio_smooth) *
                                           gui->io->DeltaTime * 8.0f;
     ImGui_ProgressBar(gui->ui_state.refresh_ratio_smooth, (ImVec2){width, height}, "");
@@ -394,7 +398,7 @@ static void gui_ui_side_bar_refresh_progress(gui_t* gui, float32_t width, float3
             3.0f * gui->style->ItemSpacing.y);
     }
     char percent[8];
-    snprintf(percent, sizeof(percent), "%d%%", MIN((int32_t)roundf(ratio * 100.0f), 99));
+    snprintf(percent, sizeof(percent), "%d%%", percent_value);
     const float32_t text_height = ImGui_CalcTextSize(percent).y;
     gui_ui_side_bar_overlay_text(
         gui,
