@@ -4,37 +4,22 @@
 
 #define PFX "Autostart"
 
-#if PLAT_OS == PLAT_OS_LINUX
-#include <unistd.h>
-#elif PLAT_OS == PLAT_OS_MACOS
-#include <mach-o/dyld.h>
-#endif
-
 // Like Python's start_cmd, quoted like shlex.join(). AppImages run from a new mount each time, so
 // they're started through the image itself.
 static void app_autostart_cmd(m_string_ptr out) {
     m_string_reset(out);
     m_string_list_t args;
     m_string_list_init(args);
-#if PLAT_OS == PLAT_OS_LINUX
     const char* appimage = getenv("APPIMAGE");
-    char exe[4096];
-    if(appimage != NULL && appimage[0] != '\0') {
+    if(PLAT_OS == PLAT_OS_LINUX && appimage != NULL && appimage[0] != '\0') {
         m_string_set_cstr(*m_string_list_push_back_new(args), appimage);
     } else {
-        const ssize_t len = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
-        if(len > 0) {
-            exe[len] = '\0';
-            m_string_set_cstr(*m_string_list_push_back_new(args), exe);
+        plat_path_t* exe = plat_path_init_self();
+        if(exe != NULL) {
+            m_string_set_cstr(*m_string_list_push_back_new(args), plat_path_cstr(exe));
+            plat_path_free(exe);
         }
     }
-#elif PLAT_OS == PLAT_OS_MACOS
-    char exe[4096];
-    uint32_t size = sizeof(exe);
-    if(_NSGetExecutablePath(exe, &size) == 0) {
-        m_string_set_cstr(*m_string_list_push_back_new(args), exe);
-    }
-#endif
     game_exe_join_args(args, out);
     m_string_list_clear(args);
 }

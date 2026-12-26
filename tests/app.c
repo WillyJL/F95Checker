@@ -1015,7 +1015,8 @@ TEST(start_with_system) {
     const bool disabled = app_start_with_system(f.app, false);
     const bool removed = !plat_path_is_file(f.app->autostart_path);
     const bool disabled_again = app_start_with_system(f.app, false);
-    const bool cmd = !m_string_empty_p(f.app->autostart_cmd);
+    // The running executable
+    const bool cmd = strstr(m_string_get_cstr(f.app->autostart_cmd), "/F95Checker-tests") != NULL;
     fixture_free(&f);
 
     CHECK(!initially);
