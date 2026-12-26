@@ -16,6 +16,10 @@ static float32_t gui_ui_side_bar_download_button_width(gui_t* gui, const char* i
            gui->style->ItemSpacing.x;
 }
 
+static bool gui_ui_side_bar_download_stepping(const app_download_t* download) {
+    return download->state == APP_DOWNLOAD_VERIFYING || download->state == APP_DOWNLOAD_EXTRACTING;
+}
+
 static void gui_ui_side_bar_download_text(
     gui_t* gui,
     const app_download_t* download,
@@ -37,6 +41,12 @@ static void gui_ui_side_bar_download_text(
         m_string_clear(speed);
     } else if(download->state == APP_DOWNLOAD_STOPPED) {
         m_string_set_cstr(out, failed ? "Error!" : "Done!");
+    } else if(gui_ui_side_bar_download_stepping(download) && download->step_total > 0) {
+        m_string_printf(
+            out,
+            "%s... %2d%%",
+            gui_ui_side_bar_download_states[download->state],
+            gui_ui_percent((int64_t)download->step_progress, (int64_t)download->step_total));
     } else {
         m_string_printf(out, "%s...", gui_ui_side_bar_download_states[download->state]);
     }
@@ -74,7 +84,10 @@ static bool gui_ui_side_bar_download(gui_t* gui, app_download_t* download) {
 
     const bool downloading = download->state == APP_DOWNLOAD_DOWNLOADING;
     float32_t ratio = 0.0f;
-    if(!failed || downloading) {
+    if(gui_ui_side_bar_download_stepping(download)) {
+        ratio = (float32_t)download->step_progress /
+                (float32_t)(download->step_total > 0 ? download->step_total : 1);
+    } else if(!failed || downloading) {
         ratio = (float32_t)download->progress /
                 (float32_t)(download->total > 0 ? download->total : 1);
     }

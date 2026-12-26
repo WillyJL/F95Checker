@@ -16,24 +16,25 @@ const char* downloads_archive_extension(const char* name);
 // False if there's nothing usable.
 bool downloads_file_name(const char* name, m_string_ptr out);
 
-// Returns true to stop
-typedef bool (*downloads_cancelled_t)(void* ctx);
+// How much of the work is done, in a unit only meaningful against total, returns true to stop
+typedef bool (*downloads_progress_t)(void* ctx, uint64_t progress, uint64_t total);
 
 // Lowercase hex, false with an error if it can't be read or was cancelled
 bool downloads_sha1(
     plat_path_t* path,
-    downloads_cancelled_t cancelled,
+    downloads_progress_t progress,
     void* ctx,
     m_string_ptr out,
     m_string_ptr error);
 
 // Into output, with the extension from downloads_archive_extension(). Compressed tars are extracted
-// in two steps, like Python unpacks their contents. False with an error otherwise.
+// in two steps, like Python unpacks their contents, with progress starting over for the second.
+// False with an error otherwise.
 bool downloads_extract(
     const char* archive,
     const char* extension,
     const char* output,
-    downloads_cancelled_t cancelled,
+    downloads_progress_t progress,
     void* ctx,
     m_string_ptr error);
 

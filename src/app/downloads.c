@@ -1,5 +1,6 @@
 #include "_app.h"
 
+#include <stdatomic.h>
 #include <unistd.h>
 
 #include "downloads/downloads.h"
@@ -128,14 +129,11 @@ static void app_download_stopped(app_download_t* download) {
     }
 }
 
-static bool app_download_job_cancelled(void* ctx) {
-    return job_is_cancelled(ctx);
-}
-
 // What a job needs, copied so the worker doesn't touch the download
 typedef struct {
     app_t* app;
     app_download_t* download;
+    job_t* job;
     plat_path_t* path;
     m_string_t extracted;
     const char* extension;
@@ -143,7 +141,29 @@ typedef struct {
     m_string_t sha1;
     bool ok;
     m_string_t error;
+    // Set by the worker, applied on the main thread at most once per tick
+    atomic_uint_fast64_t progress;
+    atomic_uint_fast64_t total;
+    atomic_bool progress_queued;
 } app_download_job_t;
+
+// Posted by the worker before the job is done, so the job is still there
+static void app_download_job_apply_progress(void* ctx) {
+    app_download_job_t* job = ctx;
+    atomic_store(&job->progress_queued, false);
+    job->download->step_progress = atomic_load(&job->progress);
+    job->download->step_total = atomic_load(&job->total);
+}
+
+static bool app_download_job_progress(void* ctx, uint64_t progress, uint64_t total) {
+    app_download_job_t* job = ctx;
+    atomic_store(&job->progress, progress);
+    atomic_store(&job->total, total);
+    if(!atomic_exchange(&job->progress_queued, true)) {
+        plat_run_soon(app_download_job_apply_progress, job);
+    }
+    return job_is_cancelled(job->job);
+}
 
 static app_download_job_t* app_download_job_init(app_t* app, app_download_t* download) {
     app_download_job_t* job = malloc(sizeof(app_download_job_t));
@@ -156,6 +176,11 @@ static app_download_job_t* app_download_job_init(app_t* app, app_download_t* dow
     m_string_init_set(job->extracted, download->extracted);
     m_string_init(job->sha1);
     m_string_init(job->error);
+    atomic_init(&job->progress, 0);
+    atomic_init(&job->total, 0);
+    atomic_init(&job->progress_queued, false);
+    download->step_progress = 0;
+    download->step_total = 0;
     return job;
 }
 
@@ -173,12 +198,13 @@ static void app_download_submit_job(app_download_job_t* job, job_work_t work, jo
 
 static void app_download_extract_work(job_t* job, void* ctx) {
     app_download_job_t* extract = ctx;
+    extract->job = job;
     extract->ok = downloads_extract(
         plat_path_cstr(extract->path),
         extract->extension,
         m_string_get_cstr(extract->extracted),
-        app_download_job_cancelled,
-        job,
+        app_download_job_progress,
+        extract,
         extract->error);
 }
 
@@ -213,10 +239,11 @@ static void app_download_extract(app_t* app, app_download_t* download) {
 
 static void app_download_verify_work(job_t* job, void* ctx) {
     app_download_job_t* verify = ctx;
+    verify->job = job;
     verify->ok = downloads_sha1(
         verify->path,
-        app_download_job_cancelled,
-        job,
+        app_download_job_progress,
+        verify,
         verify->sha1,
         verify->error);
 }

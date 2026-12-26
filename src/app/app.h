@@ -76,6 +76,9 @@ typedef struct {
     // -1 while unknown
     int64_t total;
     downloads_speed_t speed;
+    // Of verifying or extracting, 0 total while unknown
+    uint64_t step_progress;
+    uint64_t step_total;
     bool cancel;
     // Where it was extracted, empty if it wasn't
     m_string_t extracted;

@@ -30,9 +30,27 @@ static bool exists_in(plat_path_t* dir, const char* name) {
     return exists;
 }
 
-static bool cancel_always(void* ctx) {
+static bool cancel_always(void* ctx, uint64_t progress, uint64_t total) {
     UNUSED(ctx);
+    UNUSED(progress);
+    UNUSED(total);
     return true;
+}
+
+typedef struct {
+    int32_t calls;
+    uint64_t progress;
+    uint64_t total;
+    bool backwards;
+} progress_t;
+
+static bool progress_record(void* ctx, uint64_t progress, uint64_t total) {
+    progress_t* p = ctx;
+    p->backwards |= p->calls > 0 && progress < p->progress && total == p->total;
+    p->calls++;
+    p->progress = progress;
+    p->total = total;
+    return false;
 }
 
 TEST(speed) {
@@ -137,6 +155,13 @@ TEST(sha1) {
     m_string_init(error);
     CHECK(downloads_sha1(path, NULL, NULL, out, error));
     CHECK_MSTR(out, "aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d");
+    progress_t progress = {};
+    CHECK(downloads_sha1(path, progress_record, &progress, out, error));
+    CHECK_MSTR(out, "aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d");
+    CHECK(progress.calls > 0);
+    CHECK(!progress.backwards);
+    CHECK_INT(progress.progress, 5);
+    CHECK_INT(progress.total, 5);
     CHECK(!downloads_sha1(path, cancel_always, NULL, out, error));
     plat_path_set_name(path, "missing");
     CHECK(!downloads_sha1(path, NULL, NULL, out, error));
@@ -158,9 +183,19 @@ TEST(extract) {
     m_string_init(text);
     m_string_init(error);
 
-    CHECK(downloads_extract(plat_path_cstr(zip), ".zip", plat_path_cstr(out), NULL, NULL, error));
+    progress_t progress = {};
+    CHECK(downloads_extract(
+        plat_path_cstr(zip),
+        ".zip",
+        plat_path_cstr(out),
+        progress_record,
+        &progress,
+        error));
     CHECK(read_in(out, "game/readme.txt", text));
     CHECK_MSTR(text, "hello zip");
+    CHECK(progress.calls > 0);
+    CHECK(!progress.backwards);
+    CHECK(progress.total > 0 && progress.progress == progress.total);
 
     // The contents of the tar, not the tar
     CHECK(downloads_extract(

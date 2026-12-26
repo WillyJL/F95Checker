@@ -213,6 +213,10 @@ TEST(extract_and_delete) {
     cookie_dict_clear(cookies);
     CHECK(WAIT_FOR(download->state == APP_DOWNLOAD_STOPPED));
     CHECK_MSTR(download->error, "");
+    CHECK(!app_download_failed(download));
+    // Extracting reached the end on its own progress
+    CHECK(download->step_total > 0);
+    CHECK_INT(download->step_progress, download->step_total);
     plat_path_t* extracted = fixture_path(&f, "Downloads/Game/game");
     CHECK_MSTR(download->extracted, plat_path_cstr(extracted));
     CHECK(fixture_file_is(&f, "Downloads/Game/game/game/readme.txt", "hello zip"));

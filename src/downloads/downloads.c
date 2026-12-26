@@ -84,7 +84,7 @@ bool downloads_file_name(const char* name, m_string_ptr out) {
 
 bool downloads_sha1(
     plat_path_t* path,
-    downloads_cancelled_t cancelled,
+    downloads_progress_t progress,
     void* ctx,
     m_string_ptr out,
     m_string_ptr error) {
@@ -93,19 +93,26 @@ bool downloads_sha1(
         m_string_printf(error, "%s: %s", plat_path_cstr(path), strerror(errno));
         return false;
     }
+    struct stat info;
+    const uint64_t total = fstat(fileno(file), &info) == 0 ? (uint64_t)info.st_size : 0;
     wc_Sha sha;
     plat_assert(wc_InitSha(&sha) == 0);
     const size_t buffer_size = 1024 * 1024;
     uint8_t* buffer = malloc(buffer_size);
     bool ok = true;
+    uint64_t done = 0;
     size_t read;
     while((read = fread(buffer, 1, buffer_size, file)) > 0) {
-        if(cancelled != NULL && cancelled(ctx)) {
+        if(progress != NULL && progress(ctx, done, total)) {
             m_string_set_cstr(error, "Cancelled");
             ok = false;
             break;
         }
         plat_assert(wc_ShaUpdate(&sha, buffer, (word32)read) == 0);
+        done += read;
+    }
+    if(ok && progress != NULL) {
+        progress(ctx, done, MAX(total, done));
     }
     if(ok && ferror(file)) {
         m_string_printf(error, "%s: %s", plat_path_cstr(path), strerror(errno));
@@ -126,7 +133,7 @@ bool downloads_sha1(
 }
 
 typedef struct {
-    downloads_cancelled_t cancelled;
+    downloads_progress_t progress;
     void* ctx;
 } downloads_extract_ctx_t;
 
@@ -135,11 +142,9 @@ static bool downloads_extract_progress(
     uint64_t total,
     const char* file,
     void* ctx) {
-    UNUSED(progress);
-    UNUSED(total);
     UNUSED(file);
     downloads_extract_ctx_t* extract = ctx;
-    return extract->cancelled == NULL || !extract->cancelled(extract->ctx);
+    return extract->progress == NULL || !extract->progress(extract->ctx, progress, total);
 }
 
 static void downloads_remove_tree(const char* path) {
@@ -171,10 +176,10 @@ bool downloads_extract(
     const char* archive,
     const char* extension,
     const char* output,
-    downloads_cancelled_t cancelled,
+    downloads_progress_t progress,
     void* ctx,
     m_string_ptr error) {
-    downloads_extract_ctx_t extract = {.cancelled = cancelled, .ctx = ctx};
+    downloads_extract_ctx_t extract = {.progress = progress, .ctx = ctx};
     bool compressed_tar = false;
     for(size_t i = 0; i < ARRAY_LEN(downloads_compressed_tar_extensions); i++) {
         compressed_tar |= strcmp(extension, downloads_compressed_tar_extensions[i]) == 0;
