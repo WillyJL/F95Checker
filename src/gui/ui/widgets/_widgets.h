@@ -56,6 +56,13 @@ bool gui_ui_image_visible(
     ImDrawFlags* flags);
 // Shift and the wheel zooms the magnifier, alt and the wheel resizes it
 void gui_ui_image_zoom_wheel(gui_t* gui, float32_t wheel, bool shift, bool alt);
+// Colors the text like the executables and launch state, and says Starting or Playing instead of
+// Play in the label unless NULL. Returns the colors to pop.
+int32_t gui_ui_game_launch_style(
+    gui_t* gui,
+    const game_t* game,
+    const char* executable,
+    m_string_ptr label);
 // Executable NULL for all of them
 void gui_ui_game_launch_button(gui_t* gui, game_t* game, const char* label, const char* executable);
 void gui_ui_game_name(gui_t* gui, game_t* game);

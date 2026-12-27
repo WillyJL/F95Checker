@@ -134,6 +134,36 @@ TEST(row_context_menu) {
     CHECK(multi);
 }
 
+// Play in the context menu is colored like the play button
+TEST(context_menu_play_style) {
+    gui_env_t env;
+    gui_env_init(&env, list_env_draw);
+    game_t* game = app_game_create(env.app, 1);
+    m_string_set(game->name, "Game");
+    m_string_list_push_back_new(game->executables);
+    m_string_set_cstr(*m_string_list_back(game->executables), "missing.exe");
+    game->executables_valid = false;
+    for(int32_t i = 0; i < 3; i++) {
+        gui_env_frame(&env);
+    }
+
+    list_env_right_click(&env, 0);
+    ImGuiContext* ctx = ImGui_GetCurrentContext();
+    const bool open = ctx->OpenPopupStack.Size > 0;
+    const ImU32 invalid = ImGui_GetColorU32ImVec4((ImVec4){0.87f, 0.20f, 0.20f, 1.0f});
+    bool red = false;
+    if(open) {
+        const ImVector_ImDrawVert* vtx = &ctx->OpenPopupStack.Data[0].Window->DrawList->VtxBuffer;
+        for(int32_t i = 0; i < vtx->Size; i++) {
+            red = red || vtx->Data[i].col == invalid;
+        }
+    }
+
+    gui_env_free(&env);
+    CHECK(open);
+    CHECK(red);
+}
+
 // Whether some draw list ends with this color, so it's drawn over everything before it
 static bool list_env_drawn_last(ImU32 color) {
     const ImDrawData* draw_data = ImGui_GetDrawData();

@@ -243,11 +243,19 @@ static bool gui_ui_game_exe_choose_content(gui_t* gui, void* ctx) {
     int32_t i = 0;
     for each(m_string_t*, executable, m_string_list_t, (*game)->executables) {
         ImGui_PushIDInt(i++);
+        // Choosing one to launch looks like its play button
+        const int32_t colors = choice->folder ? 0 :
+                                                gui_ui_game_launch_style(
+                                                    gui,
+                                                    *game,
+                                                    m_string_get_cstr(*executable),
+                                                    NULL);
         const bool clicked = ImGui_SelectableEx(
             m_string_get_cstr(*executable),
             false,
             0,
             (ImVec2){});
+        ImGui_PopStyleColorEx(colors);
         ImGui_PopID();
         if(!clicked) continue;
         if(choice->folder) {

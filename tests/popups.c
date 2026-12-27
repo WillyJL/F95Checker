@@ -229,6 +229,44 @@ TEST(button) {
     gui_env_free(&env);
 }
 
+// Choosing which executable to launch colors them like their play buttons, not for their folders
+TEST(exe_choose_style) {
+    gui_env_t env;
+    gui_env_init(&env, popups_env_draw);
+    game_t* game = app_game_create(env.app, 1);
+    m_string_set(game->name, "Game");
+    for(int32_t i = 0; i < 2; i++) {
+        m_string_list_push_back_new(game->executables);
+        m_string_printf(*m_string_list_back(game->executables), "missing%d.exe", i);
+    }
+    const ImU32 invalid = ImGui_GetColorU32ImVec4((ImVec4){0.87f, 0.20f, 0.20f, 1.0f});
+    ImGuiContext* ctx = ImGui_GetCurrentContext();
+    bool red[2] = {};
+    for(int32_t folder = 0; folder < 2; folder++) {
+        if(folder) {
+            gui_ui_game_open_folder(&env.gui, game, NULL);
+        } else {
+            gui_ui_game_launch(&env.gui, game, NULL);
+        }
+        popups_env_frames(&env);
+        if(ctx->OpenPopupStack.Size > 0) {
+            const ImVector_ImDrawVert* vtx = &ctx->OpenPopupStack.Data[0]
+                                                  .Window->DrawList->VtxBuffer;
+            for(int32_t i = 0; i < vtx->Size; i++) {
+                red[folder] = red[folder] || vtx->Data[i].col == invalid;
+            }
+        }
+        gui_ui_popup_close(&env.gui, "game_exe_choose");
+        popups_env_frames(&env);
+    }
+    const bool invalid_exes = !game->executables_valid;
+
+    gui_env_free(&env);
+    CHECK(invalid_exes);
+    CHECK(red[0]);
+    CHECK(!red[1]);
+}
+
 TEST(msgbox) {
     gui_env_t env;
     gui_env_init(&env, popups_env_draw);

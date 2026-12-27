@@ -193,7 +193,20 @@ void gui_ui_game_context_menu(gui_t* gui, game_t* game) {
     }
     ImGui_Separator();
 
-    const bool play = ImGui_Selectable(mdi_play " Play");
+    // Like the play button when it is for one game, unlike Python also when one is selected
+    m_string_t play_label;
+    m_string_init_set(play_label, mdi_play " Play");
+    const int32_t play_colors = game_ptr_array_size(games) == 1 ?
+                                    gui_ui_game_launch_style(
+                                        gui,
+                                        *game_ptr_array_get(games, 0),
+                                        NULL,
+                                        play_label) :
+                                    0;
+    m_string_cat_cstr(play_label, "###play");
+    const bool play = ImGui_Selectable(m_string_get_cstr(play_label));
+    m_string_clear(play_label);
+    ImGui_PopStyleColorEx(play_colors);
     if(ImGui_IsItemClickedEx(ImGuiMouseButton_Middle)) {
         for each(game_ptr*, it, game_ptr_array_t, games) {
             gui_ui_game_open_folder(gui, *it, NULL);

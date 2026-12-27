@@ -2,8 +2,11 @@
 
 #include "game/exe.h"
 
-void gui_ui_game_launch_button(gui_t* gui, game_t* game, const char* label, const char* executable) {
-    const bool no_executables = m_string_list_empty_p(game->executables);
+int32_t gui_ui_game_launch_style(
+    gui_t* gui,
+    const game_t* game,
+    const char* executable,
+    m_string_ptr label) {
     bool valid;
     if(executable != NULL) {
         const int32_t index = game_exe_find(game, executable);
@@ -12,7 +15,7 @@ void gui_ui_game_launch_button(gui_t* gui, game_t* game, const char* label, cons
         valid = game->executables_valid;
     }
     int32_t colors = 0;
-    if(no_executables) {
+    if(m_string_list_empty_p(game->executables)) {
         ImGui_PushStyleColor4(
             ImGuiCol_Text,
             gui_ui_color_alpha(gui, gui->style->Colors[ImGuiCol_TextDisabled], 0.75f));
@@ -23,17 +26,24 @@ void gui_ui_game_launch_button(gui_t* gui, game_t* game, const char* label, cons
     }
 
     // Like Python, labels that say Play say what's going on instead
-    m_string_t text;
-    m_string_init_set(text, label);
     const app_launch_state_t state = app_game_launch_state(gui->app, game->id);
     if(state != APP_LAUNCH_IDLE) {
         const bool starting = state == APP_LAUNCH_STARTING;
-        m_string_replace_cstr(text, " Play", starting ? " Starting" : " Playing");
+        if(label != NULL) {
+            m_string_replace_cstr(label, " Play", starting ? " Starting" : " Playing");
+        }
         ImGui_PushStyleColor4(
             ImGuiCol_Text,
             starting ? (ImVec4){0.95f, 0.75f, 0.20f, 1.0f} : (ImVec4){0.30f, 0.85f, 0.35f, 1.0f});
         colors++;
     }
+    return colors;
+}
+
+void gui_ui_game_launch_button(gui_t* gui, game_t* game, const char* label, const char* executable) {
+    m_string_t text;
+    m_string_init_set(text, label);
+    const int32_t colors = gui_ui_game_launch_style(gui, game, executable, text);
     // The id stays the same when the label changes
     m_string_cat_printf(text, "###%s", label);
     const bool clicked = ImGui_Button(m_string_get_cstr(text));

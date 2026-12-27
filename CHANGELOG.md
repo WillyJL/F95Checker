@@ -43,6 +43,7 @@
 - Download speed of Donor DDL files is averaged over the last few seconds instead of the whole download (by @WillyJL)
 - Donor DDL downloads show the progress of verifying and extracting them (by @WillyJL)
 - A maximized window opens maximized again and goes back to its previous size when restored, instead of opening with a window as big as the screen (by @WillyJL)
+- When choosing which executable to launch, they are colored like their play buttons, and Play in the right click menu of a single selected game is too (by @WillyJL)
 
 ### Fixed:
 - Invisible characters, like the variation selectors in emoji, are no longer drawn as `?` (by @WillyJL)
