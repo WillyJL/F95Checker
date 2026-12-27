@@ -1401,14 +1401,21 @@ static size_t gui_ui_game_info_previews(gui_t* gui, game_t* game) {
         m_string_list_size(game->previews_urls));
     const size_t downloads = app->images_previews_downloads +
                              app_image_download_ptr_array_size(app->refresh.downloads);
-    if(previews->loading && downloads > 0) {
-        m_string_cat_printf(
-            text,
-            " · Downloading %zu image%s...",
-            downloads,
-            downloads != 1 ? "s" : "");
-    }
     ImGui_TextUnformatted(m_string_get_cstr(text));
+    if(previews->loading && downloads > 0) {
+        ImGui_SameLine();
+        const float32_t size = ImGui_GetTextLineHeight();
+        const ImVec2 pos = ImGui_GetCursorScreenPos();
+        ImGui_Dummy((ImVec2){size, size});
+        gui_ui_spinner(
+            gui,
+            (ImVec2){pos.x + size / 2.0f, pos.y + size / 2.0f},
+            size * 0.4f,
+            ImGui_GetColorU32(ImGuiCol_ButtonHovered));
+        ImGui_SameLine();
+        m_string_printf(text, "Downloading %zu image%s...", downloads, downloads != 1 ? "s" : "");
+        ImGui_TextUnformatted(m_string_get_cstr(text));
+    }
     m_string_clear(text);
 
     const float32_t height = gui_ui_game_info_previews_height(gui);

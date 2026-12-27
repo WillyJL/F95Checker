@@ -340,6 +340,54 @@ TEST(previews) {
     CHECK(forgotten);
 }
 
+static int32_t game_info_count_color(ImU32 col) {
+    ImGuiContext* ctx = ImGui_GetCurrentContext();
+    int32_t count = 0;
+    for(int32_t i = 0; i < ctx->Windows.Size; i++) {
+        const ImGuiWindow* window = ctx->Windows.Data[i];
+        if(!window->Active) continue;
+        for(int32_t j = 0; j < window->DrawList->VtxBuffer.Size; j++) {
+            count += window->DrawList->VtxBuffer.Data[j].col == col;
+        }
+    }
+    return count;
+}
+
+// The spinner shows next to the previews downloading
+TEST(previews_spinner) {
+    gui_env_t env;
+    gui_env_init(&env, game_info_draw);
+    for(int32_t i = 0; i < 5000 && !env.app->images_loaded; i++) {
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    env.app->settings->previews_enabled = true;
+    game_t* game = game_info_game(&env, 1, "With previews");
+    const char* const samples[] = {"sample.png"};
+    game_info_previews(&env, game, samples, ARRAY_LEN(samples));
+    gui_ui_game_info_open(&env.gui, game, NULL);
+    game_info_previews_ready(&env, 1, ARRAY_LEN(samples));
+    gui_env_frame(&env);
+    const ImU32 accent = ImGui_GetColorU32(ImGuiCol_ButtonHovered);
+    const int32_t idle = game_info_count_color(accent);
+
+    app_previews_t* previews = (app_previews_t*)app_game_previews(env.app, 1);
+    const bool loaded = previews != NULL;
+    int32_t downloading = idle;
+    if(loaded) {
+        previews->loading = true;
+        env.app->images_previews_downloads = 1;
+        gui_env_frame(&env);
+        downloading = game_info_count_color(accent);
+        env.app->images_previews_downloads = 0;
+        previews->loading = false;
+    }
+
+    gui_env_free(&env);
+    CHECK(loaded);
+    CHECK(downloading > idle);
+}
+
 static void game_info_click(gui_env_t* env, ImVec2 pos) {
     ImGuiIO_AddMousePosEvent(env->gui.io, pos.x, pos.y);
     gui_env_frame(env);
