@@ -270,13 +270,23 @@ target_link_libraries(dav1d INTERFACE "${dav1d_library}" Threads::Threads ${CMAK
 target_include_directories(dav1d INTERFACE "${dav1d_source_dir}/include" "${dav1d_binary_dir}/include")
 add_library(dav1d::dav1d ALIAS dav1d)
 
+# libyuv (for libavif), its SIMD YUV to RGB conversion makes AVIF decoding up to 2x faster
+set(CMAKE_DISABLE_FIND_PACKAGE_JPEG ON)
+add_subdirectory(lib/libyuv EXCLUDE_FROM_ALL)
+unset(CMAKE_DISABLE_FIND_PACKAGE_JPEG)
+target_include_directories(yuv INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/lib/libyuv/include")
+add_library(yuv::yuv ALIAS yuv)
+# libavif only reads the version when it finds libyuv itself
+file(STRINGS "lib/libyuv/include/libyuv/version.h" LIBYUV_VERSION REGEX "#define LIBYUV_VERSION ")
+string(REGEX REPLACE ".* ([0-9]+).*" "\\1" LIBYUV_VERSION "${LIBYUV_VERSION}")
+
 # libavif (for SDL_image)
 set(AVIF_CODEC_AOM OFF)
 set(AVIF_CODEC_DAV1D SYSTEM)
 set(AVIF_JPEG OFF)
 set(AVIF_LIBSHARPYUV OFF)
 set(AVIF_LIBXML2 OFF)
-set(AVIF_LIBYUV OFF)
+set(AVIF_LIBYUV SYSTEM)
 set(AVIF_ZLIBPNG OFF)
 set(BUILD_SHARED_LIBS OFF)
 add_subdirectory(lib/libavif EXCLUDE_FROM_ALL)

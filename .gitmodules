@@ -55,3 +55,6 @@
 [submodule "lib/basis/basisu"]
 	path = lib/basis/basisu
 	url = https://github.com/BinomialLLC/basis_universal
+[submodule "lib/libyuv"]
+	path = lib/libyuv
+	url = https://chromium.googlesource.com/libyuv/libyuv
