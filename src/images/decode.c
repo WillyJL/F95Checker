@@ -95,6 +95,15 @@ static bool images_frames_push_surface(
     SDL_Surface* surface,
     int64_t duration_ms,
     m_string_ptr error) {
+    // Like Python, SDR colors are used as sRGB whatever the file is tagged with. SDL_image tags AVIF
+    // frames with their CICP, which converting to RGBA32 would treat as a different colorspace:
+    // other transfers get brightened, and even sRGB with a YUV matrix takes the 4x slower float blit
+    const SDL_TransferCharacteristics transfer = SDL_COLORSPACETRANSFER(
+        SDL_GetSurfaceColorspace(surface));
+    if(transfer != SDL_TRANSFER_CHARACTERISTICS_PQ &&
+       transfer != SDL_TRANSFER_CHARACTERISTICS_HLG) {
+        SDL_SetSurfaceColorspace(surface, SDL_COLORSPACE_SRGB);
+    }
     SDL_Surface* frame = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA32);
     if(frame == NULL || (out->count > 0 && ((uint32_t)frame->w != out->width ||
                                             (uint32_t)frame->h != out->height))) {

@@ -48,6 +48,55 @@ TEST(animations) {
     CHECK_INT(image_decode_count("rgbrgb.gif", false), 1);
 }
 
+// Decodes a copy of sample.avif with the transfer in its colr box replaced, false if it can't
+static bool image_decode_avif_transfer(
+    plat_path_t* dir,
+    uint16_t transfer,
+    images_frames_t* frames) {
+    size_t size;
+    uint8_t* data = SDL_LoadFile(TEST_IMAGES_DIR "/sample.avif", &size);
+    if(data == NULL) return false;
+    bool ok = false;
+    for(size_t i = 0; i + 14 <= size; i++) {
+        if(memcmp(data + i, "colrnclx", 8) == 0) {
+            data[i + 10] = (uint8_t)(transfer >> 8);
+            data[i + 11] = (uint8_t)transfer;
+            ok = true;
+            break;
+        }
+    }
+    plat_path_t* path = plat_path_dup(dir);
+    plat_path_join(path, "transfer.avif");
+    ok = ok && plat_path_write_raw(path, data, size);
+    SDL_free(data);
+    m_string_t error;
+    m_string_init(error);
+    ok = ok && images_decode(plat_path_cstr(path), false, NULL, frames, error);
+    m_string_clear(error);
+    plat_path_free(path);
+    return ok;
+}
+
+TEST(avif_colors_as_srgb) {
+    plat_path_t* dir = test_temp_dir_init();
+    images_frames_t srgb;
+    CHECK(image_decode_avif_transfer(dir, SDL_TRANSFER_CHARACTERISTICS_SRGB, &srgb));
+    // Used to be brightened as if they were linear
+    const uint16_t transfers[] = {
+        SDL_TRANSFER_CHARACTERISTICS_BT709,
+        SDL_TRANSFER_CHARACTERISTICS_UNSPECIFIED,
+    };
+    for(size_t t = 0; t < SDL_arraysize(transfers); t++) {
+        images_frames_t other;
+        CHECK(image_decode_avif_transfer(dir, transfers[t], &other));
+        CHECK(other.frame_size == srgb.frame_size);
+        CHECK(memcmp(other.frames[0], srgb.frames[0], srgb.frame_size) == 0);
+        images_frames_free(&other);
+    }
+    images_frames_free(&srgb);
+    test_temp_dir_free(dir);
+}
+
 TEST(broken_gif) {
     plat_path_t* dir = test_temp_dir_init();
     plat_path_t* path = plat_path_dup(dir);
