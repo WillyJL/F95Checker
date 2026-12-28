@@ -25,6 +25,11 @@ struct app_compress_t {
     plat_path_t* temp;
     bool compressed;
     m_string_t error;
+    // For the debug log
+    size_t frames;
+    size_t size;
+    plat_time_ms_t decode_ms;
+    plat_time_ms_t encode_ms;
 };
 
 // Finds the covers and previews left to compress on a worker, so only those are queued and
@@ -160,6 +165,7 @@ static void app_compress_work(job_t* job, void* ctx) {
         &compress->target);
     if(compress->kind == IMAGES_COMPRESS_NONE) return;
     const char* source = plat_path_cstr(compress->source);
+    const plat_time_ms_t start = plat_time_get_mono_ms();
     images_frames_t frames;
     const bool decoded = images_is_python_cache(source) ?
                              images_decode_python_cache(
@@ -171,6 +177,9 @@ static void app_compress_work(job_t* job, void* ctx) {
                                  compress->error) :
                              images_decode(source, true, NULL, &frames, compress->error);
     if(!decoded) return;
+    const plat_time_ms_t decoded_at = plat_time_get_mono_ms();
+    compress->decode_ms = decoded_at - start;
+    compress->frames = frames.count;
     const uint32_t threads = (uint32_t)MAX(SDL_GetNumLogicalCPUCores(), 1);
     size_t size;
     void* data = compress->kind == IMAGES_COMPRESS_AV1 ?
@@ -182,7 +191,9 @@ static void app_compress_work(job_t* job, void* ctx) {
                          &size,
                          compress->error);
     images_frames_free(&frames);
+    compress->encode_ms = plat_time_get_mono_ms() - decoded_at;
     if(data != NULL) {
+        compress->size = size;
         compress->temp = app_compress_temp_path(compress->target, preview);
         compress->compressed = plat_path_write_raw(compress->temp, data, size);
         if(!compress->compressed) {
@@ -208,7 +219,16 @@ static void app_compress_free(app_compress_t* compress) {
 static void app_compress_cover_done(app_t* app, const app_compress_t* compress) {
     const game_id_t id = compress->id;
     const char* name = plat_path_name(compress->target);
-    PLAT_LOG_D(PFX, "Compressed cover of game %d to %s", id, name);
+    PLAT_LOG_D(
+        PFX,
+        "Compressed cover of game %d to %s: %zu frames, decoded in %" PRId64
+        " ms, encoded in %" PRId64 " ms, %zu KiB",
+        id,
+        name,
+        compress->frames,
+        (int64_t)compress->decode_ms,
+        (int64_t)compress->encode_ms,
+        compress->size / 1024);
     if(compress->kind == IMAGES_COMPRESS_AV1) {
         // Replaces the original and its caches, then gets a cache itself if it's still
         app_game_cover_keep_only(app, id, name);
@@ -244,7 +264,17 @@ static void app_compress_preview_done(app_t* app, const app_compress_t* compress
     const game_id_t id = compress->id;
     const char* file = m_string_get_cstr(compress->preview);
     const char* name = plat_path_name(compress->target);
-    PLAT_LOG_D(PFX, "Compressed preview %s of game %d to %s", file, id, name);
+    PLAT_LOG_D(
+        PFX,
+        "Compressed preview %s of game %d to %s: %zu frames, decoded in %" PRId64
+        " ms, encoded in %" PRId64 " ms, %zu KiB",
+        file,
+        id,
+        name,
+        compress->frames,
+        (int64_t)compress->decode_ms,
+        (int64_t)compress->encode_ms,
+        compress->size / 1024);
     if(compress->kind == IMAGES_COMPRESS_AV1) {
         app_game_preview_keep_only(app, id, file, name);
         if(app->settings->tex_compress != TEX_COMPRESS_DISABLED &&
