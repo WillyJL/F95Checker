@@ -171,8 +171,18 @@ bool images_decode(
         ok = images_frames_push_surface(out, stream, surface, 0, error);
         SDL_DestroySurface(surface);
     } else {
-        // One frame at a time, so they can be shown while the rest is decoded like Python
-        IMG_AnimationDecoder* decoder = IMG_CreateAnimationDecoder_IO(io, true, type);
+        // One frame at a time, so they can be shown while the rest is decoded like Python. Several
+        // images decode at once, AV1 doesn't need more than a thread each to play in real time.
+        const SDL_PropertiesID props = SDL_CreateProperties();
+        SDL_SetPointerProperty(props, IMG_PROP_ANIMATION_DECODER_CREATE_IOSTREAM_POINTER, io);
+        SDL_SetBooleanProperty(
+            props,
+            IMG_PROP_ANIMATION_DECODER_CREATE_IOSTREAM_AUTOCLOSE_BOOLEAN,
+            true);
+        SDL_SetStringProperty(props, IMG_PROP_ANIMATION_DECODER_CREATE_TYPE_STRING, type);
+        SDL_SetNumberProperty(props, IMG_PROP_ANIMATION_DECODER_CREATE_AVIF_MAX_THREADS_NUMBER, 1);
+        IMG_AnimationDecoder* decoder = IMG_CreateAnimationDecoderWithProperties(props);
+        SDL_DestroyProperties(props);
         if(decoder == NULL) {
             m_string_printf(error, "Can't decode the image: %s", SDL_GetError());
             return false;
