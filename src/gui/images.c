@@ -16,6 +16,8 @@
 // again once they're down to the min, so all shown ones start playing soon and keep playing
 #define GUI_IMAGES_AHEAD_MIN_S      1.0f
 #define GUI_IMAGES_AHEAD_MAX_S      3.0f
+// Released after not being used for this long
+#define GUI_IMAGES_STAGING_IDLE_MS  1000
 
 typedef struct gui_image_load_t gui_image_load_t;
 
@@ -98,21 +100,21 @@ struct gui_images_t {
     // Counted as decoding, for tests
     size_t gifs_held;
     images_gpu_formats_t gpu;
-    // Kept between frames while loading, released once nothing is left to upload
+    // Kept between frames while loading
     SDL_GPUTransferBuffer* staging;
     uint32_t staging_size;
+    plat_time_ms_t staging_used;
     // Copied into the staging buffer this frame, uploaded once it's unmapped
     gui_images_staged_array_t staged;
     // Uploaded when first shown, only tried once
     SDL_GPUTexture* logo;
     bool logo_tried;
-    // From the first load to when nothing is left to load or upload, for the debug log
+    // From the first load to when all images wanted are shown, for the debug log. Animations
+    // decoding the rest of their frames don't hold it up.
     struct {
         plat_time_ms_t start;
-        size_t loaded;
-        size_t animations;
+        size_t shown;
         size_t max_queued;
-        size_t frames;
         bool compressing;
     } burst;
 };
@@ -406,9 +408,8 @@ static void gui_images_load_free(gui_image_load_t* load) {
     free(load);
 }
 
-// Once decoded and uploaded, times since it was first wanted. Images loaded together are summed
-// up in gui_images_burst_end().
-static void gui_images_profile_log(gui_t* gui, gui_image_t* image) {
+// Once decoded and uploaded, times since it was first wanted
+static void gui_images_profile_log(gui_image_t* image) {
     gui_image_profile_t* profile = &image->profile;
     if(profile->decoded == 0 || image->load != NULL || image->uploaded < image->frames.count ||
        image->status != GUI_IMAGE_READY) {
@@ -457,11 +458,6 @@ static void gui_images_profile_log(gui_t* gui, gui_image_t* image) {
         (int64_t)(profile->decoded - queued),
         (int64_t)(plat_time_get_mono_ms() - queued),
         animation);
-    gui->images->burst.loaded++;
-    gui->images->burst.frames += image->frames.count;
-    if(profile->animation) {
-        gui->images->burst.animations++;
-    }
     // Only logged once
     profile->decoded = 0;
 }
@@ -531,7 +527,7 @@ static void gui_images_load_done(void* ctx, bool cancelled) {
                                                        "Python cache" :
                                                        "original";
             gui_images_loaded(gui, image, load);
-            gui_images_profile_log(gui, image);
+            gui_images_profile_log(image);
         } else {
             if(image->preview > 0) {
                 PLAT_LOG_W(
@@ -654,8 +650,8 @@ static void gui_images_start_queued(gui_t* gui) {
         load->gif_slot = gif;
         image->profile.parts++;
         images->decoding++;
-        if(images->burst.start == 0) {
-            images->burst.start = gif ? now : image->profile.queued;
+        if(!gif && images->burst.start == 0) {
+            images->burst.start = image->profile.queued;
         }
         load->job = jobs_submit(gui->app->jobs, gui_images_load_work, gui_images_load_done, load);
     }
@@ -924,6 +920,7 @@ static SDL_GPUTexture* gui_images_upload_frame(
 static void gui_images_upload_flush(gui_t* gui, gui_images_upload_t* upload) {
     struct gui_images_t* images = gui->images;
     if(upload->mapped == NULL) return;
+    images->staging_used = plat_time_get_mono_ms();
     SDL_UnmapGPUTransferBuffer(gui->window_gpu, images->staging);
     upload->mapped = NULL;
     if(gui_images_staged_array_empty_p(images->staged)) return;
@@ -966,9 +963,6 @@ SDL_GPUTexture* gui_images_logo(gui_t* gui) {
     bool full;
     gui->images->logo = gui_images_upload_frame(gui, &upload, &frames, 0, &full);
     gui_images_upload_flush(gui, &upload);
-    if(gui->images->burst.start == 0) {
-        gui_images_staging_release(gui);
-    }
     return gui->images->logo;
 }
 
@@ -996,10 +990,13 @@ static bool gui_images_upload_image(
         if(image->status == GUI_IMAGE_LOADING) {
             image->status = GUI_IMAGE_READY;
             image->profile.shown = plat_time_get_mono_ms();
+            if(gui->images->burst.start != 0) {
+                gui->images->burst.shown++;
+            }
         }
     }
     if(image->uploaded == image->frames.count) {
-        gui_images_profile_log(gui, image);
+        gui_images_profile_log(image);
         gui_images_release_previous(gui, image);
         for(size_t i = 0; i < image->frames.count; i++) {
             free(image->frames.frames[i]);
@@ -1035,23 +1032,24 @@ static void gui_images_burst_end(gui_t* gui) {
     struct gui_images_t* images = gui->images;
     if(images->burst.start == 0) return;
     images->burst.compressing = images->burst.compressing || app_images_compressing(gui->app) > 0;
-    // Animations waiting to play further don't hold it up
-    if(images->decoding > 0 || !gui_image_ptr_array_empty_p(images->queued)) return;
+    if(images->decoding > images->gifs_decoding || !gui_image_ptr_array_empty_p(images->queued)) {
+        return;
+    }
+    size_t animations = 0;
     for each(const gui_image_dict_itref_t*, pair, gui_image_dict_t, images->images) {
-        if(pair->value->uploaded < pair->value->frames.count) return;
+        if(pair->value->decoded && pair->value->uploaded == 0) return;
+        animations += pair->value->load != NULL;
     }
     PLAT_LOG_D(
         PFX,
-        "Loaded %zu images (%zu animated, %zu frames) in %" PRId64
-        " ms, up to %zu queued, %s compressing",
-        images->burst.loaded,
-        images->burst.animations,
-        images->burst.frames,
+        "Showed %zu images in %" PRId64
+        " ms, %zu animations still decoding, up to %zu queued, %s compressing",
+        images->burst.shown,
         (int64_t)(plat_time_get_mono_ms() - images->burst.start),
+        animations,
         images->burst.max_queued,
         images->burst.compressing ? "while" : "not");
     images->burst = (typeof(images->burst)){};
-    gui_images_staging_release(gui);
 }
 
 // Previews are only kept while the game's are loaded, like Python
@@ -1093,6 +1091,10 @@ void gui_images_tick(gui_t* gui) {
     // Settings and held slots can change, everything else starts them when it frees a slot
     gui_images_start_queued(gui);
     gui_images_upload(gui);
+    if(gui->images->staging != NULL &&
+       plat_time_get_mono_ms() - gui->images->staging_used > GUI_IMAGES_STAGING_IDLE_MS) {
+        gui_images_staging_release(gui);
+    }
     gui_images_burst_end(gui);
 }
 
