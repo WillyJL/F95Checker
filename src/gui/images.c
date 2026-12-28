@@ -12,6 +12,10 @@
 #define GUI_IMAGES_STAGING_SIZE     (16 * 1024 * 1024)
 // D3D12 copies from unaligned offsets through a temporary buffer
 #define GUI_IMAGES_STAGING_ALIGN    512
+// Animations decode up to this many seconds ahead of where they play, then wait for a GIF slot
+// again once they're down to the min, so all shown ones start playing soon and keep playing
+#define GUI_IMAGES_AHEAD_MIN_S      1.0f
+#define GUI_IMAGES_AHEAD_MAX_S      3.0f
 
 typedef struct gui_image_load_t gui_image_load_t;
 
@@ -30,10 +34,14 @@ typedef struct {
     plat_time_ms_t shown;
     plat_time_ms_t decoded;
     plat_time_ms_t gif_wait;
-    // When it last started waiting for a GIF slot
+    // When it started waiting for a GIF slot after its first frame
     plat_time_ms_t deferred;
     const char* source;
     bool animation;
+    // Parts it was decoded in
+    size_t parts;
+    // Seconds it was shown waiting for its next frame to be decoded
+    float32_t stalled;
 } gui_image_profile_t;
 
 typedef struct {
@@ -80,8 +88,8 @@ struct gui_images_t {
     // Waiting for a free decode slot, in order of use
     gui_image_ptr_array_t queued;
     size_t decoding;
-    // Animated images found while loading their first frame, waiting for a GIF slot to decode the
-    // rest without taking a decode slot meanwhile. Python knew before decoding.
+    // Animated images with frames left to decode, waiting for a GIF slot without taking a decode
+    // slot meanwhile. Found while loading their first frame, Python knew before decoding.
     gui_image_ptr_array_t gifs_queued;
     // Of the decoding ones, limited by image_decode_gif_max like Python
     size_t gifs_decoding;
@@ -107,10 +115,12 @@ struct gui_images_t {
     } burst;
 };
 
-// Outlives the image if it's unloaded meanwhile
+// Until all frames are decoded, in parts for animations. Outlives the image if it's unloaded while
+// decoding.
 struct gui_image_load_t {
     gui_t* gui;
     gui_image_t* image;
+    // Decoding a part, NULL while waiting for the next one
     job_t* job;
     plat_path_t* path;
     // NULL without texture compression
@@ -122,13 +132,14 @@ struct gui_image_load_t {
     bool from_cache;
     // What's left to compress, found by the worker
     images_compress_kind_t compress_kind;
-    // Granted to decode all frames of an animated image, else only its first one is
+    // Granted to decode more than the first frame of an animated image
     bool gif_slot;
-    // Frames the image already has from waiting for a GIF slot, skipped when decoding the rest
-    size_t skip;
-    // Animated and only decoded its first frame, waiting for a GIF slot
-    bool deferred;
+    // Seconds of frames to decode in this part, after at least one
+    float32_t part;
+    // Opened by the first part
+    images_decoder_t* decoder;
     // Set by the worker
+    bool finished;
     plat_time_ms_t first_frame;
     bool animation;
     plat_mutex_t* mutex;
@@ -210,12 +221,16 @@ static void gui_images_dequeue(gui_t* gui, gui_image_t* image) {
 }
 
 // Back to not loaded, keeping the status so a missing or broken image isn't retried every frame
+static void gui_images_load_free(gui_image_load_t* load);
+
 static void gui_images_unload(gui_t* gui, gui_image_t* image) {
-    if(image->load != NULL) {
+    if(image->load != NULL && image->load->job != NULL) {
         image->load->image = NULL;
         job_cancel(image->load->job);
-        image->load = NULL;
+    } else if(image->load != NULL) {
+        gui_images_load_free(image->load);
     }
+    image->load = NULL;
     gui_images_dequeue(gui, image);
     gui_images_release_textures(gui, image);
     gui_images_release_previous(gui, image);
@@ -293,38 +308,19 @@ static void gui_images_load_progress(void* ctx) {
     gui_images_take_frames(ctx);
 }
 
-typedef struct {
-    job_t* job;
-    gui_image_load_t* load;
-} gui_image_stream_t;
-
 // On the worker, hands each frame to the main thread as soon as it's decoded, like Python shows
 // the first frame while decoding the rest
-static bool gui_images_load_frame(
-    void* ctx,
-    const images_frames_t* frames,
-    uint8_t* pixels,
-    float32_t duration) {
-    gui_image_stream_t* stream = ctx;
-    gui_image_load_t* load = stream->load;
-    if(frames->count == 0) {
+static void gui_images_load_frame(gui_image_load_t* load, uint8_t* pixels, float32_t duration) {
+    const images_frames_t* info = images_decoder_info(load->decoder);
+    if(info->count == 1) {
         load->first_frame = plat_time_get_mono_ms();
     }
-    if(job_is_cancelled(stream->job)) {
-        free(pixels);
-        return false;
-    }
-    if(frames->count < load->skip) {
-        free(pixels);
-        return true;
-    }
-
     plat_mutex_acquire(load->mutex, PLAT_TIMEOUT_FOREVER);
     images_frames_t* pending = &load->pending;
-    pending->width = frames->width;
-    pending->height = frames->height;
-    pending->pixels = frames->pixels;
-    pending->frame_size = frames->frame_size;
+    pending->width = info->width;
+    pending->height = info->height;
+    pending->pixels = info->pixels;
+    pending->frame_size = info->frame_size;
     pending->frames = realloc(pending->frames, (pending->count + 1) * sizeof(uint8_t*));
     pending->durations = realloc(pending->durations, (pending->count + 1) * sizeof(float32_t));
     pending->frames[pending->count] = pixels;
@@ -336,26 +332,22 @@ static bool gui_images_load_frame(
 
     // Delivered before the job is done, the main thread runs them in order
     if(post) plat_run_soon(gui_images_load_progress, load);
-    return true;
 }
 
 // The cache in the current format first, if images like this one are compressed as textures, then
 // a cache left alone by compress replace
-static void gui_images_load_work(job_t* job, void* ctx) {
-    gui_image_load_t* load = ctx;
-    gui_image_stream_t stream_ctx = {.job = job, .load = load};
-    const images_stream_t stream = {.func = gui_images_load_frame, .ctx = &stream_ctx};
-    images_frames_t info;
+static images_decoder_t* gui_images_load_open(gui_image_load_t* load) {
     const char* path = plat_path_cstr(load->path);
     const bool animation = images_file_is_animation(path);
     load->animation = animation;
-    load->deferred = animation && load->animated && !load->gif_slot;
-    const bool animated = load->animated && !load->deferred;
+    images_source_t source = IMAGES_SOURCE_ORIGINAL;
     if(load->cache != NULL && plat_path_is_file(load->cache) &&
        images_compress_texture(animation, load->preview, &load->compress)) {
         path = plat_path_cstr(load->cache);
+        source = IMAGES_SOURCE_CACHE;
         load->from_cache = true;
     } else if(images_is_cache(path)) {
+        source = IMAGES_SOURCE_CACHE;
         load->from_cache = true;
     } else {
         load->compress_kind = images_compress_kind(
@@ -363,25 +355,45 @@ static void gui_images_load_work(job_t* job, void* ctx) {
             animation,
             load->preview,
             &load->compress);
+        if(images_is_python_cache(path)) {
+            source = IMAGES_SOURCE_PYTHON_CACHE;
+        }
     }
-    if(load->from_cache) {
-        load->ok = images_decode_cache(path, animated, load->gpu, &stream, &info, load->error);
-    } else if(images_is_python_cache(path)) {
-        load->ok = images_decode_python_cache(
-            path,
-            animated,
-            load->gpu,
-            &stream,
-            &info,
-            load->error);
-    } else {
-        load->ok = images_decode(path, animated, &stream, &info, load->error);
+    return images_decoder_open(path, source, load->animated, load->gpu, load->error);
+}
+
+// A part of an animation, everything otherwise
+static void gui_images_load_work(job_t* job, void* ctx) {
+    gui_image_load_t* load = ctx;
+    if(load->decoder == NULL) {
+        load->decoder = gui_images_load_open(load);
+        if(load->decoder == NULL) {
+            load->ok = false;
+            load->finished = true;
+            return;
+        }
     }
+    const bool parts = load->animated && load->animation;
+    float32_t decoded = 0.0f;
+    load->ok = true;
+    while(!job_is_cancelled(job)) {
+        if(parts && decoded > 0.0f && (!load->gif_slot || decoded >= load->part)) return;
+        float32_t duration;
+        uint8_t* pixels = images_decoder_next(load->decoder, &duration, load->error);
+        if(pixels == NULL) {
+            load->ok = m_string_empty_p(load->error);
+            break;
+        }
+        gui_images_load_frame(load, pixels, duration);
+        decoded += duration;
+    }
+    load->finished = true;
 }
 
 static void gui_images_start_queued(gui_t* gui);
 
 static void gui_images_load_free(gui_image_load_t* load) {
+    images_decoder_close(load->decoder);
     images_frames_free(&load->pending);
     plat_mutex_free(load->mutex);
     m_string_clear(load->error);
@@ -411,7 +423,8 @@ static void gui_images_profile_log(gui_t* gui, gui_image_t* image) {
         PFX,
         "%s loaded from %s, %s %" PRIu32 "x%" PRIu32 " %zu frames: started +%" PRId64
         " ms, first frame +%" PRId64 " ms, shown +%" PRId64 " ms, decoded +%" PRId64
-        " ms, uploaded +%" PRId64 " ms, waited %" PRId64 " ms for a GIF slot",
+        " ms, uploaded +%" PRId64 " ms, waited %" PRId64
+        " ms for a GIF slot, %zu parts, stalled %" PRId64 " ms",
         what,
         profile->source,
         profile->animation ? "animated" : "still",
@@ -423,7 +436,9 @@ static void gui_images_profile_log(gui_t* gui, gui_image_t* image) {
         (int64_t)(profile->shown - queued),
         (int64_t)(profile->decoded - queued),
         (int64_t)(plat_time_get_mono_ms() - queued),
-        (int64_t)profile->gif_wait);
+        (int64_t)profile->gif_wait,
+        profile->parts,
+        (int64_t)(profile->stalled * 1000.0f));
     gui->images->burst.loaded++;
     gui->images->burst.frames += image->frames.count;
     if(profile->animation) {
@@ -459,6 +474,7 @@ static void gui_images_loaded(gui_t* gui, gui_image_t* image, gui_image_load_t* 
 static void gui_images_load_done(void* ctx, bool cancelled) {
     gui_image_load_t* load = ctx;
     gui_t* gui = load->gui;
+    load->job = NULL;
     // The gui is gone
     if(gui == NULL) {
         gui_images_load_free(load);
@@ -469,16 +485,16 @@ static void gui_images_load_done(void* ctx, bool cancelled) {
         gui->images->gifs_decoding--;
     }
     gui_image_t* image = load->image;
-    if(image != NULL && !cancelled && load->ok && load->deferred) {
-        // Shows the first frame meanwhile, like Python shows it while decoding the rest
+    if(image != NULL && !cancelled && !load->finished) {
+        // Shows what it has meanwhile, like Python shows the first frame while decoding the rest
         gui_images_take_frames(load);
-        image->load = NULL;
         if(image->profile.first_frame == 0) {
             image->profile.first_frame = load->first_frame;
         }
-        image->profile.deferred = plat_time_get_mono_ms();
+        if(image->profile.parts == 1) {
+            image->profile.deferred = plat_time_get_mono_ms();
+        }
         gui_image_ptr_array_push_back(gui->images->gifs_queued, image);
-        gui_images_load_free(load);
         gui_images_start_queued(gui);
         return;
     }
@@ -522,12 +538,65 @@ static void gui_images_load_done(void* ctx, bool cancelled) {
             m_string_move(image->error, load->error);
             m_string_init(load->error);
         }
+    } else if(image != NULL) {
+        image->load = NULL;
     }
     gui_images_load_free(load);
     gui_images_start_queued(gui);
 }
 
-// Animated images waiting for a GIF slot go first when there's one, the rest of the decode slots
+// Seconds of decoded frames from where it's playing
+static float32_t gui_images_ahead(const gui_image_t* image) {
+    float32_t ahead = -image->elapsed;
+    for(size_t i = image->frame; i < image->frames.count; i++) {
+        ahead += image->frames.durations[i];
+    }
+    return ahead;
+}
+
+// The animation closest to running out of frames, if one is
+static bool gui_images_gif_next(gui_t* gui, size_t* index, float32_t* ahead) {
+    bool found = false;
+    for(size_t i = 0; i < gui_image_ptr_array_size(gui->images->gifs_queued); i++) {
+        const float32_t image_ahead = gui_images_ahead(
+            *gui_image_ptr_array_get(gui->images->gifs_queued, i));
+        if(image_ahead < GUI_IMAGES_AHEAD_MIN_S && (!found || image_ahead < *ahead)) {
+            found = true;
+            *index = i;
+            *ahead = image_ahead;
+        }
+    }
+    return found;
+}
+
+static gui_image_load_t* gui_images_load_init(gui_t* gui, gui_image_t* image, plat_path_t* path) {
+    const images_compress_settings_t compress = app_images_compress_settings(gui->app);
+    gui_image_load_t* load = malloc(sizeof(gui_image_load_t));
+    *load = (gui_image_load_t){
+        .gui = gui,
+        .image = image,
+        .path = path,
+        .gpu = gui->images->gpu,
+        .animated = gui->app->settings->play_gifs,
+        .preview = image->preview > 0,
+        .compress = compress,
+        .compress_kind = IMAGES_COMPRESS_NONE,
+        .mutex = plat_mutex_alloc(PLAT_MUTEX_TYPE_NORMAL),
+    };
+    if(compress.tex != TEX_COMPRESS_DISABLED && !load->preview) {
+        load->cache = app_game_cache_path(gui->app, image->id, compress.tex);
+    } else if(compress.tex != TEX_COMPRESS_DISABLED) {
+        load->cache = app_game_preview_cache_path(
+            gui->app,
+            image->id,
+            image->preview - 1,
+            compress.tex);
+    }
+    m_string_init(load->error);
+    return load;
+}
+
+// Animations running out of frames go first when there's a GIF slot, the rest of the decode slots
 // are left for other images like Python
 static void gui_images_start_queued(gui_t* gui) {
     struct gui_images_t* images = gui->images;
@@ -535,62 +604,40 @@ static void gui_images_start_queued(gui_t* gui) {
     const size_t max = (size_t)MAX(settings->image_decode_threads, 1);
     const size_t gifs_max = (size_t)MAX(settings->image_decode_gif_max, 1);
     while(images->decoding < max) {
+        size_t index = 0;
+        float32_t ahead = 0.0f;
         const bool gif = images->gifs_decoding + images->gifs_held < gifs_max &&
-                         !gui_image_ptr_array_empty_p(images->gifs_queued);
+                         gui_images_gif_next(gui, &index, &ahead);
         if(!gif && gui_image_ptr_array_empty_p(images->queued)) break;
         gui_image_t* image;
-        gui_image_ptr_array_pop_at(&image, gif ? images->gifs_queued : images->queued, 0);
-        plat_path_t* path = image->preview > 0 ?
-                                app_game_preview_path(gui->app, image->id, image->preview - 1) :
-                                app_game_cover_path(gui->app, image->id);
-        if(path == NULL) {
-            gui_images_release_previous(gui, image);
-            image->status = GUI_IMAGE_MISSING;
-            continue;
-        }
-        const images_compress_settings_t compress = app_images_compress_settings(gui->app);
-        gui_image_load_t* load = malloc(sizeof(gui_image_load_t));
-        load->gui = gui;
-        load->image = image;
-        load->path = path;
-        load->preview = image->preview > 0;
-        load->compress = compress;
-        load->cache = NULL;
-        if(compress.tex != TEX_COMPRESS_DISABLED && !load->preview) {
-            load->cache = app_game_cache_path(gui->app, image->id, compress.tex);
-        } else if(compress.tex != TEX_COMPRESS_DISABLED) {
-            load->cache = app_game_preview_cache_path(
-                gui->app,
-                image->id,
-                image->preview - 1,
-                compress.tex);
-        }
-        load->gpu = images->gpu;
-        load->from_cache = false;
-        load->compress_kind = IMAGES_COMPRESS_NONE;
-        load->animated = settings->play_gifs;
-        load->gif_slot = gif;
-        load->skip = gif ? image->frames.count : 0;
-        load->deferred = false;
-        load->first_frame = 0;
-        load->animation = false;
-        load->mutex = plat_mutex_alloc(PLAT_MUTEX_TYPE_NORMAL);
-        load->pending = (images_frames_t){};
-        load->posted = false;
-        m_string_init(load->error);
-        load->ok = false;
-        image->load = load;
+        gui_image_ptr_array_pop_at(&image, gif ? images->gifs_queued : images->queued, index);
         const plat_time_ms_t now = plat_time_get_mono_ms();
-        if(image->profile.started == 0) {
-            image->profile.started = now;
-        }
         if(gif) {
-            image->profile.gif_wait += now - image->profile.deferred;
+            if(image->profile.parts == 1) {
+                image->profile.gif_wait = now - image->profile.deferred;
+            }
+            image->load->part = GUI_IMAGES_AHEAD_MAX_S - ahead;
             images->gifs_decoding++;
+        } else {
+            plat_path_t* path = image->preview > 0 ?
+                                    app_game_preview_path(gui->app, image->id, image->preview - 1) :
+                                    app_game_cover_path(gui->app, image->id);
+            if(path == NULL) {
+                gui_images_release_previous(gui, image);
+                image->status = GUI_IMAGE_MISSING;
+                continue;
+            }
+            image->load = gui_images_load_init(gui, image, path);
+            if(image->profile.started == 0) {
+                image->profile.started = now;
+            }
         }
+        gui_image_load_t* load = image->load;
+        load->gif_slot = gif;
+        image->profile.parts++;
         images->decoding++;
         if(images->burst.start == 0) {
-            images->burst.start = image->profile.queued;
+            images->burst.start = gif ? now : image->profile.queued;
         }
         load->job = jobs_submit(gui->app->jobs, gui_images_load_work, gui_images_load_done, load);
     }
@@ -724,11 +771,18 @@ static SDL_GPUTexture* gui_images_texture_key(
     const bool focused = gui->window == NULL ||
                          (SDL_GetWindowFlags(gui->window) & SDL_WINDOW_INPUT_FOCUS) != 0;
     const int32_t frame_count = ImGui_GetFrameCount();
-    if(image->uploaded > 1 && settings->play_gifs && (focused || settings->play_gifs_unfocused) &&
-       image->animated_frame_count != frame_count) {
+    // Waits on the last frame for the next ones while loading, instead of looping what it has
+    const bool complete = image->load == NULL && image->uploaded == image->frames.count;
+    if((image->uploaded > 1 || !complete) && settings->play_gifs &&
+       (focused || settings->play_gifs_unfocused) && image->animated_frame_count != frame_count) {
         image->animated_frame_count = frame_count;
         image->elapsed += gui->io->DeltaTime;
         while(image->elapsed > image->frames.durations[image->frame]) {
+            if(!complete && image->frame + 1 >= image->uploaded) {
+                image->profile.stalled += image->elapsed - image->frames.durations[image->frame];
+                image->elapsed = image->frames.durations[image->frame];
+                break;
+            }
             image->elapsed -= image->frames.durations[image->frame];
             image->frame = (image->frame + 1) % image->uploaded;
         }
@@ -957,10 +1011,8 @@ static void gui_images_burst_end(gui_t* gui) {
     struct gui_images_t* images = gui->images;
     if(images->burst.start == 0) return;
     images->burst.compressing = images->burst.compressing || app_images_compressing(gui->app) > 0;
-    if(images->decoding > 0 || !gui_image_ptr_array_empty_p(images->queued) ||
-       !gui_image_ptr_array_empty_p(images->gifs_queued)) {
-        return;
-    }
+    // Animations waiting to play further don't hold it up
+    if(images->decoding > 0 || !gui_image_ptr_array_empty_p(images->queued)) return;
     for each(const gui_image_dict_itref_t*, pair, gui_image_dict_t, images->images) {
         if(pair->value->uploaded < pair->value->frames.count) return;
     }

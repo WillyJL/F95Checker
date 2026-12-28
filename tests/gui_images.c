@@ -410,6 +410,90 @@ TEST(animated_waits_aside) {
     CHECK_INT(waiting, 1);
 }
 
+// An animated AVIF of frames in different colors, 100 ms each
+static bool images_env_write_animation(plat_path_t* path, size_t count) {
+    images_frames_t frames = {
+        .width = 64,
+        .height = 64,
+        .pixels = IMAGES_PIXELS_RGBA32,
+        .frame_size = 64 * 64 * 4,
+        .frames = malloc(count * sizeof(uint8_t*)),
+        .durations = malloc(count * sizeof(float32_t)),
+        .count = count,
+    };
+    for(size_t i = 0; i < count; i++) {
+        frames.frames[i] = malloc(frames.frame_size);
+        for(size_t p = 0; p < frames.frame_size; p += 4) {
+            frames.frames[i][p + 0] = (uint8_t)(i * 2);
+            frames.frames[i][p + 1] = (uint8_t)(255 - i * 2);
+            frames.frames[i][p + 2] = 128;
+            frames.frames[i][p + 3] = 255;
+        }
+        frames.durations[i] = 0.1f;
+    }
+    m_string_t error;
+    m_string_init(error);
+    size_t size;
+    void* data = images_compress_av1(&frames, 2, &size, error);
+    const bool saved = data != NULL && plat_path_write_raw(path, data, size);
+    free(data);
+    m_string_clear(error);
+    images_frames_free(&frames);
+    return saved;
+}
+
+// Animations decode a few seconds ahead of where they play and wait without a slot after that, so
+// they don't keep others from starting
+TEST(animated_paced) {
+    gui_env_t env;
+    images_env_t t;
+    images_env_init(&env, &t);
+    env.app->settings->play_gifs = true;
+    env.app->settings->anim_compress_covers = ANIM_COMPRESS_DISABLED;
+    t.draw = false;
+    plat_path_t* path = plat_path_dup(env.dir);
+    plat_path_join(path, "long.avif");
+    const bool saved = images_env_write_animation(path, 100);
+    m_bstring_t data;
+    m_bstring_init(data);
+    plat_path_read_bytes(path, data);
+    app_game_set_cover(
+        env.app,
+        t.game,
+        m_bstring_view(data, 0, m_bstring_size(data)),
+        m_bstring_size(data));
+    m_bstring_clear(data);
+    plat_path_free(path);
+
+    // Not shown, so it doesn't play
+    for(int32_t i = 0; i < 300; i++) {
+        gui_env_frame(&env);
+        gui_images_use(&env.gui, t.game->id, NULL);
+        gui_images_tick(&env.gui);
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    const size_t ahead = gui_images_uploaded(&env.gui, t.game->id);
+    const bool idle = jobs_pending(env.app->jobs) == 0;
+
+    // Shown and playing fast, the rest follows
+    t.draw = true;
+    env.gui.io->DeltaTime = 0.25f;
+    size_t uploaded = 0;
+    for(int32_t i = 0; i < 3000 && uploaded < 100; i++) {
+        gui_env_frame(&env);
+        gui_images_tick(&env.gui);
+        plat_run_tick();
+        uploaded = gui_images_uploaded(&env.gui, t.game->id);
+        plat_time_sleep_ms(1);
+    }
+    gui_env_free(&env);
+    CHECK(saved);
+    CHECK(ahead >= 30 && ahead <= 32);
+    CHECK(idle);
+    CHECK_INT(uploaded, 100);
+}
+
 static bool images_env_gpu_matches(SDL_GPUDevice* gpu, SDL_GPUTexture* texture, const char* path) {
     images_frames_t frames;
     m_string_t error;

@@ -21,6 +21,7 @@
   - Updates found by a refresh are listed by name within each type category
   - Covers are decoded on background threads and uploaded a little each frame, so scrolling through large libraries stays smooth
   - Animated images waiting for their turn to decode show their first frame and don't hold up still images, which are also shown before the remaining frames of animated ones are uploaded
+  - Animated images are decoded a few seconds ahead of where they're playing and take turns, so all the ones shown start playing soon instead of one after another, and ones out of view stop decoding until shown again. While loading they wait for their next frame instead of looping the frames they have so far
   - Decode threads and Decode GIFs settings apply without restarting
   - Texture compression is built in using Basis Universal instead of needing ASTC-Encoder or Compressonator, so it works on every platform, BC7 included on macOS. The compressed copies are supercompressed `.ktx2` files, which the Python version can't read. Its `.ktx.zst` ones are only kept when they're the only copy of a cover, and are converted to the new format when texture compression is on
   - When the GPU doesn't support the chosen texture compression, images are converted when loading instead of failing, and the settings say so
