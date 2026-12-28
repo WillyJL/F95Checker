@@ -372,18 +372,6 @@ static const side_bar_row_t rows[] = {
 
     SIDE_BAR_GROUP("Threads (need restart)"),
     {
-        SIDE_BAR_SETTING(SIDE_BAR_ROW_DRAG_INT, image_io_threads),
-        .label = "I/O threads:",
-        .tooltip = "How many threads will be used to fetch image files from disk. The optimal "
-                   "image I/O thread count will vary based on HDD/SSD speed and affinity to random "
-                   "reads. Default is 4.\n"
-                   "\n"
-                   "Requires an app restart to take effect.",
-        .speed = 0.05f,
-        .min = 1,
-        .max = 16,
-    },
-    {
         SIDE_BAR_SETTING(SIDE_BAR_ROW_DRAG_INT, image_decode_threads),
         .label = "Decode threads:",
         .tooltip = "How many threads will be used to decode image files into pixels. The optimal "

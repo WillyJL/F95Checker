@@ -58,6 +58,7 @@
 - Picking an executable starts in the most similar type, developer and game subfolders, instead of only considering the alphabetically last folder at each level (by @WillyJL)
 
 ### Removed:
+- Settings > Images > I/O threads, images are read and decoded together by the decode threads (by @WillyJL)
 - Migration of configs from versions older than 9.0 (`f95checker.json` and `config.ini`), update to 11.x first to migrate them (by @WillyJL)
 
 ## 11.2.2

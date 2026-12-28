@@ -55,6 +55,7 @@ typedef struct {
     bool hide_empty_tabs;
     bool highlight_tags;
     bool ignore_semaphore_timeouts;
+    // Python's, kept for its sake. Images are read and decoded together by the decode threads.
     int32_t image_io_threads;
     int32_t image_decode_threads;
     int32_t image_decode_gif_max;
