@@ -76,3 +76,15 @@ void* images_compress(
     uint32_t threads,
     size_t* size,
     m_string_ptr error);
+
+// AV1 encoder settings for animations, like ffmpeg's libsvtav1 -crf and -preset
+#define IMAGES_AV1_CRF    15
+#define IMAGES_AV1_PRESET 6
+
+// Animated AVIF of RGBA32 frames, with alpha only if a pixel isn't opaque. NULL with the error if
+// it fails. Uses threads to encode.
+void* images_compress_av1(
+    const images_frames_t* frames,
+    uint32_t threads,
+    size_t* size,
+    m_string_ptr error);

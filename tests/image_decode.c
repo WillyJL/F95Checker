@@ -276,6 +276,95 @@ TEST(cache_quality) {
     CHECK(astc < 6.0f);
 }
 
+// Encoded to AVIF and decoded back like the app does, false if either fails
+static bool image_av1_roundtrip(const images_frames_t* source, images_frames_t* out) {
+    m_string_t error;
+    m_string_init(error);
+    size_t size;
+    void* data = images_compress_av1(source, 2, &size, error);
+    plat_path_t* dir = test_temp_dir_init();
+    plat_path_t* path = plat_path_dup(dir);
+    plat_path_join(path, "anim.avif");
+    bool ok = data != NULL && plat_path_write_raw(path, data, size);
+    free(data);
+    ok = ok && images_decode(plat_path_cstr(path), true, NULL, out, error);
+    if(!ok) PLAT_LOG_E("Test", "%s", m_string_get_cstr(error));
+    plat_path_free(path);
+    test_temp_dir_free(dir);
+    m_string_clear(error);
+    return ok;
+}
+
+TEST(av1_animated) {
+    char path[512];
+    snprintf(path, sizeof(path), "%s/rgbrgb.gif", TEST_IMAGES_DIR);
+    m_string_t error;
+    m_string_init(error);
+    images_frames_t source;
+    images_frames_t frames = {};
+    CHECK(images_decode(path, true, NULL, &source, error));
+    CHECK(image_av1_roundtrip(&source, &frames));
+    CHECK(frames.count > 1);
+    CHECK_INT(frames.count, source.count);
+    CHECK(frames.width == source.width && frames.height == source.height);
+    bool durations = true;
+    float32_t diff = 255.0f;
+    if(frames.count == source.count && frames.frame_size == source.frame_size) {
+        uint64_t total = 0;
+        for(size_t i = 0; i < frames.count; i++) {
+            durations &= fabsf(frames.durations[i] - source.durations[i]) < 0.0015f;
+            for(size_t b = 0; b < source.frame_size; b++) {
+                total += (uint64_t)abs(
+                    (int32_t)source.frames[i][b] - (int32_t)frames.frames[i][b]);
+            }
+        }
+        diff = (float32_t)total / (float32_t)(source.frame_size * source.count);
+    }
+    PLAT_LOG_D("Test", "Average error AV1 %.2f", (double)diff);
+    CHECK(durations);
+    CHECK(diff < 6.0f);
+    images_frames_free(&frames);
+    images_frames_free(&source);
+    m_string_clear(error);
+}
+
+TEST(av1_alpha) {
+    // Odd sized, transparent on the left and opaque red on the right
+    const uint32_t width = 37, height = 21;
+    images_frames_t source = {
+        .width = width,
+        .height = height,
+        .pixels = IMAGES_PIXELS_RGBA32,
+        .frame_size = (size_t)width * height * 4,
+        .count = 2,
+    };
+    source.frames = malloc(2 * sizeof(uint8_t*));
+    source.durations = malloc(2 * sizeof(float32_t));
+    for(size_t i = 0; i < 2; i++) {
+        source.frames[i] = calloc(1, source.frame_size);
+        source.durations[i] = 0.2f;
+        for(uint32_t y = 0; y < height; y++) {
+            for(uint32_t x = width / 2; x < width; x++) {
+                uint8_t* pixel = source.frames[i] + ((size_t)y * width + x) * 4;
+                pixel[0] = 255;
+                pixel[3] = 255;
+            }
+        }
+    }
+    images_frames_t frames = {};
+    CHECK(image_av1_roundtrip(&source, &frames));
+    CHECK_INT(frames.count, 2);
+    if(frames.count == 2 && frames.width == width) {
+        const uint8_t* left = frames.frames[1] + ((size_t)(height / 2) * width + 2) * 4;
+        const uint8_t* right = frames.frames[1] + ((size_t)(height / 2) * width + width - 3) * 4;
+        CHECK(left[3] < 8);
+        CHECK(right[3] > 247);
+        CHECK(right[0] > 230 && right[1] < 25 && right[2] < 25);
+    }
+    images_frames_free(&frames);
+    images_frames_free(&source);
+}
+
 static void image_ktx_u32(m_bstring_ptr ktx, uint32_t value) {
     m_bstring_push_back_bytes(ktx, 4, &value);
 }

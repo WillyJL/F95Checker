@@ -302,7 +302,7 @@ file(GLOB svt_headers "${CMAKE_CURRENT_SOURCE_DIR}/lib/svt-av1/Source/API/*.h")
 file(COPY ${svt_headers} DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/lib/svt-av1/include/svt-av1")
 target_include_directories(SvtAv1Enc INTERFACE "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/lib/svt-av1/include>")
 
-# libavif (for SDL_image)
+# libavif (for SDL_image, and encoding animations)
 set(AVIF_CODEC_AOM OFF)
 set(AVIF_CODEC_SVT SYSTEM)
 set(AVIF_CODEC_DAV1D SYSTEM)
@@ -342,6 +342,8 @@ unset(BUILD_SHARED_LIBS)
 # Save support is mostly disabled, leaving its helpers unused
 target_compile_options(SDL3_image-static PRIVATE "-Wno-unused-function")
 target_link_libraries(${CORE} SDL3_image::SDL3_image-static)
+# Directly too, for encoding animations
+target_link_libraries(${CORE} avif)
 
 # Basis Universal (C++ wrapped to C), for the compressed texture caches
 add_subdirectory(lib/basis EXCLUDE_FROM_ALL)

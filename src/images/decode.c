@@ -1,5 +1,6 @@
 #include "decode.h"
 
+#include <avif/avif.h>
 #include <basis/basis.h>
 #include <SDL3_image/SDL_image.h>
 
@@ -470,5 +471,79 @@ void* images_compress(
     if(data == NULL) {
         m_string_printf(error, "Failed to compress this image:\n%s", basis_error);
     }
+    return data;
+}
+
+static bool images_frames_opaque(const images_frames_t* frames) {
+    const size_t pixels = (size_t)frames->width * frames->height;
+    for(size_t i = 0; i < frames->count; i++) {
+        for(size_t p = 0; p < pixels; p++) {
+            if(frames->frames[i][p * 4 + 3] != 255) return false;
+        }
+    }
+    return true;
+}
+
+void* images_compress_av1(
+    const images_frames_t* frames,
+    uint32_t threads,
+    size_t* size,
+    m_string_ptr error) {
+    plat_assert(frames->pixels == IMAGES_PIXELS_RGBA32);
+    const bool opaque = images_frames_opaque(frames);
+    avifEncoder* encoder = avifEncoderCreate();
+    encoder->codecChoice = AVIF_CODEC_CHOICE_SVT;
+    encoder->maxThreads = (int)threads;
+    encoder->speed = IMAGES_AV1_PRESET;
+    // Durations in ms, SDL_image reads them as such whatever the file says
+    encoder->timescale = 1000;
+    char crf[8];
+    snprintf(crf, sizeof(crf), "%d", IMAGES_AV1_CRF);
+    avifResult result = avifEncoderSetCodecSpecificOption(encoder, "crf", crf);
+    const uint32_t flags = frames->count == 1 ? AVIF_ADD_IMAGE_FLAG_SINGLE :
+                                                AVIF_ADD_IMAGE_FLAG_NONE;
+    for(size_t i = 0; i < frames->count && result == AVIF_RESULT_OK; i++) {
+        avifImage* image = avifImageCreate(
+            frames->width,
+            frames->height,
+            8,
+            AVIF_PIXEL_FORMAT_YUV420);
+        // Tagged like the AVIFs F95zone serves
+        image->colorPrimaries = AVIF_COLOR_PRIMARIES_BT709;
+        image->transferCharacteristics = AVIF_TRANSFER_CHARACTERISTICS_SRGB;
+        image->matrixCoefficients = AVIF_MATRIX_COEFFICIENTS_BT601;
+        image->yuvRange = AVIF_RANGE_FULL;
+        avifRGBImage rgb;
+        avifRGBImageSetDefaults(&rgb, image);
+        rgb.format = AVIF_RGB_FORMAT_RGBA;
+        rgb.ignoreAlpha = opaque;
+        rgb.pixels = frames->frames[i];
+        rgb.rowBytes = frames->width * 4;
+        result = avifImageRGBToYUV(image, &rgb);
+        if(result == AVIF_RESULT_OK) {
+            const long ms = MAX(lroundf(frames->durations[i] * 1000.0f), 1);
+            result = avifEncoderAddImage(encoder, image, (uint64_t)ms, flags);
+        }
+        avifImageDestroy(image);
+    }
+    avifRWData out = AVIF_DATA_EMPTY;
+    if(result == AVIF_RESULT_OK) {
+        result = avifEncoderFinish(encoder, &out);
+    }
+    void* data = NULL;
+    if(result == AVIF_RESULT_OK) {
+        data = malloc(out.size);
+        memcpy(data, out.data, out.size);
+        *size = out.size;
+    } else {
+        m_string_printf(
+            error,
+            "Failed to compress this image:\n%s%s%s",
+            avifResultToString(result),
+            encoder->diag.error[0] != '\0' ? ": " : "",
+            encoder->diag.error);
+    }
+    avifRWDataFree(&out);
+    avifEncoderDestroy(encoder);
     return data;
 }
