@@ -19,13 +19,14 @@ include_directories(
     # Generated code
     "${CMAKE_CURRENT_BINARY_DIR}/lib"
 )
+# Only for C and C++, NASM doesn't take them
 add_compile_options(
     # Show colors through Ninja pipes
-    "-fdiagnostics-color=always"
+    "$<$<COMPILE_LANGUAGE:C,CXX>:-fdiagnostics-color=always>"
     # Stop on first error
-    "-Wfatal-errors"
+    "$<$<COMPILE_LANGUAGE:C,CXX>:-Wfatal-errors>"
     # Relative path for __FILE__
-    "-fmacro-prefix-map=${CMAKE_SOURCE_DIR}=."
+    "$<$<COMPILE_LANGUAGE:C,CXX>:-fmacro-prefix-map=${CMAKE_SOURCE_DIR}=.>"
 )
 
 # Everything but main() goes in a library, so tests can link against it too
@@ -280,8 +281,30 @@ add_library(yuv::yuv ALIAS yuv)
 file(STRINGS "lib/libyuv/include/libyuv/version.h" LIBYUV_VERSION REGEX "#define LIBYUV_VERSION ")
 string(REGEX REPLACE ".* ([0-9]+).*" "\\1" LIBYUV_VERSION "${LIBYUV_VERSION}")
 
+# SVT-AV1 (for libavif), encodes animations to AVIF
+block()
+    # Always optimized, encoding is far too slow otherwise
+    set(CMAKE_C_FLAGS_DEBUG "-O2 -g")
+    set(CMAKE_CXX_FLAGS_DEBUG "-O2 -g")
+    # Also quiets its flags logging, which it only does for debug builds
+    set(CMAKE_BUILD_TYPE Release)
+    set(BUILD_SHARED_LIBS OFF)
+    set(BUILD_APPS OFF)
+    set(BUILD_TESTING OFF)
+    set(NATIVE OFF)
+    set(SVT_AV1_LTO OFF)
+    set(LOG_QUIET ON)
+    set(EXCLUDE_HASH ON)
+    add_subdirectory(lib/svt-av1 EXCLUDE_FROM_ALL)
+endblock()
+# libavif includes its headers as svt-av1/*.h like they're installed
+file(GLOB svt_headers "${CMAKE_CURRENT_SOURCE_DIR}/lib/svt-av1/Source/API/*.h")
+file(COPY ${svt_headers} DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/lib/svt-av1/include/svt-av1")
+target_include_directories(SvtAv1Enc INTERFACE "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/lib/svt-av1/include>")
+
 # libavif (for SDL_image)
 set(AVIF_CODEC_AOM OFF)
+set(AVIF_CODEC_SVT SYSTEM)
 set(AVIF_CODEC_DAV1D SYSTEM)
 set(AVIF_JPEG OFF)
 set(AVIF_LIBSHARPYUV OFF)

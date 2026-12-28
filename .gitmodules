@@ -58,3 +58,6 @@
 [submodule "lib/libyuv"]
 	path = lib/libyuv
 	url = https://chromium.googlesource.com/libyuv/libyuv
+[submodule "lib/svt-av1"]
+	path = lib/svt-av1
+	url = https://gitlab.com/AOMediaCodec/SVT-AV1.git
