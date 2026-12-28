@@ -370,15 +370,13 @@ static const side_bar_row_t rows[] = {
         .disabled = gui_ui_side_bar_no_tex_compress,
     },
 
-    SIDE_BAR_GROUP("Threads (need restart)"),
+    SIDE_BAR_GROUP("Threads"),
     {
         SIDE_BAR_SETTING(SIDE_BAR_ROW_DRAG_INT, image_decode_threads),
         .label = "Decode threads:",
-        .tooltip = "How many threads will be used to decode image files into pixels. The optimal "
-                   "image decode thread count will vary based on CPU speed and core count. Default "
-                   "is 3.\n"
-                   "\n"
-                   "Requires an app restart to take effect.",
+        .tooltip = "How many threads will be used to read image files and decode them into "
+                   "pixels. The optimal image decode thread count will vary based on CPU speed, "
+                   "core count and disk speed. Default is 3.",
         .speed = 0.05f,
         .min = 1,
         .max = 16,
@@ -386,12 +384,10 @@ static const side_bar_row_t rows[] = {
     {
         .type = SIDE_BAR_ROW_CUSTOM,
         .label = "Decode GIFs:",
-        .tooltip = "Maximum number of GIFs that are allowed to be decode at the same time. "
-                   "Choosing a value lower than 'Decode threads' will allow still images to load "
-                   "sooner and faster, without being obstructed by lengthy GIF decoding. Default "
-                   "is 2.\n"
-                   "\n"
-                   "Requires an app restart to take effect.",
+        .tooltip = "Maximum number of animated images that are allowed to be decoded at the same "
+                   "time. Choosing a value lower than 'Decode threads' will allow still images to "
+                   "load sooner and faster, without being obstructed by lengthy GIF decoding. The "
+                   "first frame of animated images is shown while they wait. Default is 2.",
         .draw = gui_ui_side_bar_decode_gif_max,
     },
 };

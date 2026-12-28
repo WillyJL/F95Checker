@@ -4,7 +4,7 @@
 
 // Internals for tests
 
-// Taken by animated images while they decode
-plat_semaphore_t* gui_images_gif_slots(gui_t* gui);
+// Counts as that many animated images decoding, which take GIF slots
+void gui_images_gifs_hold(gui_t* gui, size_t count);
 // Frames of the image on the GPU so far
 size_t gui_images_uploaded(gui_t* gui, game_id_t id);

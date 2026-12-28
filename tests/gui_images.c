@@ -325,16 +325,14 @@ TEST(compressed_reload) {
 }
 
 // The first frame shows while the rest decodes like Python, and animated images wait for a slot
+// without taking a decode slot
 TEST(animated_stream) {
     gui_env_t env;
     images_env_t t;
     images_env_init(&env, &t);
     env.app->settings->play_gifs = true;
-    plat_semaphore_t* slots = gui_images_gif_slots(&env.gui);
-    int32_t held = 0;
-    while(plat_semaphore_take(slots, 0)) {
-        held++;
-    }
+    env.app->settings->anim_compress_covers = ANIM_COMPRESS_DISABLED;
+    gui_images_gifs_hold(&env.gui, (size_t)env.app->settings->image_decode_gif_max);
     images_env_set_cover(&env, &t, "rgbrgb.gif");
     const gui_image_status_t first = images_env_settle(&env, &t);
     for(int32_t i = 0; i < 50; i++) {
@@ -346,9 +344,7 @@ TEST(animated_stream) {
     const size_t waiting = gui_images_uploaded(&env.gui, t.game->id);
     const bool decoding = jobs_pending(env.app->jobs) > 0;
 
-    for(int32_t i = 0; i < held; i++) {
-        plat_semaphore_give(slots);
-    }
+    gui_images_gifs_hold(&env.gui, 0);
     images_frames_t frames;
     m_string_t error;
     m_string_init(error);
@@ -364,13 +360,51 @@ TEST(animated_stream) {
         plat_time_sleep_ms(1);
     }
     gui_env_free(&env);
-    CHECK(held > 0);
     CHECK_INT(first, GUI_IMAGE_READY);
     CHECK_INT(waiting, 1);
-    CHECK(decoding);
+    CHECK(!decoding);
     CHECK(decoded);
     CHECK(frames.count > 1);
     CHECK_INT(uploaded, frames.count);
     images_frames_free(&frames);
     m_string_clear(error);
+}
+
+// Animated images waiting for a GIF slot don't hold up still images, even with one decode thread
+TEST(animated_waits_aside) {
+    gui_env_t env;
+    images_env_t t;
+    images_env_init(&env, &t);
+    env.app->settings->play_gifs = true;
+    env.app->settings->anim_compress_covers = ANIM_COMPRESS_DISABLED;
+    env.app->settings->image_decode_threads = 1;
+    gui_images_gifs_hold(&env.gui, (size_t)env.app->settings->image_decode_gif_max);
+    game_t* animated = t.game;
+    images_env_set_cover(&env, &t, "rgbrgb.gif");
+    game_t* still = app_game_create(env.app, 2);
+    t.game = still;
+    images_env_set_cover(&env, &t, "sample.png");
+    gui_image_status_t animated_status = GUI_IMAGE_LOADING;
+    gui_image_status_t still_status = GUI_IMAGE_LOADING;
+    for(int32_t i = 0; i < 2000 && still_status == GUI_IMAGE_LOADING; i++) {
+        gui_env_frame(&env);
+        animated_status = gui_images_use(&env.gui, animated->id, NULL);
+        still_status = gui_images_use(&env.gui, still->id, NULL);
+        gui_images_tick(&env.gui);
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    for(int32_t i = 0; i < 50; i++) {
+        gui_env_frame(&env);
+        animated_status = gui_images_use(&env.gui, animated->id, NULL);
+        gui_images_use(&env.gui, still->id, NULL);
+        gui_images_tick(&env.gui);
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    const size_t waiting = gui_images_uploaded(&env.gui, animated->id);
+    gui_env_free(&env);
+    CHECK_INT(still_status, GUI_IMAGE_READY);
+    CHECK_INT(animated_status, GUI_IMAGE_READY);
+    CHECK_INT(waiting, 1);
 }
