@@ -2,6 +2,7 @@
 #include "test.h"
 
 #include "images/decode.h"
+#include "images/format.h"
 
 #include <SDL3_image/SDL_image.h>
 
@@ -219,6 +220,29 @@ TEST(cache_animated) {
     images_frames_free(&frames);
     images_frames_free(&source);
     m_string_clear(error);
+}
+
+// Animated caches wait for a GIF slot like the animations they're from
+TEST(cache_is_animation) {
+    m_string_t error;
+    m_string_init(error);
+    bool animation[2] = {};
+    const char* samples[] = {"rgbrgb.gif", "sample.png"};
+    for(size_t i = 0; i < ARRAY_LEN(samples); i++) {
+        char path[512];
+        snprintf(path, sizeof(path), "%s/%s", TEST_IMAGES_DIR, samples[i]);
+        images_frames_t frames;
+        CHECK(images_decode(path, true, NULL, &frames, error));
+        size_t size;
+        void* data = images_compress(&frames, TEX_COMPRESS_BC7, 2, &size, error);
+        CHECK(data != NULL);
+        animation[i] = images_format_is_animation(data, size);
+        free(data);
+        images_frames_free(&frames);
+    }
+    m_string_clear(error);
+    CHECK(animation[0]);
+    CHECK(!animation[1]);
 }
 
 TEST(cache_invalid) {

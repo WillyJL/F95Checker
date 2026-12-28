@@ -36,6 +36,10 @@ const char* images_format_ext(const void* data, size_t size) {
 bool images_format_is_animation(const void* data, size_t size) {
     const uint8_t* bytes = data;
     if(STARTS(0, "GIF87a") || STARTS(0, "GIF89a")) return true;
+    // Frames are the layers of an array texture
+    if(STARTS(0, "\xABKTX 20\xBB\r\n\x1A\n")) {
+        return size >= 36 && (bytes[32] | bytes[33] << 8 | bytes[34] << 16 | bytes[35] << 24) > 1;
+    }
     if(!STARTS(4, "ftyp") || size < 8) return false;
     // Major brand, then the compatible ones after the minor version
     const size_t box_size = MIN(
