@@ -1,5 +1,6 @@
 #include "_app.h"
 
+#include "images/decode.h"
 #include "images/download.h"
 #include "images/layout.h"
 
@@ -54,6 +55,17 @@ static void app_images_load_done(void* ctx, bool cancelled) {
     app_images_job_free(ctx, cancelled);
 }
 
+static void app_images_cache_init_work(job_t* job, void* ctx) {
+    UNUSED(job);
+    UNUSED(ctx);
+    images_decode_cache_init();
+}
+
+static void app_images_cache_init_done(void* ctx, bool cancelled) {
+    UNUSED(ctx);
+    UNUSED(cancelled);
+}
+
 void app_images_init(app_t* app) {
     app->images_dir = plat_path_dup(app->data_dir);
     plat_path_join(app->images_dir, APP_IMAGES_DIR_NAME);
@@ -72,6 +84,8 @@ void app_images_init(app_t* app) {
     app_image_errors_init(app->images_compress_errors);
     app_previews_init(app);
     jobs_submit(app->jobs, app_images_load_work, app_images_load_done, app_images_job_init(app, 0));
+    // While the window opens, so the first covers don't wait for it
+    jobs_submit(app->jobs, app_images_cache_init_work, app_images_cache_init_done, NULL);
 }
 
 void app_images_free(app_t* app) {

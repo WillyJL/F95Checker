@@ -68,6 +68,8 @@ bool images_decode_python_cache(
     images_frames_t* out,
     m_string_ptr error);
 void images_frames_free(images_frames_t* frames);
+// Takes tens of ms the first time, done by the first cache decode otherwise. Thread safe.
+void images_decode_cache_init(void);
 
 // Caches of RGBA32 frames, NULL with the error if it fails. Uses threads to compress.
 void* images_compress(

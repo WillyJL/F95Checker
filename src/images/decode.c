@@ -248,6 +248,10 @@ static bool images_basis_frame(
     return !basis->stopped;
 }
 
+void images_decode_cache_init(void) {
+    basis_transcoder_init();
+}
+
 bool images_decode_cache(
     const char* path,
     bool animated,
