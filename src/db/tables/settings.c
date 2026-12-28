@@ -32,6 +32,11 @@ static void db_parse_settings(
     UNUSED(db);
     size_t col = 1; // Skip _ column
 
+    const int32_t anim_compress = sqlite3_column_int(stmt, col++);
+    settings->anim_compress = anim_compress >= ANIM_COMPRESS_DISABLED &&
+                                      anim_compress <= ANIM_COMPRESS_TEXTURE ?
+                                  anim_compress :
+                                  ANIM_COMPRESS_AV1;
     settings->app_beta_updates = sqlite3_column_int(stmt, col++);
     settings->background_on_close = sqlite3_column_int(stmt, col++);
     settings->bg_notifs_interval = sqlite3_column_int(stmt, col++);
@@ -202,6 +207,7 @@ static void db_parse_settings(
                                      tex_compress <= TEX_COMPRESS_BC7 ?
                                  tex_compress :
                                  TEX_COMPRESS_DISABLED;
+    settings->tex_compress_previews = sqlite3_column_int(stmt, col++);
     settings->tex_compress_replace = sqlite3_column_int(stmt, col++);
     m_string_set(settings->timestamp_format, sqlite3_column_text(stmt, col++));
     settings->unload_offscreen_images = sqlite3_column_int(stmt, col++);
@@ -273,6 +279,9 @@ void db_save_setting(db_t* db, settings_t* settings, db_settings_column_t column
     switch(column) {
     case DB_SETTINGS_COLUMN__:
         value = db_value_int(0);
+        break;
+    case DB_SETTINGS_COLUMN_anim_compress:
+        value = db_value_int(settings->anim_compress);
         break;
     case DB_SETTINGS_COLUMN_app_beta_updates:
         value = db_value_int(settings->app_beta_updates);
@@ -563,6 +572,9 @@ void db_save_setting(db_t* db, settings_t* settings, db_settings_column_t column
         break;
     case DB_SETTINGS_COLUMN_tex_compress:
         value = db_value_int(settings->tex_compress);
+        break;
+    case DB_SETTINGS_COLUMN_tex_compress_previews:
+        value = db_value_int(settings->tex_compress_previews);
         break;
     case DB_SETTINGS_COLUMN_tex_compress_replace:
         value = db_value_int(settings->tex_compress_replace);

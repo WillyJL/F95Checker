@@ -4,6 +4,7 @@
 
 #define _SETTINGS(__, COLUMN, RENAME)                                                           \
     COLUMN(__, _, .type = "INTEGER", .primary_key = true, .extra = "CHECK (_=0)")               \
+    COLUMN(__, anim_compress, .type = "INTEGER", .def = "2") /* ANIM_COMPRESS_AV1 */            \
     COLUMN(__, app_beta_updates, .type = "INTEGER", .def = "0")                                 \
     COLUMN(__, background_on_close, .type = "INTEGER", .def = "0")                              \
     COLUMN(__, bg_notifs_interval, .type = "INTEGER", .def = "15")                              \
@@ -89,6 +90,7 @@
     COLUMN(__, table_header_outside_list, .type = "INTEGER", .def = "1")                        \
     COLUMN(__, tags_highlights, .type = "TEXT", .def = "'{}'")                                  \
     COLUMN(__, tex_compress, .type = "INTEGER", .def = "1") /* TEX_COMPRESS_DISABLED */         \
+    COLUMN(__, tex_compress_previews, .type = "INTEGER", .def = "0")                            \
     COLUMN(__, tex_compress_replace, .type = "INTEGER", .def = "0")                             \
     COLUMN(__, timestamp_format, .type = "TEXT", .def = "'%d/%m/%Y %H:%M'")                     \
     COLUMN(__, unload_offscreen_images, .type = "INTEGER", .def = "1")                          \

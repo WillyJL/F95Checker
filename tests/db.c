@@ -264,6 +264,8 @@ TEST(settings_round_trip) {
     CHECK(app->settings->downloads_extract);
     CHECK_INT(app->settings->image_io_threads, 4);
     CHECK_INT(app->settings->previews_height, 200);
+    CHECK_INT(app->settings->anim_compress, ANIM_COMPRESS_AV1);
+    CHECK(!app->settings->tex_compress_previews);
     CHECK_INT(game_ptr_array_size(app->settings->manual_sort_list), 0);
     db_value_t accent = db_value_imcolor4(app->settings->style_accent);
     CHECK_STR(accent.text, SETTINGS_DEF_STYLE_ACCENT);
@@ -292,6 +294,8 @@ TEST(settings_round_trip) {
     settings->image_decode_gif_max = 1;
     settings->previews_enabled = true;
     settings->previews_height = 321;
+    settings->anim_compress = ANIM_COMPRESS_TEXTURE;
+    settings->tex_compress_previews = true;
     m_string_set(settings->default_launch_wrapper[PLAT_OS_LINUX][GAME_TYPE_RENPY], "renpy-wrap");
     m_string_set(settings->default_launch_wrapper[PLAT_OS_WINDOWS][GAME_TYPE_UNITY], "unity-wrap");
     m_string_set(
@@ -341,6 +345,8 @@ TEST(settings_round_trip) {
     CHECK_INT(settings->image_decode_gif_max, 1);
     CHECK(settings->previews_enabled);
     CHECK_INT(settings->previews_height, 321);
+    CHECK_INT(settings->anim_compress, ANIM_COMPRESS_TEXTURE);
+    CHECK(settings->tex_compress_previews);
     CHECK_MSTR(settings->default_launch_wrapper[PLAT_OS_LINUX][GAME_TYPE_RENPY], "renpy-wrap");
     CHECK_MSTR(settings->default_launch_wrapper[PLAT_OS_WINDOWS][GAME_TYPE_UNITY], "unity-wrap");
     CHECK_MSTR(settings->default_launch_wrapper[PLAT_OS_LINUX][GAME_TYPE_UNITY], "");
@@ -547,6 +553,9 @@ TEST(migrate_python_db) {
     // Renamed from vsync_ratio
     CHECK(!settings->vsync);
     CHECK_INT(settings->display_mode, DISPLAY_MODE_LIST);
+    // Not in Python
+    CHECK_INT(settings->anim_compress, ANIM_COMPRESS_AV1);
+    CHECK(!settings->tex_compress_previews);
 
     CHECK_INT(game_ptr_dict_size(app->games), 3);
     game_t* game = app_find_game(app, 10);
@@ -668,9 +677,9 @@ TEST(migrate_legacy_values) {
     db_exec_raw(
         conn,
         "CREATE TABLE settings (_ INTEGER PRIMARY KEY CHECK (_=0), default_exe_dir TEXT,"
-        "downloads_dir TEXT);"
-        "INSERT INTO settings (_, default_exe_dir, downloads_dir) VALUES (0, '/plain/dir',"
-        "'{\"\": \"/empty/key\"}');"
+        "downloads_dir TEXT, anim_compress INTEGER);"
+        "INSERT INTO settings (_, default_exe_dir, downloads_dir, anim_compress) VALUES (0,"
+        "'/plain/dir', '{\"\": \"/empty/key\"}', 7);"
         "CREATE TABLE games (id INTEGER PRIMARY KEY, version TEXT, played INTEGER);"
         "INSERT INTO games (id, version, played) VALUES (1, 'v9', 1), (2, 'v9', 0);");
     sqlite3_close(conn);
@@ -679,6 +688,8 @@ TEST(migrate_legacy_values) {
     CHECK(app != NULL);
     CHECK_STR(plat_path_cstr(app->settings->default_exe_dir[PLAT_OS]), "/plain/dir");
     CHECK_STR(plat_path_cstr(app->settings->downloads_dir[PLAT_OS]), "/empty/key");
+    // Unknown ones fall back to the default
+    CHECK_INT(app->settings->anim_compress, ANIM_COMPRESS_AV1);
     // Bool played became text finished, 1 means the current version
     game_t* game = app_find_game(app, 1);
     CHECK(game != NULL);

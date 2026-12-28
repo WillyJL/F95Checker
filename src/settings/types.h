@@ -31,6 +31,14 @@ typedef struct {
 } tag_highlight_info_t;
 extern const tag_highlight_info_t tag_highlight[];
 
+// Not in Python. AV1 converts animated images to animated AVIF, replacing them, texture
+// compresses them like still images with tex_compress.
+typedef enum : uint8_t {
+    ANIM_COMPRESS_DISABLED = 1,
+    ANIM_COMPRESS_AV1 = 2,
+    ANIM_COMPRESS_TEXTURE = 3,
+} anim_compress_t;
+
 typedef enum : uint8_t {
     TEX_COMPRESS_DISABLED = 1,
     TEX_COMPRESS_ASTC = 2,
