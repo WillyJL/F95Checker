@@ -493,7 +493,9 @@ void* images_compress_av1(
     const bool opaque = images_frames_opaque(frames);
     avifEncoder* encoder = avifEncoderCreate();
     encoder->codecChoice = AVIF_CODEC_CHOICE_SVT;
-    encoder->maxThreads = (int)threads;
+    // SVT-AV1 splits work in (size + 32) / 64 segments of 64x64 blocks with more than one thread,
+    // zero when smaller than 32 pixels, then reads past its empty queues
+    encoder->maxThreads = MIN(frames->width, frames->height) < 64 ? 1 : (int)threads;
     encoder->speed = IMAGES_AV1_PRESET;
     // Durations in ms, SDL_image reads them as such whatever the file says
     encoder->timescale = 1000;
