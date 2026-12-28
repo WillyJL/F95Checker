@@ -16,6 +16,7 @@ void gui_window_process_event(gui_t* gui, SDL_Event* event);
 void gui_window_track(gui_t* gui, const SDL_WindowEvent* event, SDL_WindowFlags flags);
 bool gui_window_should_draw(gui_t* gui);
 void gui_window_new_frame(gui_t* gui);
-void gui_window_render(gui_t* gui);
+// Returns the ns spent waiting for the swapchain, for VSync or the GPU
+uint64_t gui_window_render(gui_t* gui);
 
 void gui_window_free(gui_t* gui);

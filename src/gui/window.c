@@ -274,7 +274,7 @@ void gui_window_new_frame(gui_t* gui) {
     ImGui_PopStyleVar();
 }
 
-void gui_window_render(gui_t* gui) {
+uint64_t gui_window_render(gui_t* gui) {
     ImGui_End();
 
     ImGui_Render();
@@ -282,7 +282,9 @@ void gui_window_render(gui_t* gui) {
 
     SDL_GPUCommandBuffer* command_buffer = SDL_AcquireGPUCommandBuffer(gui->window_gpu);
     SDL_GPUTexture* swapchain_texture = NULL;
+    const uint64_t wait_start = SDL_GetTicksNS();
     SDL_AcquireGPUSwapchainTexture(command_buffer, gui->window, &swapchain_texture, NULL, NULL);
+    const uint64_t wait = SDL_GetTicksNS() - wait_start;
 
     if(swapchain_texture != NULL) {
         ImGui_ImplSDLGPU3_PrepareDrawData(draw_data, command_buffer);
@@ -312,6 +314,7 @@ void gui_window_render(gui_t* gui) {
     if(gui->io->WantSaveIniSettings) {
         gui_ini_save(gui);
     }
+    return wait;
 }
 
 void gui_window_free(gui_t* gui) {

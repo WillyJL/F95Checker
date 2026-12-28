@@ -11,6 +11,68 @@
 
 #define PFX "Gui"
 
+// Frames taking longer than this, not counting the wait for the swapchain, are logged with how long
+// each part took
+#define GUI_SLOW_FRAME_MS 33
+
+typedef enum {
+    GUI_FRAME_EVENTS,
+    GUI_FRAME_RUN,
+    GUI_FRAME_APP,
+    GUI_FRAME_TICKS,
+    GUI_FRAME_NEW,
+    GUI_FRAME_DRAW,
+    GUI_FRAME_RENDER,
+    GUI_FRAME_IMAGES,
+    _GUI_FRAME_MAX,
+} gui_frame_part_t;
+
+static const char* const gui_frame_parts[_GUI_FRAME_MAX] = {
+    [GUI_FRAME_EVENTS] = "events",
+    [GUI_FRAME_RUN] = "callbacks",
+    [GUI_FRAME_APP] = "app",
+    [GUI_FRAME_TICKS] = "ui/background/tray",
+    [GUI_FRAME_NEW] = "new frame",
+    [GUI_FRAME_DRAW] = "draw",
+    [GUI_FRAME_RENDER] = "render",
+    [GUI_FRAME_IMAGES] = "images",
+};
+
+typedef struct {
+    uint64_t parts[_GUI_FRAME_MAX];
+    uint64_t last;
+} gui_frame_t;
+
+static void gui_frame_part(gui_frame_t* frame, gui_frame_part_t part) {
+    const uint64_t now = SDL_GetTicksNS();
+    frame->parts[part] = now - frame->last;
+    frame->last = now;
+}
+
+static void gui_frame_log(const gui_frame_t* frame, uint64_t start, uint64_t swapchain) {
+    const uint64_t total = frame->last - start - swapchain;
+    if(total < GUI_SLOW_FRAME_MS * SDL_NS_PER_MS) return;
+    char parts[256];
+    size_t len = 0;
+    for(size_t i = 0; i < _GUI_FRAME_MAX; i++) {
+        len += (size_t)snprintf(
+            parts + len,
+            sizeof(parts) - MIN(len, sizeof(parts)),
+            "%s%s %.1f",
+            i > 0 ? ", " : "",
+            gui_frame_parts[i],
+            (double)frame->parts[i] / SDL_NS_PER_MS);
+        len = MIN(len, sizeof(parts) - 1);
+    }
+    PLAT_LOG_D(
+        PFX,
+        "Slow frame %d took %.1f ms, plus %.1f ms waiting for the swapchain: %s (ms)",
+        ImGui_GetFrameCount(),
+        (double)total / SDL_NS_PER_MS,
+        (double)swapchain / SDL_NS_PER_MS,
+        parts);
+}
+
 // Overrides the style settings without saving them, like Python
 static void gui_load_styles_toml(gui_t* gui) {
     plat_path_t* path = plat_path_dup(gui->app->data_dir);
@@ -99,30 +161,42 @@ bool gui_should_close(gui_t* gui) {
 }
 
 void gui_tick(gui_t* gui) {
+    const uint64_t start = SDL_GetTicksNS();
+    gui_frame_t frame = {.last = start};
     gui_backend_process_events(gui);
+    gui_frame_part(&frame, GUI_FRAME_EVENTS);
     if(gui->should_close) {
         return;
     }
     // Apply results from other threads before drawing, also while in background
     plat_run_tick();
+    gui_frame_part(&frame, GUI_FRAME_RUN);
     gui_window_requests(gui);
     gui->app->window_hidden = gui->background_mode;
     app_tick(gui->app);
+    gui_frame_part(&frame, GUI_FRAME_APP);
     gui->app->window_x = gui->window_state.screen_pos.x;
     gui->app->window_y = gui->window_state.screen_pos.y;
     SDL_GetWindowSize(gui->window, &gui->app->window_width, &gui->app->window_height);
     gui_ui_tick(gui);
     gui_background_tick(gui, time(NULL));
     gui_tray_update(gui);
+    gui_frame_part(&frame, GUI_FRAME_TICKS);
     if(!gui_window_should_draw(gui)) {
         gui_images_unload_all(gui);
         gui_backend_wait_idle_time(gui);
         return;
     }
     gui_window_new_frame(gui);
+    gui_frame_part(&frame, GUI_FRAME_NEW);
     gui_ui_draw(gui);
-    gui_window_render(gui);
+    gui_frame_part(&frame, GUI_FRAME_DRAW);
+    const uint64_t swapchain = gui_window_render(gui);
+    gui_frame_part(&frame, GUI_FRAME_RENDER);
+    frame.parts[GUI_FRAME_RENDER] -= swapchain;
     gui_images_tick(gui);
+    gui_frame_part(&frame, GUI_FRAME_IMAGES);
+    gui_frame_log(&frame, start, swapchain);
 }
 
 void gui_free(gui_t* gui) {
