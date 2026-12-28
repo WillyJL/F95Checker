@@ -40,7 +40,9 @@ typedef struct {
     bool animation;
     // Parts it was decoded in
     size_t parts;
-    // Seconds it was shown waiting for its next frame to be decoded
+    // When it first moved past its first frame
+    plat_time_ms_t playing;
+    // Seconds it was shown waiting for its next frame to be decoded, once playing
     float32_t stalled;
 } gui_image_profile_t;
 
@@ -419,12 +421,30 @@ static void gui_images_profile_log(gui_t* gui, gui_image_t* image) {
     } else {
         snprintf(what, sizeof(what), "Cover of game %d", image->id);
     }
+    char animation[160] = "";
+    if(profile->animation) {
+        char playing[32] = "not played yet";
+        if(profile->playing != 0) {
+            snprintf(
+                playing,
+                sizeof(playing),
+                "playing +%" PRId64 " ms",
+                (int64_t)(profile->playing - queued));
+        }
+        snprintf(
+            animation,
+            sizeof(animation),
+            ", waited %" PRId64 " ms for a GIF slot, %s, stalled %" PRId64 " ms, %zu parts",
+            (int64_t)profile->gif_wait,
+            playing,
+            (int64_t)(profile->stalled * 1000.0f),
+            profile->parts);
+    }
     PLAT_LOG_D(
         PFX,
         "%s loaded from %s, %s %" PRIu32 "x%" PRIu32 " %zu frames: started +%" PRId64
         " ms, first frame +%" PRId64 " ms, shown +%" PRId64 " ms, decoded +%" PRId64
-        " ms, uploaded +%" PRId64 " ms, waited %" PRId64
-        " ms for a GIF slot, %zu parts, stalled %" PRId64 " ms",
+        " ms, uploaded +%" PRId64 " ms%s",
         what,
         profile->source,
         profile->animation ? "animated" : "still",
@@ -436,9 +456,7 @@ static void gui_images_profile_log(gui_t* gui, gui_image_t* image) {
         (int64_t)(profile->shown - queued),
         (int64_t)(profile->decoded - queued),
         (int64_t)(plat_time_get_mono_ms() - queued),
-        (int64_t)profile->gif_wait,
-        profile->parts,
-        (int64_t)(profile->stalled * 1000.0f));
+        animation);
     gui->images->burst.loaded++;
     gui->images->burst.frames += image->frames.count;
     if(profile->animation) {
@@ -779,12 +797,18 @@ static SDL_GPUTexture* gui_images_texture_key(
         image->elapsed += gui->io->DeltaTime;
         while(image->elapsed > image->frames.durations[image->frame]) {
             if(!complete && image->frame + 1 >= image->uploaded) {
-                image->profile.stalled += image->elapsed - image->frames.durations[image->frame];
+                if(image->profile.playing != 0) {
+                    image->profile.stalled += image->elapsed -
+                                              image->frames.durations[image->frame];
+                }
                 image->elapsed = image->frames.durations[image->frame];
                 break;
             }
             image->elapsed -= image->frames.durations[image->frame];
             image->frame = (image->frame + 1) % image->uploaded;
+            if(image->profile.playing == 0) {
+                image->profile.playing = plat_time_get_mono_ms();
+            }
         }
     }
     return image->textures[MIN(image->frame, image->uploaded - 1)];
@@ -1085,6 +1109,11 @@ void gui_images_unload_all(gui_t* gui) {
 
 void gui_images_gifs_hold(gui_t* gui, size_t count) {
     gui->images->gifs_held = count;
+}
+
+float32_t gui_images_stalled(gui_t* gui, game_id_t id) {
+    gui_image_t** found = gui_image_dict_get(gui->images->images, gui_image_key(id, 0));
+    return found != NULL ? (*found)->profile.stalled : 0.0f;
 }
 
 size_t gui_images_uploaded(gui_t* gui, game_id_t id) {

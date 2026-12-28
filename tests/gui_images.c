@@ -346,6 +346,8 @@ TEST(animated_stream) {
     }
     const size_t waiting = gui_images_uploaded(&env.gui, t.game->id);
     const bool decoding = jobs_pending(env.app->jobs) > 0;
+    // Waiting to start playing isn't a stall
+    const float32_t stalled = gui_images_stalled(&env.gui, t.game->id);
 
     gui_images_gifs_hold(&env.gui, 0);
     images_frames_t frames;
@@ -366,6 +368,7 @@ TEST(animated_stream) {
     CHECK_INT(first, GUI_IMAGE_READY);
     CHECK_INT(waiting, 1);
     CHECK(!decoding);
+    CHECK(stalled == 0.0f);
     CHECK(decoded);
     CHECK(frames.count > 1);
     CHECK_INT(uploaded, frames.count);
