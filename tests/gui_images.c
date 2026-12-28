@@ -24,7 +24,9 @@ static void images_env_init(gui_env_t* env, images_env_t* t) {
     gui_env_init(env, images_env_draw);
     env->ctx = t;
     *t = (images_env_t){.draw = true};
-    for(int32_t i = 0; i < 5000 && !env->app->images_loaded; i++) {
+    // The texture cache decoder starts initializing meanwhile, which is a job too
+    for(int32_t i = 0; i < 5000 && (!env->app->images_loaded || jobs_pending(env->app->jobs) > 0);
+        i++) {
         plat_run_tick();
         plat_time_sleep_ms(1);
     }
