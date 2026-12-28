@@ -494,7 +494,7 @@ TEST(animated_paced) {
     }
     gui_env_free(&env);
     CHECK(saved);
-    CHECK(ahead >= 30 && ahead <= 32);
+    CHECK(ahead >= 14 && ahead <= 17);
     CHECK(idle);
     CHECK_INT(uploaded, 100);
 }

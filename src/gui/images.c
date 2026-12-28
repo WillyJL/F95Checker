@@ -16,6 +16,8 @@
 // again once they're down to the min, so all shown ones start playing soon and keep playing
 #define GUI_IMAGES_AHEAD_MIN_S      1.0f
 #define GUI_IMAGES_AHEAD_MAX_S      3.0f
+// The first part after the first frame is shorter, so others waiting for a slot start playing sooner
+#define GUI_IMAGES_AHEAD_FIRST_S    1.5f
 // Released after not being used for this long
 #define GUI_IMAGES_STAGING_IDLE_MS  1000
 
@@ -630,7 +632,9 @@ static void gui_images_start_queued(gui_t* gui) {
             if(image->profile.parts == 1) {
                 image->profile.gif_wait = now - image->profile.deferred;
             }
-            image->load->part = GUI_IMAGES_AHEAD_MAX_S - ahead;
+            image->load->part = (image->profile.parts == 1 ? GUI_IMAGES_AHEAD_FIRST_S :
+                                                             GUI_IMAGES_AHEAD_MAX_S) -
+                                ahead;
             images->gifs_decoding++;
         } else {
             plat_path_t* path = image->preview > 0 ?
