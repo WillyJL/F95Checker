@@ -18,6 +18,18 @@ static gui_image_key_t gui_image_key(game_id_t id, size_t preview) {
     return (uint64_t)(uint32_t)id | (uint64_t)preview << 32;
 }
 
+// Times of a load for the debug log, 0 until reached
+typedef struct {
+    plat_time_ms_t queued;
+    plat_time_ms_t started;
+    plat_time_ms_t first_frame;
+    plat_time_ms_t shown;
+    plat_time_ms_t decoded;
+    plat_time_ms_t gif_wait;
+    const char* source;
+    bool animation;
+} gui_image_profile_t;
+
 typedef struct {
     game_id_t id;
     size_t preview;
@@ -38,6 +50,7 @@ typedef struct {
     int32_t animated_frame_count;
     bool used;
     gui_image_load_t* load;
+    gui_image_profile_t profile;
 } gui_image_t;
 
 M_DICT_DEF2(gui_image_dict, gui_image_key_t, M_BASIC_OPLIST, gui_image_t*, M_PTR_OPLIST)
@@ -64,6 +77,15 @@ struct gui_images_t {
     // Uploaded when first shown, only tried once
     SDL_GPUTexture* logo;
     bool logo_tried;
+    // From the first load to when nothing is left to load or upload, for the debug log
+    struct {
+        plat_time_ms_t start;
+        size_t loaded;
+        size_t animations;
+        size_t max_queued;
+        size_t frames;
+        bool compressing;
+    } burst;
 };
 
 // Outlives the image if it's unloaded meanwhile
@@ -84,6 +106,9 @@ struct gui_image_load_t {
     gui_images_gifs_t* gifs;
     // Only used by the worker
     bool gif_slot;
+    plat_time_ms_t first_frame;
+    plat_time_ms_t gif_wait;
+    bool animation;
     plat_mutex_t* mutex;
     // Decoded and not handed to the image yet, guarded by the mutex
     images_frames_t pending;
@@ -100,6 +125,7 @@ void gui_images_init(gui_t* gui) {
     gui->images->gpu = (images_gpu_formats_t){};
     gui->images->logo = NULL;
     gui->images->logo_tried = false;
+    gui->images->burst = (typeof(gui->images->burst)){};
     gui->images->gifs = malloc(sizeof(gui_images_gifs_t));
     const size_t gifs = (size_t)MAX(gui->app->settings->image_decode_gif_max, 1);
     *gui->images->gifs = (gui_images_gifs_t){
@@ -179,6 +205,7 @@ static void gui_images_unload(gui_t* gui, gui_image_t* image) {
     }
     image->frame = 0;
     image->elapsed = 0.0f;
+    image->profile = (gui_image_profile_t){};
 }
 
 static void gui_image_free(gui_t* gui, gui_image_t* image) {
@@ -251,9 +278,16 @@ static bool gui_images_load_frame(
     float32_t duration) {
     gui_image_stream_t* stream = ctx;
     gui_image_load_t* load = stream->load;
+    if(frames->count == 0) {
+        load->first_frame = plat_time_get_mono_ms();
+    }
     // Python knows it's animated before decoding, here it's from the second frame
-    while(frames->count > 0 && !load->gif_slot && !job_is_cancelled(stream->job)) {
-        load->gif_slot = plat_semaphore_take(load->gifs->slots, 10);
+    if(frames->count > 0 && !load->gif_slot) {
+        const plat_time_ms_t wait = plat_time_get_mono_ms();
+        while(!load->gif_slot && !job_is_cancelled(stream->job)) {
+            load->gif_slot = plat_semaphore_take(load->gifs->slots, 10);
+        }
+        load->gif_wait = plat_time_get_mono_ms() - wait;
     }
     if(job_is_cancelled(stream->job)) {
         free(pixels);
@@ -289,6 +323,7 @@ static void gui_images_load_work(job_t* job, void* ctx) {
     images_frames_t info;
     const char* path = plat_path_cstr(load->path);
     const bool animation = images_file_is_animation(path);
+    load->animation = animation;
     if(load->cache != NULL && plat_path_is_file(load->cache) &&
        images_compress_texture(animation, load->preview, &load->compress)) {
         path = plat_path_cstr(load->cache);
@@ -341,6 +376,47 @@ static void gui_images_load_free(gui_image_load_t* load) {
     free(load);
 }
 
+// Once decoded and uploaded, times since it was first wanted. Images loaded together are summed
+// up in gui_images_burst_end().
+static void gui_images_profile_log(gui_t* gui, gui_image_t* image) {
+    gui_image_profile_t* profile = &image->profile;
+    if(profile->decoded == 0 || image->load != NULL || image->uploaded < image->frames.count ||
+       image->status != GUI_IMAGE_READY) {
+        return;
+    }
+    const plat_time_ms_t queued = profile->queued;
+    char what[48];
+    if(image->preview > 0) {
+        snprintf(what, sizeof(what), "Preview %zu of game %d", image->preview, image->id);
+    } else {
+        snprintf(what, sizeof(what), "Cover of game %d", image->id);
+    }
+    PLAT_LOG_D(
+        PFX,
+        "%s loaded from %s, %s %" PRIu32 "x%" PRIu32 " %zu frames: started +%" PRId64
+        " ms, first frame +%" PRId64 " ms, shown +%" PRId64 " ms, decoded +%" PRId64
+        " ms, uploaded +%" PRId64 " ms, waited %" PRId64 " ms for a GIF slot",
+        what,
+        profile->source,
+        profile->animation ? "animated" : "still",
+        image->frames.width,
+        image->frames.height,
+        image->frames.count,
+        (int64_t)(profile->started - queued),
+        (int64_t)(profile->first_frame - queued),
+        (int64_t)(profile->shown - queued),
+        (int64_t)(profile->decoded - queued),
+        (int64_t)(plat_time_get_mono_ms() - queued),
+        (int64_t)profile->gif_wait);
+    gui->images->burst.loaded++;
+    gui->images->burst.frames += image->frames.count;
+    if(profile->animation) {
+        gui->images->burst.animations++;
+    }
+    // Only logged once
+    profile->decoded = 0;
+}
+
 // Compress replace deletes the rest once the cache works, retroactively like Python. Images shown
 // from the original are compressed first, previews too unlike Python.
 static void gui_images_loaded(gui_t* gui, gui_image_t* image, gui_image_load_t* load) {
@@ -379,7 +455,16 @@ static void gui_images_load_done(void* ctx, bool cancelled) {
         gui_images_take_frames(load);
         image->load = NULL;
         if(load->ok) {
+            image->profile.first_frame = load->first_frame;
+            image->profile.decoded = plat_time_get_mono_ms();
+            image->profile.gif_wait = load->gif_wait;
+            image->profile.animation = load->animation;
+            image->profile.source = load->from_cache ? "cache" :
+                                    images_is_python_cache(plat_path_cstr(load->path)) ?
+                                                       "Python cache" :
+                                                       "original";
             gui_images_loaded(gui, image, load);
+            gui_images_profile_log(gui, image);
         } else {
             if(image->preview > 0) {
                 PLAT_LOG_W(
@@ -447,13 +532,20 @@ static void gui_images_start_queued(gui_t* gui) {
         load->gifs = images->gifs;
         load->gifs->refs++;
         load->gif_slot = false;
+        load->first_frame = 0;
+        load->gif_wait = 0;
+        load->animation = false;
         load->mutex = plat_mutex_alloc(PLAT_MUTEX_TYPE_NORMAL);
         load->pending = (images_frames_t){};
         load->posted = false;
         m_string_init(load->error);
         load->ok = false;
         image->load = load;
+        image->profile.started = plat_time_get_mono_ms();
         images->decoding++;
+        if(images->burst.start == 0) {
+            images->burst.start = image->profile.queued;
+        }
         load->job = jobs_submit(gui->app->jobs, gui_images_load_work, gui_images_load_done, load);
     }
 }
@@ -538,8 +630,14 @@ static gui_image_status_t gui_images_use_key(
         return GUI_IMAGE_ERROR;
     }
     if(image->status == GUI_IMAGE_LOADING && !gui_images_is_loaded(image)) {
+        if(image->profile.queued == 0) {
+            image->profile.queued = plat_time_get_mono_ms();
+        }
         gui_images_dequeue(gui, image);
         gui_image_ptr_array_push_back(gui->images->queued, image);
+        gui->images->burst.max_queued = MAX(
+            gui->images->burst.max_queued,
+            gui_image_ptr_array_size(gui->images->queued));
         gui_images_start_queued(gui);
     }
     if(error != NULL) {
@@ -715,9 +813,11 @@ static void gui_images_upload(gui_t* gui) {
             // Shown from the first frame, like Python
             if(image->status == GUI_IMAGE_LOADING) {
                 image->status = GUI_IMAGE_READY;
+                image->profile.shown = plat_time_get_mono_ms();
             }
         }
         if(image->uploaded == image->frames.count) {
+            gui_images_profile_log(gui, image);
             gui_images_release_previous(gui, image);
             for(size_t i = 0; i < image->frames.count; i++) {
                 free(image->frames.frames[i]);
@@ -730,6 +830,27 @@ static void gui_images_upload(gui_t* gui) {
         SDL_EndGPUCopyPass(copy_pass);
         SDL_SubmitGPUCommandBuffer(command_buffer);
     }
+}
+
+static void gui_images_burst_end(gui_t* gui) {
+    struct gui_images_t* images = gui->images;
+    if(images->burst.start == 0) return;
+    images->burst.compressing = images->burst.compressing || app_images_compressing(gui->app) > 0;
+    if(images->decoding > 0 || !gui_image_ptr_array_empty_p(images->queued)) return;
+    for each(const gui_image_dict_itref_t*, pair, gui_image_dict_t, images->images) {
+        if(pair->value->uploaded < pair->value->frames.count) return;
+    }
+    PLAT_LOG_D(
+        PFX,
+        "Loaded %zu images (%zu animated, %zu frames) in %" PRId64
+        " ms, up to %zu queued, %s compressing",
+        images->burst.loaded,
+        images->burst.animations,
+        images->burst.frames,
+        (int64_t)(plat_time_get_mono_ms() - images->burst.start),
+        images->burst.max_queued,
+        images->burst.compressing ? "while" : "not");
+    images->burst = (typeof(images->burst)){};
 }
 
 // Previews are only kept while the game's are loaded, like Python
@@ -769,6 +890,7 @@ void gui_images_tick(gui_t* gui) {
         pair->value->used = false;
     }
     gui_images_upload(gui);
+    gui_images_burst_end(gui);
 }
 
 void gui_images_unload_all(gui_t* gui) {
