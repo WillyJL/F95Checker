@@ -56,9 +56,15 @@ bool gui_backend_init(gui_t* gui) {
     return true;
 }
 
-void gui_backend_process_events(gui_t* gui) {
+void gui_backend_process_events(gui_t* gui, uint64_t* pump_ns, uint32_t* count) {
+    // Pumped once, which also runs the tray's GTK loop, then only taken from the queue
+    const uint64_t start = SDL_GetTicksNS();
+    SDL_PumpEvents();
+    *pump_ns = SDL_GetTicksNS() - start;
+    *count = 0;
     SDL_Event event;
-    while(SDL_PollEvent(&event)) {
+    while(SDL_PeepEvents(&event, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) > 0) {
+        (*count)++;
         if(event.type == gui->wakeup_event) {
             // Only needed to stop waiting for events
             continue;

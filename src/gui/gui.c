@@ -41,6 +41,8 @@ static const char* const gui_frame_parts[_GUI_FRAME_MAX] = {
 typedef struct {
     uint64_t parts[_GUI_FRAME_MAX];
     uint64_t last;
+    uint64_t pump;
+    uint32_t events;
 } gui_frame_t;
 
 static void gui_frame_part(gui_frame_t* frame, gui_frame_part_t part) {
@@ -66,11 +68,14 @@ static void gui_frame_log(const gui_frame_t* frame, uint64_t start, uint64_t swa
     }
     PLAT_LOG_D(
         PFX,
-        "Slow frame %d took %.1f ms, plus %.1f ms waiting for the swapchain: %s (ms)",
+        "Slow frame %d took %.1f ms, plus %.1f ms waiting for the swapchain: %s (ms), SDL pumped "
+        "%" PRIu32 " events in %.1f ms",
         ImGui_GetFrameCount(),
         (double)total / SDL_NS_PER_MS,
         (double)swapchain / SDL_NS_PER_MS,
-        parts);
+        parts,
+        frame->events,
+        (double)frame->pump / SDL_NS_PER_MS);
 }
 
 // Overrides the style settings without saving them, like Python
@@ -163,7 +168,7 @@ bool gui_should_close(gui_t* gui) {
 void gui_tick(gui_t* gui) {
     const uint64_t start = SDL_GetTicksNS();
     gui_frame_t frame = {.last = start};
-    gui_backend_process_events(gui);
+    gui_backend_process_events(gui, &frame.pump, &frame.events);
     gui_frame_part(&frame, GUI_FRAME_EVENTS);
     if(gui->should_close) {
         return;
