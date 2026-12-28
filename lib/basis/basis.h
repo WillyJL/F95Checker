@@ -35,8 +35,10 @@ typedef struct {
     uint32_t count;
 } basis_image_t;
 
-// Thread safe, done once
+// Thread safe, done once. Encoding does it, decoding only inits the transcoder part, which is
+// faster but still takes a while, so it can be done ahead.
 void basis_init(void);
+void basis_transcoder_init(void);
 
 // RGBA32 frames of the same size, tightly packed. Animated ones become texture array layers, with
 // the durations in the key/value data. Lossless on top of the GPU format. Returns a malloc'd file

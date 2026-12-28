@@ -14,12 +14,15 @@
 
 #define BASIS_DURATIONS_KEY "durationsms"
 
+void basis_transcoder_init(void) {
+    static std::once_flag once;
+    std::call_once(once, [] { basist::basisu_transcoder_init(); });
+}
+
 void basis_init(void) {
     static std::once_flag once;
-    std::call_once(once, [] {
-        basisu::basisu_encoder_init();
-        basist::basisu_transcoder_init();
-    });
+    std::call_once(once, [] { basisu::basisu_encoder_init(); });
+    basis_transcoder_init();
 }
 
 static basist::basis_tex_format basis_tex_format(basis_format_t format) {
@@ -143,7 +146,7 @@ bool basis_decode_stream(
     void* ctx,
     char* error,
     size_t error_size) {
-    basis_init();
+    basis_transcoder_init();
     basist::ktx2_transcoder transcoder;
     if(size > UINT32_MAX || !transcoder.init(data, (uint32_t)size)) {
         snprintf(error, error_size, "Not a valid KTX2 file");
