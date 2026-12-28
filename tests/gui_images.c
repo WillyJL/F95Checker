@@ -5,6 +5,7 @@
 #include "images/decode.h"
 
 #include <basis/basisu/zstd/zstd.h>
+#include <SDL3_image/SDL_image.h>
 
 typedef struct {
     game_t* game;
@@ -407,4 +408,138 @@ TEST(animated_waits_aside) {
     CHECK_INT(still_status, GUI_IMAGE_READY);
     CHECK_INT(animated_status, GUI_IMAGE_READY);
     CHECK_INT(waiting, 1);
+}
+
+static bool images_env_gpu_matches(SDL_GPUDevice* gpu, SDL_GPUTexture* texture, const char* path) {
+    images_frames_t frames;
+    m_string_t error;
+    m_string_init(error);
+    const bool decoded = images_decode(path, false, NULL, &frames, error);
+    m_string_clear(error);
+    if(!decoded) return false;
+    const uint32_t size = (uint32_t)frames.frame_size;
+    SDL_GPUTransferBuffer* download = SDL_CreateGPUTransferBuffer(
+        gpu,
+        &(SDL_GPUTransferBufferCreateInfo){
+            .usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,
+            .size = size,
+        });
+    SDL_GPUCommandBuffer* command_buffer = SDL_AcquireGPUCommandBuffer(gpu);
+    SDL_GPUCopyPass* copy_pass = SDL_BeginGPUCopyPass(command_buffer);
+    SDL_DownloadFromGPUTexture(
+        copy_pass,
+        &(SDL_GPUTextureRegion){
+            .texture = texture,
+            .w = frames.width,
+            .h = frames.height,
+            .d = 1,
+        },
+        &(SDL_GPUTextureTransferInfo){.transfer_buffer = download});
+    SDL_EndGPUCopyPass(copy_pass);
+    SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(command_buffer);
+    SDL_WaitForGPUFences(gpu, true, &fence, 1);
+    SDL_ReleaseGPUFence(gpu, fence);
+    const uint8_t* mapped = SDL_MapGPUTransferBuffer(gpu, download, false);
+    const bool matches = memcmp(mapped, frames.frames[0], size) == 0;
+    SDL_UnmapGPUTransferBuffer(gpu, download);
+    SDL_ReleaseGPUTransferBuffer(gpu, download);
+    images_frames_free(&frames);
+    return matches;
+}
+
+// Several images share the staging buffer each frame, and it grows for one bigger than it
+TEST(upload_gpu) {
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
+    SDL_GPUDevice* gpu = NULL;
+    if(SDL_InitSubSystem(SDL_INIT_VIDEO)) {
+        gpu = SDL_CreateGPUDevice(
+            SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_MSL,
+            false,
+            NULL);
+    }
+    if(gpu == NULL) {
+        PLAT_LOG_W("Test", "No GPU device, skipping: %s", SDL_GetError());
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        return;
+    }
+    gui_env_t env;
+    images_env_t t;
+    images_env_init(&env, &t);
+    env.gui.window_gpu = gpu;
+    env.app->settings->play_gifs = false;
+    env.app->settings->tex_compress_covers = false;
+
+    plat_path_t* big = plat_path_dup(env.dir);
+    plat_path_join(big, "big.png");
+    SDL_Surface* surface = SDL_CreateSurface(2400, 2400, SDL_PIXELFORMAT_RGBA32);
+    for(int32_t y = 0; y < surface->h; y++) {
+        uint8_t* row = (uint8_t*)surface->pixels + (size_t)y * (size_t)surface->pitch;
+        for(int32_t x = 0; x < surface->w; x++) {
+            row[x * 4 + 0] = (uint8_t)x;
+            row[x * 4 + 1] = (uint8_t)y;
+            row[x * 4 + 2] = (uint8_t)(x ^ y);
+            row[x * 4 + 3] = 255;
+        }
+    }
+    const bool saved = IMG_SavePNG(surface, plat_path_cstr(big));
+    SDL_DestroySurface(surface);
+
+    const char* samples[] = {"sample.png", "sample.jpg", "sample.webp", "rgbrgb.png", NULL};
+    char paths[5][512];
+    game_t* games[5];
+    for(size_t i = 0; i < 5; i++) {
+        if(samples[i] != NULL) {
+            snprintf(paths[i], sizeof(paths[i]), "%s/%s", TEST_IMAGES_DIR, samples[i]);
+        } else {
+            snprintf(paths[i], sizeof(paths[i]), "%s", plat_path_cstr(big));
+        }
+        games[i] = i == 0 ? t.game : app_game_create(env.app, (game_id_t)i + 1);
+        plat_path_t* path = plat_path_init(paths[i]);
+        m_bstring_t data;
+        m_bstring_init(data);
+        plat_path_read_bytes(path, data);
+        app_game_set_cover(
+            env.app,
+            games[i],
+            m_bstring_view(data, 0, m_bstring_size(data)),
+            m_bstring_size(data));
+        m_bstring_clear(data);
+        plat_path_free(path);
+    }
+    plat_path_free(big);
+
+    // All decoded before uploading, so they're staged together
+    for(size_t i = 0; i < 5; i++) {
+        gui_images_use(&env.gui, games[i]->id, NULL);
+    }
+    gui_images_tick(&env.gui);
+    for(int32_t i = 0; i < 5000 && jobs_pending(env.app->jobs) > 0; i++) {
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    plat_run_tick();
+    size_t ready = 0;
+    for(int32_t i = 0; i < 100 && ready < 5; i++) {
+        gui_env_frame(&env);
+        ready = 0;
+        for(size_t j = 0; j < 5; j++) {
+            ready += gui_images_use(&env.gui, games[j]->id, NULL) == GUI_IMAGE_READY;
+        }
+        gui_images_tick(&env.gui);
+        plat_run_tick();
+    }
+    bool matches[5] = {};
+    for(size_t i = 0; i < 5; i++) {
+        ImVec2 size;
+        SDL_GPUTexture* texture = gui_images_texture(&env.gui, games[i]->id, &size);
+        matches[i] = texture != NULL && images_env_gpu_matches(gpu, texture, paths[i]);
+    }
+    gui_env_free(&env);
+    SDL_DestroyGPUDevice(gpu);
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    CHECK(saved);
+    CHECK_INT(ready, 5);
+    for(size_t i = 0; i < 5; i++) {
+        CHECK(matches[i]);
+    }
 }

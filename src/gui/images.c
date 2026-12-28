@@ -8,6 +8,10 @@
 
 // Spent uploading textures each frame, at least one is uploaded
 #define GUI_IMAGES_UPLOAD_BUDGET_MS 4
+// Shared by the textures uploaded in a frame, grown for a bigger one
+#define GUI_IMAGES_STAGING_SIZE     (16 * 1024 * 1024)
+// D3D12 copies from unaligned offsets through a temporary buffer
+#define GUI_IMAGES_STAGING_ALIGN    512
 
 typedef struct gui_image_load_t gui_image_load_t;
 
@@ -61,6 +65,16 @@ M_DICT_DEF2(gui_image_dict, gui_image_key_t, M_BASIC_OPLIST, gui_image_t*, M_PTR
 M_ARRAY_DEF(gui_image_ptr_array, gui_image_t*, M_PTR_OPLIST)
 #define M_OPL_gui_image_ptr_array_t() M_ARRAY_OPLIST(gui_image_ptr_array, M_PTR_OPLIST)
 
+typedef struct {
+    SDL_GPUTexture* texture;
+    uint32_t offset;
+    uint32_t width;
+    uint32_t height;
+} gui_images_staged_t;
+
+M_ARRAY_DEF(gui_images_staged_array, gui_images_staged_t, M_POD_OPLIST)
+#define M_OPL_gui_images_staged_array_t() M_ARRAY_OPLIST(gui_images_staged_array, M_POD_OPLIST)
+
 struct gui_images_t {
     gui_image_dict_t images;
     // Waiting for a free decode slot, in order of use
@@ -74,6 +88,11 @@ struct gui_images_t {
     // Counted as decoding, for tests
     size_t gifs_held;
     images_gpu_formats_t gpu;
+    // Kept between frames while loading, released once nothing is left to upload
+    SDL_GPUTransferBuffer* staging;
+    uint32_t staging_size;
+    // Copied into the staging buffer this frame, uploaded once it's unmapped
+    gui_images_staged_array_t staged;
     // Uploaded when first shown, only tried once
     SDL_GPUTexture* logo;
     bool logo_tried;
@@ -128,8 +147,11 @@ void gui_images_init(gui_t* gui) {
     gui->images->gpu = (images_gpu_formats_t){};
     gui->images->logo = NULL;
     gui->images->logo_tried = false;
+    gui->images->staging = NULL;
+    gui->images->staging_size = 0;
     gui->images->burst = (typeof(gui->images->burst)){};
     gui_image_ptr_array_init(gui->images->gifs_queued);
+    gui_images_staged_array_init(gui->images->staged);
     gui->images->gifs_decoding = 0;
     gui->images->gifs_held = 0;
     if(gui->window_gpu != NULL) {
@@ -206,6 +228,13 @@ static void gui_images_unload(gui_t* gui, gui_image_t* image) {
     image->profile = (gui_image_profile_t){};
 }
 
+static void gui_images_staging_release(gui_t* gui) {
+    if(gui->images->staging == NULL) return;
+    SDL_ReleaseGPUTransferBuffer(gui->window_gpu, gui->images->staging);
+    gui->images->staging = NULL;
+    gui->images->staging_size = 0;
+}
+
 static void gui_image_free(gui_t* gui, gui_image_t* image) {
     gui_images_unload(gui, image);
     m_string_clear(image->error);
@@ -225,6 +254,8 @@ void gui_images_free(gui_t* gui) {
     if(gui->images->logo != NULL && gui->window_gpu != NULL) {
         SDL_ReleaseGPUTexture(gui->window_gpu, gui->images->logo);
     }
+    gui_images_staging_release(gui);
+    gui_images_staged_array_clear(gui->images->staged);
     free(gui->images);
 }
 
@@ -725,13 +756,61 @@ static SDL_GPUTextureFormat gui_images_texture_format(images_pixels_t pixels) {
     return SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 }
 
+typedef struct {
+    // Mapped from the first frame staged, NULL before
+    uint8_t* mapped;
+    uint32_t offset;
+    plat_time_ms_t stop;
+    bool first;
+} gui_images_upload_t;
+
+// Grown first if the frame is bigger than it
+static bool gui_images_staging_map(gui_t* gui, gui_images_upload_t* upload, uint32_t size) {
+    struct gui_images_t* images = gui->images;
+    if(size > images->staging_size) {
+        gui_images_staging_release(gui);
+        const uint32_t staging_size = MAX(size, GUI_IMAGES_STAGING_SIZE);
+        images->staging = SDL_CreateGPUTransferBuffer(
+            gui->window_gpu,
+            &(SDL_GPUTransferBufferCreateInfo){
+                .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
+                .size = staging_size,
+            });
+        if(images->staging == NULL) {
+            gui_perror("SDL_CreateGPUTransferBuffer()");
+            return false;
+        }
+        images->staging_size = staging_size;
+    }
+    // Cycled if last frame's uploads still read from it
+    upload->mapped = SDL_MapGPUTransferBuffer(gui->window_gpu, images->staging, true);
+    if(upload->mapped == NULL) {
+        gui_perror("SDL_MapGPUTransferBuffer()");
+        return false;
+    }
+    upload->offset = 0;
+    return true;
+}
+
+// The texture is only filled once flushed. NULL and full if the frame doesn't fit with the ones
+// staged before it, NULL on errors.
 static SDL_GPUTexture* gui_images_upload_frame(
     gui_t* gui,
-    SDL_GPUCopyPass* copy_pass,
+    gui_images_upload_t* upload,
     const images_frames_t* frames,
-    size_t index) {
+    size_t index,
+    bool* full) {
+    *full = false;
     if(gui->window_gpu == NULL) {
         return (SDL_GPUTexture*)(uintptr_t)1;
+    }
+    const uint32_t size = (uint32_t)frames->frame_size;
+    if(upload->mapped != NULL && size > gui->images->staging_size - upload->offset) {
+        *full = true;
+        return NULL;
+    }
+    if(upload->mapped == NULL && !gui_images_staging_map(gui, upload, size)) {
+        return NULL;
     }
     SDL_GPUTexture* texture = SDL_CreateGPUTexture(
         gui->window_gpu,
@@ -748,28 +827,48 @@ static SDL_GPUTexture* gui_images_upload_frame(
         gui_perror("SDL_CreateGPUTexture()");
         return NULL;
     }
-    SDL_GPUTransferBuffer* transfer = SDL_CreateGPUTransferBuffer(
-        gui->window_gpu,
-        &(SDL_GPUTransferBufferCreateInfo){
-            .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
-            .size = (uint32_t)frames->frame_size,
-        });
-    uint8_t* mapped = SDL_MapGPUTransferBuffer(gui->window_gpu, transfer, false);
-    memcpy(mapped, frames->frames[index], frames->frame_size);
-    SDL_UnmapGPUTransferBuffer(gui->window_gpu, transfer);
-    SDL_UploadToGPUTexture(
-        copy_pass,
-        &(SDL_GPUTextureTransferInfo){.transfer_buffer = transfer},
-        &(SDL_GPUTextureRegion){
+    memcpy(upload->mapped + upload->offset, frames->frames[index], size);
+    gui_images_staged_array_push_back(
+        gui->images->staged,
+        (gui_images_staged_t){
             .texture = texture,
-            .w = frames->width,
-            .h = frames->height,
-            .d = 1,
-        },
-        false);
-    // Released once the upload is done
-    SDL_ReleaseGPUTransferBuffer(gui->window_gpu, transfer);
+            .offset = upload->offset,
+            .width = frames->width,
+            .height = frames->height,
+        });
+    const uint32_t end = upload->offset + size;
+    const uint32_t aligned = (end + GUI_IMAGES_STAGING_ALIGN - 1) &
+                             ~(GUI_IMAGES_STAGING_ALIGN - 1);
+    upload->offset = MIN(aligned, gui->images->staging_size);
     return texture;
+}
+
+static void gui_images_upload_flush(gui_t* gui, gui_images_upload_t* upload) {
+    struct gui_images_t* images = gui->images;
+    if(upload->mapped == NULL) return;
+    SDL_UnmapGPUTransferBuffer(gui->window_gpu, images->staging);
+    upload->mapped = NULL;
+    if(gui_images_staged_array_empty_p(images->staged)) return;
+    SDL_GPUCommandBuffer* command_buffer = SDL_AcquireGPUCommandBuffer(gui->window_gpu);
+    SDL_GPUCopyPass* copy_pass = SDL_BeginGPUCopyPass(command_buffer);
+    for each(const gui_images_staged_t*, staged, gui_images_staged_array_t, images->staged) {
+        SDL_UploadToGPUTexture(
+            copy_pass,
+            &(SDL_GPUTextureTransferInfo){
+                .transfer_buffer = images->staging,
+                .offset = staged->offset,
+            },
+            &(SDL_GPUTextureRegion){
+                .texture = staged->texture,
+                .w = staged->width,
+                .h = staged->height,
+                .d = 1,
+            },
+            false);
+    }
+    SDL_EndGPUCopyPass(copy_pass);
+    SDL_SubmitGPUCommandBuffer(command_buffer);
+    gui_images_staged_array_reset(images->staged);
 }
 
 SDL_GPUTexture* gui_images_logo(gui_t* gui) {
@@ -785,26 +884,15 @@ SDL_GPUTexture* gui_images_logo(gui_t* gui) {
         .frame_size = (size_t)surface->w * (size_t)surface->h * 4,
         .count = 1,
     };
-    SDL_GPUCommandBuffer* command_buffer = NULL;
-    SDL_GPUCopyPass* copy_pass = NULL;
-    if(gui->window_gpu != NULL) {
-        command_buffer = SDL_AcquireGPUCommandBuffer(gui->window_gpu);
-        copy_pass = SDL_BeginGPUCopyPass(command_buffer);
-    }
-    gui->images->logo = gui_images_upload_frame(gui, copy_pass, &frames, 0);
-    if(command_buffer != NULL) {
-        SDL_EndGPUCopyPass(copy_pass);
-        SDL_SubmitGPUCommandBuffer(command_buffer);
+    gui_images_upload_t upload = {};
+    bool full;
+    gui->images->logo = gui_images_upload_frame(gui, &upload, &frames, 0, &full);
+    gui_images_upload_flush(gui, &upload);
+    if(gui->images->burst.start == 0) {
+        gui_images_staging_release(gui);
     }
     return gui->images->logo;
 }
-
-typedef struct {
-    SDL_GPUCommandBuffer* command_buffer;
-    SDL_GPUCopyPass* copy_pass;
-    plat_time_ms_t stop;
-    bool first;
-} gui_images_upload_t;
 
 // Up to frames of the image, false once out of time
 static bool gui_images_upload_image(
@@ -812,18 +900,13 @@ static bool gui_images_upload_image(
     gui_images_upload_t* upload,
     gui_image_t* image,
     size_t frames) {
-    if(gui->window_gpu != NULL && upload->copy_pass == NULL) {
-        upload->command_buffer = SDL_AcquireGPUCommandBuffer(gui->window_gpu);
-        upload->copy_pass = SDL_BeginGPUCopyPass(upload->command_buffer);
-    }
     const size_t until = MIN(image->frames.count, frames);
     while(image->uploaded < until && (upload->first || plat_time_get_mono_ms() < upload->stop)) {
         upload->first = false;
-        SDL_GPUTexture* texture = gui_images_upload_frame(
-            gui,
-            upload->copy_pass,
-            &image->frames,
-            image->uploaded);
+        bool full;
+        SDL_GPUTexture*
+            texture = gui_images_upload_frame(gui, upload, &image->frames, image->uploaded, &full);
+        if(full) return false;
         if(texture == NULL) {
             gui_images_release_previous(gui, image);
             image->status = GUI_IMAGE_ERROR;
@@ -867,10 +950,7 @@ static void gui_images_upload(gui_t* gui) {
         if(!image->decoded || image->uploaded == image->frames.count) continue;
         more = gui_images_upload_image(gui, &upload, image, image->frames.count);
     }
-    if(upload.copy_pass != NULL) {
-        SDL_EndGPUCopyPass(upload.copy_pass);
-        SDL_SubmitGPUCommandBuffer(upload.command_buffer);
-    }
+    gui_images_upload_flush(gui, &upload);
 }
 
 static void gui_images_burst_end(gui_t* gui) {
@@ -895,6 +975,7 @@ static void gui_images_burst_end(gui_t* gui) {
         images->burst.max_queued,
         images->burst.compressing ? "while" : "not");
     images->burst = (typeof(images->burst)){};
+    gui_images_staging_release(gui);
 }
 
 // Previews are only kept while the game's are loaded, like Python
