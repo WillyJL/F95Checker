@@ -664,6 +664,36 @@ static void image_stream_check(image_stream_kind_t kind) {
     CHECK(image_stream_decode(kind, file, false, &stream_still, &info, error));
     CHECK_INT(still.got.count, 1);
 
+    // A decoder continues where it was, its frames are the same as decoding at once
+    static const images_source_t sources[] = {
+        [IMAGE_STREAM_SOURCE] = IMAGES_SOURCE_ORIGINAL,
+        [IMAGE_STREAM_CACHE] = IMAGES_SOURCE_CACHE,
+        [IMAGE_STREAM_PYTHON_CACHE] = IMAGES_SOURCE_PYTHON_CACHE,
+    };
+    images_decoder_t* decoder = images_decoder_open(
+        file,
+        sources[kind],
+        true,
+        (images_gpu_formats_t){.bc7 = true},
+        error);
+    CHECK(decoder != NULL);
+    image_stream_t resumed = {.stop_at = SIZE_MAX, .counted = true};
+    for(int32_t chunk = 0; chunk < 3 && decoder != NULL; chunk++) {
+        for(int32_t i = 0; i < chunk + 1; i++) {
+            float32_t duration;
+            uint8_t* pixels = images_decoder_next(decoder, &duration, error);
+            if(pixels == NULL) break;
+            image_stream_frame(&resumed, images_decoder_info(decoder), pixels, duration);
+        }
+    }
+    float32_t duration;
+    const bool end = decoder != NULL && images_decoder_next(decoder, &duration, error) == NULL &&
+                     m_string_empty_p(error);
+    images_decoder_close(decoder);
+    CHECK(end);
+    CHECK(image_frames_same(&frames, &resumed.got));
+    images_frames_free(&resumed.got);
+
     images_frames_free(&frames);
     images_frames_free(&all.got);
     images_frames_free(&stopped.got);

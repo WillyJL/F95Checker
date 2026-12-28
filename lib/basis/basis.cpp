@@ -136,6 +136,106 @@ void basis_image_free(basis_image_t* image) {
     *image = {};
 }
 
+struct basis_decoder_t {
+    basist::ktx2_transcoder transcoder;
+    basis_image_t info;
+    basist::transcoder_texture_format target_format;
+    uint32_t units;
+    uint32_t count;
+    const char* next_duration;
+};
+
+basis_decoder_t* basis_decoder_open(
+    const void* data,
+    size_t size,
+    bool supports_bc7,
+    bool supports_astc_6x6,
+    uint32_t max_frames,
+    char* error,
+    size_t error_size) {
+    basis_transcoder_init();
+    basis_decoder_t* decoder = new basis_decoder_t();
+    basist::ktx2_transcoder& transcoder = decoder->transcoder;
+    if(size > UINT32_MAX || !transcoder.init(data, (uint32_t)size)) {
+        snprintf(error, error_size, "Not a valid KTX2 file");
+        delete decoder;
+        return nullptr;
+    }
+    const basist::basis_tex_format format = transcoder.get_basis_tex_format();
+    if(format != basist::basis_tex_format::cXUBC7 &&
+       format != basist::basis_tex_format::cXUASTC_LDR_6x6) {
+        snprintf(error, error_size, "Unknown texture format %u", (unsigned)format);
+        delete decoder;
+        return nullptr;
+    }
+    if(transcoder.get_faces() != 1 || transcoder.get_levels() < 1) {
+        snprintf(error, error_size, "Unsupported texture layout");
+        delete decoder;
+        return nullptr;
+    }
+    if(!transcoder.start_transcoding()) {
+        snprintf(error, error_size, "Can't start transcoding");
+        delete decoder;
+        return nullptr;
+    }
+
+    const basis_target_t target = basis_pick_target(format, supports_bc7, supports_astc_6x6);
+    decoder->target_format = basis_transcoder_format(target);
+    const uint32_t width = transcoder.get_width();
+    const uint32_t height = transcoder.get_height();
+    decoder->count = transcoder.get_layers() > 0 ? transcoder.get_layers() : 1;
+    if(max_frames > 0 && decoder->count > max_frames) decoder->count = max_frames;
+    const uint32_t frame_size = basist::basis_compute_transcoded_image_size_in_bytes(
+        decoder->target_format,
+        width,
+        height);
+    decoder->units = target == BASIS_TARGET_RGBA32 ?
+                         width * height :
+                         frame_size /
+                             basist::basis_get_bytes_per_block_or_pixel(decoder->target_format);
+    decoder->info.width = width;
+    decoder->info.height = height;
+    decoder->info.target = target;
+    decoder->info.frame_size = frame_size;
+    const basisu::uint8_vec* durations = transcoder.find_key(BASIS_DURATIONS_KEY);
+    decoder->next_duration = durations != nullptr ? (const char*)durations->data() : nullptr;
+    return decoder;
+}
+
+const basis_image_t* basis_decoder_info(const basis_decoder_t* decoder) {
+    return &decoder->info;
+}
+
+uint8_t* basis_decoder_next(
+    basis_decoder_t* decoder,
+    uint32_t* duration_ms,
+    char* error,
+    size_t error_size) {
+    if(error_size > 0) error[0] = '\0';
+    const uint32_t i = decoder->info.count;
+    if(i >= decoder->count) return nullptr;
+    *duration_ms = 0;
+    const char* next = decoder->next_duration;
+    if(next != nullptr && *next != '\0') {
+        char* end;
+        *duration_ms = (uint32_t)strtoul(next, &end, 10);
+        decoder->next_duration = *end == ',' ? end + 1 : end;
+    }
+    uint8_t* pixels = (uint8_t*)malloc(decoder->info.frame_size);
+    if(!decoder->transcoder
+            .transcode_image_level(0, i, 0, pixels, decoder->units, decoder->target_format)) {
+        free(pixels);
+        snprintf(error, error_size, "Can't transcode frame %u", (unsigned)i);
+        return nullptr;
+    }
+    decoder->info.count = i + 1;
+    return pixels;
+}
+
+void basis_decoder_close(basis_decoder_t* decoder) {
+    delete decoder;
+}
+
 bool basis_decode_stream(
     const void* data,
     size_t size,
@@ -146,69 +246,31 @@ bool basis_decode_stream(
     void* ctx,
     char* error,
     size_t error_size) {
-    basis_transcoder_init();
-    basist::ktx2_transcoder transcoder;
-    if(size > UINT32_MAX || !transcoder.init(data, (uint32_t)size)) {
-        snprintf(error, error_size, "Not a valid KTX2 file");
-        return false;
-    }
-    const basist::basis_tex_format format = transcoder.get_basis_tex_format();
-    if(format != basist::basis_tex_format::cXUBC7 &&
-       format != basist::basis_tex_format::cXUASTC_LDR_6x6) {
-        snprintf(error, error_size, "Unknown texture format %u", (unsigned)format);
-        return false;
-    }
-    if(transcoder.get_faces() != 1 || transcoder.get_levels() < 1) {
-        snprintf(error, error_size, "Unsupported texture layout");
-        return false;
-    }
-    if(!transcoder.start_transcoding()) {
-        snprintf(error, error_size, "Can't start transcoding");
-        return false;
-    }
-
-    const basis_target_t target = basis_pick_target(format, supports_bc7, supports_astc_6x6);
-    const basist::transcoder_texture_format target_format = basis_transcoder_format(target);
-    const uint32_t width = transcoder.get_width();
-    const uint32_t height = transcoder.get_height();
-    uint32_t count = transcoder.get_layers() > 0 ? transcoder.get_layers() : 1;
-    if(max_frames > 0 && count > max_frames) count = max_frames;
-    const uint32_t frame_size = basist::basis_compute_transcoded_image_size_in_bytes(
-        target_format,
-        width,
-        height);
-    const uint32_t units = target == BASIS_TARGET_RGBA32 ?
-                               width * height :
-                               frame_size /
-                                   basist::basis_get_bytes_per_block_or_pixel(target_format);
-
-    basis_image_t info = {};
-    info.width = width;
-    info.height = height;
-    info.target = target;
-    info.frame_size = frame_size;
-    const basisu::uint8_vec* durations = transcoder.find_key(BASIS_DURATIONS_KEY);
-    const char* next = durations != nullptr ? (const char*)durations->data() : nullptr;
-    for(uint32_t i = 0; i < count; i++) {
-        uint32_t duration = 0;
-        if(next != nullptr && *next != '\0') {
-            char* end;
-            duration = (uint32_t)strtoul(next, &end, 10);
-            next = *end == ',' ? end + 1 : end;
-        }
-        uint8_t* pixels = (uint8_t*)malloc(frame_size);
-        if(!transcoder.transcode_image_level(0, i, 0, pixels, units, target_format)) {
-            free(pixels);
-            snprintf(error, error_size, "Can't transcode frame %u", (unsigned)i);
-            return false;
+    basis_decoder_t* decoder = basis_decoder_open(
+        data,
+        size,
+        supports_bc7,
+        supports_astc_6x6,
+        max_frames,
+        error,
+        error_size);
+    if(decoder == nullptr) return false;
+    bool ok = true;
+    while(ok) {
+        const basis_image_t info = decoder->info;
+        uint32_t duration;
+        uint8_t* pixels = basis_decoder_next(decoder, &duration, error, error_size);
+        if(pixels == nullptr) {
+            ok = error_size == 0 || error[0] == '\0';
+            break;
         }
         if(!frame(ctx, &info, pixels, duration)) {
             snprintf(error, error_size, "Stopped");
-            return false;
+            ok = false;
         }
-        info.count = i + 1;
     }
-    return true;
+    basis_decoder_close(decoder);
+    return ok;
 }
 
 static bool basis_decode_collect(

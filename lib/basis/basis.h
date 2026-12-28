@@ -68,6 +68,27 @@ bool basis_decode(
     size_t error_size);
 void basis_image_free(basis_image_t* image);
 
+// Decodes one frame at a time when asked, data must outlive it
+typedef struct basis_decoder_t basis_decoder_t;
+// Like basis_decode(), NULL with the error if it can't be read
+basis_decoder_t* basis_decoder_open(
+    const void* data,
+    size_t size,
+    bool supports_bc7,
+    bool supports_astc_6x6,
+    uint32_t max_frames,
+    char* error,
+    size_t error_size);
+// Everything but the frames, and how many were decoded so far
+const basis_image_t* basis_decoder_info(const basis_decoder_t* decoder);
+// The next frame, malloc'd. NULL at the end with an empty error, or with the error.
+uint8_t* basis_decoder_next(
+    basis_decoder_t* decoder,
+    uint32_t* duration_ms,
+    char* error,
+    size_t error_size);
+void basis_decoder_close(basis_decoder_t* decoder);
+
 // Gets each frame as soon as it's transcoded and owns its pixels. info has everything but the
 // frames, and counts the ones before this. False stops decoding.
 typedef bool (

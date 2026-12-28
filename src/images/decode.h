@@ -67,6 +67,28 @@ bool images_decode_python_cache(
     const images_stream_t* stream,
     images_frames_t* out,
     m_string_ptr error);
+// What a file is, picks how it's decoded
+typedef enum : uint8_t {
+    IMAGES_SOURCE_ORIGINAL,
+    IMAGES_SOURCE_CACHE,
+    IMAGES_SOURCE_PYTHON_CACHE,
+} images_source_t;
+
+// Decodes one frame at a time when asked, so decoding can stop and continue later where it was
+typedef struct images_decoder_t images_decoder_t;
+// Up to the first frame unless animated, like the decode functions. NULL with the error if it
+// can't be read.
+images_decoder_t* images_decoder_open(
+    const char* path,
+    images_source_t source,
+    bool animated,
+    images_gpu_formats_t gpu,
+    m_string_ptr error);
+// Size and format once known, and how many frames were decoded so far
+const images_frames_t* images_decoder_info(const images_decoder_t* decoder);
+// The next frame, owned by the caller. NULL at the end with an empty error, or with the error.
+uint8_t* images_decoder_next(images_decoder_t* decoder, float32_t* duration, m_string_ptr error);
+void images_decoder_close(images_decoder_t* decoder);
 void images_frames_free(images_frames_t* frames);
 // Takes tens of ms the first time, done by the first cache decode otherwise. Thread safe.
 void images_decode_cache_init(void);
