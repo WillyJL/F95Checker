@@ -72,7 +72,7 @@ static bool wait_jobs(jobs_t* jobs) {
 TEST(done_on_main_thread) {
     job_state_t state;
     job_state_init(&state);
-    jobs_t* jobs = jobs_init(1);
+    jobs_t* jobs = jobs_init(1, 1, PLAT_TIMEOUT_FOREVER);
     jobs_submit(jobs, work_blocked, done_count, &state);
     CHECK(plat_semaphore_take(state.started, WAIT_MS));
     CHECK(state.work_thread != NULL);
@@ -92,7 +92,7 @@ TEST(done_on_main_thread) {
 TEST(many) {
     job_state_t state;
     job_state_init(&state);
-    jobs_t* jobs = jobs_init(8);
+    jobs_t* jobs = jobs_init(8, 8, PLAT_TIMEOUT_FOREVER);
     for(int32_t i = 0; i < 1000; i++) {
         jobs_submit(jobs, work_count, done_count, &state);
     }
@@ -109,7 +109,7 @@ TEST(cancel_queued_skips_work) {
     job_state_t state;
     job_state_init(&blocker);
     job_state_init(&state);
-    jobs_t* jobs = jobs_init(1);
+    jobs_t* jobs = jobs_init(1, 1, PLAT_TIMEOUT_FOREVER);
     jobs_submit(jobs, work_blocked, done_count, &blocker);
     CHECK(plat_semaphore_take(blocker.started, WAIT_MS));
     job_cancel(jobs_submit(jobs, work_count, done_count, &state));
@@ -128,7 +128,7 @@ TEST(cancel_queued_skips_work) {
 TEST(cancel_running) {
     job_state_t state;
     job_state_init(&state);
-    jobs_t* jobs = jobs_init(1);
+    jobs_t* jobs = jobs_init(1, 1, PLAT_TIMEOUT_FOREVER);
     job_t* job = jobs_submit(jobs, work_until_cancelled, done_count, &state);
     CHECK(plat_semaphore_take(state.started, WAIT_MS));
     job_cancel(job);
@@ -142,7 +142,7 @@ TEST(cancel_running) {
 TEST(cancel_finished_before_delivery) {
     job_state_t state;
     job_state_init(&state);
-    jobs_t* jobs = jobs_init(1);
+    jobs_t* jobs = jobs_init(1, 1, PLAT_TIMEOUT_FOREVER);
     job_t* job = jobs_submit(jobs, work_blocked, done_count, &state);
     CHECK(plat_semaphore_take(state.started, WAIT_MS));
     plat_semaphore_give(state.resume);
@@ -160,7 +160,7 @@ TEST(cancel_finished_before_delivery) {
 TEST(free_cancels_everything) {
     job_state_t state;
     job_state_init(&state);
-    jobs_t* jobs = jobs_init(2);
+    jobs_t* jobs = jobs_init(2, 2, PLAT_TIMEOUT_FOREVER);
     jobs_submit(jobs, work_until_cancelled, done_count, &state);
     jobs_submit(jobs, work_until_cancelled, done_count, &state);
     CHECK(plat_semaphore_take(state.started, WAIT_MS));
@@ -173,4 +173,78 @@ TEST(free_cancels_everything) {
     CHECK_INT(state.done, 102);
     CHECK_INT(state.cancelled, 102);
     job_state_free(&state);
+}
+
+static void work_together(job_t* job, void* ctx) {
+    UNUSED(job);
+    job_state_t* state = ctx;
+    atomic_fetch_add(&state->worked, 1);
+    // Only done once all of them run at the same time
+    const plat_time_ms_t deadline = plat_time_get_mono_ms() + WAIT_MS;
+    while(atomic_load(&state->worked) < 8 && plat_time_get_mono_ms() < deadline) {
+        plat_thread_yield();
+    }
+    if(atomic_load(&state->worked) >= 8) {
+        plat_semaphore_give(state->started);
+    }
+}
+
+// Every job starts right away while below the maximum, extra threads stop once idle
+TEST(threads_on_demand) {
+    job_state_t state;
+    job_state_init(&state);
+    jobs_t* jobs = jobs_init(1, 16, 50);
+    CHECK_INT(jobs_threads(jobs), 1);
+    for(int32_t i = 0; i < 8; i++) {
+        jobs_submit(jobs, work_together, done_count, &state);
+    }
+    CHECK(wait_jobs(jobs));
+    int32_t together = 0;
+    while(plat_semaphore_take(state.started, 0)) {
+        together++;
+    }
+    const plat_time_ms_t deadline = plat_time_get_mono_ms() + WAIT_MS;
+    while(jobs_threads(jobs) > 1 && plat_time_get_mono_ms() < deadline) {
+        plat_time_sleep_ms(10);
+    }
+    const size_t idle = jobs_threads(jobs);
+    // Started again when needed
+    jobs_submit(jobs, work_count, done_count, &state);
+    CHECK(wait_jobs(jobs));
+    jobs_free(jobs);
+    job_state_free(&state);
+    CHECK_INT(together, 8);
+    CHECK_INT(idle, 1);
+    CHECK_INT(atomic_load(&state.worked), 9);
+}
+
+static void work_waiting(job_t* job, void* ctx) {
+    job_state_t* state = ctx;
+    plat_semaphore_give(state->started);
+    plat_semaphore_take(state->resume, WAIT_MS);
+    work_count(job, ctx);
+}
+
+// Never more than the maximum, the rest waits in the queue
+TEST(threads_max) {
+    job_state_t state;
+    job_state_init(&state);
+    jobs_t* jobs = jobs_init(1, 2, PLAT_TIMEOUT_FOREVER);
+    for(int32_t i = 0; i < 4; i++) {
+        jobs_submit(jobs, work_waiting, done_count, &state);
+    }
+    const bool two = plat_semaphore_take(state.started, WAIT_MS) &&
+                     plat_semaphore_take(state.started, WAIT_MS);
+    const bool third = plat_semaphore_take(state.started, 200);
+    const size_t threads = jobs_threads(jobs);
+    for(int32_t i = 0; i < 4; i++) {
+        plat_semaphore_give(state.resume);
+    }
+    CHECK(wait_jobs(jobs));
+    jobs_free(jobs);
+    job_state_free(&state);
+    CHECK(two);
+    CHECK(!third);
+    CHECK_INT(threads, 2);
+    CHECK_INT(state.done, 4);
 }

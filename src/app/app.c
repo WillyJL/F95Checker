@@ -2,7 +2,10 @@
 
 #define PFX "App"
 
-#define APP_JOBS_THREADS (4)
+// More are started while busy, image loads and long DDL jobs alike start right away
+#define APP_JOBS_THREADS_MIN (2)
+#define APP_JOBS_THREADS_MAX (64)
+#define APP_JOBS_IDLE_MS     (30 * 1000)
 
 plat_path_t* app_home_dir() {
 #if PLAT_OS == PLAT_OS_WINDOWS
@@ -88,7 +91,7 @@ app_t* app_init(plat_path_t* data_dir) {
 
     app->games_generation = 0;
 
-    app->jobs = jobs_init(APP_JOBS_THREADS);
+    app->jobs = jobs_init(APP_JOBS_THREADS_MIN, APP_JOBS_THREADS_MAX, APP_JOBS_IDLE_MS);
     app->net = net_init();
     app_net_configure(app);
     app_f95zone_init(app);

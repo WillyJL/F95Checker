@@ -17,12 +17,16 @@ typedef void (*job_work_t)(job_t* job, void* ctx);
 // Objects the result is for might be gone by now, so look them up by id.
 typedef void (*job_done_t)(void* ctx, bool cancelled);
 
-jobs_t* jobs_init(size_t threads);
+// Threads are started when a job is submitted and none is idle, up to max_threads, so how many
+// run at once is up to who submits them. Ones above min_threads stop after idle_ms without jobs.
+jobs_t* jobs_init(size_t min_threads, size_t max_threads, plat_timeout_t idle_ms);
 // Cancels all jobs and waits for them to be done
 void jobs_free(jobs_t* jobs);
 
 job_t* jobs_submit(jobs_t* jobs, job_work_t work, job_done_t done, void* ctx);
 size_t jobs_pending(const jobs_t* jobs);
+// Started and not stopped yet
+size_t jobs_threads(jobs_t* jobs);
 
 void job_cancel(job_t* job);
 bool job_is_cancelled(const job_t* job);
