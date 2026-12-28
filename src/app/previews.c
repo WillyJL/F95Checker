@@ -66,6 +66,7 @@ static void app_previews_download_done(
             m_string_set(item->error, error->message);
         } else if(app_image_download_file(download)[0] != '\0') {
             m_string_set_cstr(item->file, app_image_download_file(download));
+            app_images_compress_preview_first(app, previews->id, m_string_get_cstr(item->file));
         } else if(strcmp(app_image_download_url(download), "blocked") == 0) {
             m_string_set_cstr(item->error, "This image link blocks us! You can blame Imgur.");
         } else {
@@ -171,4 +172,31 @@ plat_path_t* app_game_preview_path(app_t* app, game_id_t id, size_t index) {
     plat_path_t* path = images_previews_dir(app->images_dir, id);
     plat_path_join(path, m_string_get_cstr(item->file));
     return path;
+}
+
+plat_path_t* app_game_preview_cache_path(
+    app_t* app,
+    game_id_t id,
+    size_t index,
+    tex_compress_t format) {
+    plat_path_t* path = app_game_preview_path(app, id, index);
+    if(path == NULL) return NULL;
+    m_string_t name;
+    m_string_init(name);
+    images_preview_cache_name(plat_path_name(path), format, name);
+    plat_path_parent(path);
+    plat_path_join(path, m_string_get_cstr(name));
+    m_string_clear(name);
+    return path;
+}
+
+void app_game_preview_keep_only(app_t* app, game_id_t id, const char* file, const char* keep) {
+    images_preview_keep_only(app->images_dir, id, keep);
+    app_previews_t** previews = app_previews_dict_get(app->images_previews, id);
+    if(previews == NULL) return;
+    for each(app_preview_t**, item, app_preview_ptr_array_t, (*previews)->items) {
+        if(m_string_equal_cstr_p((*item)->file, file)) {
+            m_string_set_cstr((*item)->file, keep);
+        }
+    }
 }

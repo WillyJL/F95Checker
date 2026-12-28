@@ -3,6 +3,8 @@
 
 #include "app/app.h"
 #include "game/exe.h"
+#include "images/decode.h"
+#include "images/layout.h"
 
 #include <basis/basisu/zstd/zstd.h>
 
@@ -574,6 +576,159 @@ TEST(cover_compress) {
     fixture_wait_jobs(&f);
     CHECK(fixture_image_exists(&f, "3/3.astc.ktx2"));
 
+    fixture_free(&f);
+}
+
+static bool fixture_cover_is(fixture_t* f, game_id_t id, const char* name) {
+    plat_path_t* cover = app_game_cover_path(f->app, id);
+    const bool is = cover != NULL && strcmp(plat_path_name(cover), name) == 0;
+    if(cover != NULL) {
+        plat_path_free(cover);
+    }
+    return is;
+}
+
+// Frames of a cover as the app decodes it, 0 if it can't
+static size_t fixture_cover_frames(fixture_t* f, game_id_t id) {
+    plat_path_t* cover = app_game_cover_path(f->app, id);
+    if(cover == NULL) return 0;
+    m_string_t error;
+    m_string_init(error);
+    images_frames_t frames;
+    size_t count = 0;
+    if(images_decode(plat_path_cstr(cover), true, NULL, &frames, error)) {
+        count = frames.count;
+        images_frames_free(&frames);
+    }
+    m_string_clear(error);
+    plat_path_free(cover);
+    return count;
+}
+
+// Animated covers are replaced by AVIFs by default, still ones are left alone
+TEST(cover_av1) {
+    fixture_t f;
+    fixture_init(&f);
+    fixture_wait_jobs(&f);
+    CHECK_INT(f.app->settings->anim_compress, ANIM_COMPRESS_AV1);
+    game_t* game = app_game_create(f.app, 3);
+    game_t* still = app_game_create(f.app, 4);
+
+    CHECK(fixture_set_sample_cover(&f, game, "rgbrgb.gif"));
+    CHECK(fixture_set_sample_cover(&f, still, "sample.png"));
+    const uint32_t set_version = app_game_cover_version(f.app, 3);
+    fixture_wait_jobs(&f);
+    CHECK(fixture_image_exists(&f, "3/3.avif"));
+    CHECK(!fixture_image_exists(&f, "3/3.gif"));
+    CHECK(!fixture_image_exists(&f, "3/3.avif.tmp"));
+    CHECK(fixture_cover_is(&f, 3, "3.avif"));
+    CHECK(fixture_cover_frames(&f, 3) > 1);
+    CHECK(app_game_cover_version(f.app, 3) != set_version);
+    CHECK(app_game_cover_error(f.app, 3) == NULL);
+    CHECK(fixture_cover_is(&f, 4, "4.png"));
+    CHECK_INT(app_images_compressing(f.app), 0);
+
+    // Animations don't get texture caches unless they're compressed as textures too
+    f.app->settings->tex_compress = TEX_COMPRESS_BC7;
+    app_images_compress_all(f.app);
+    fixture_wait_jobs(&f);
+    CHECK(!fixture_image_exists(&f, "3/3.bc7.ktx2"));
+    CHECK(fixture_image_exists(&f, "4/4.bc7.ktx2"));
+    f.app->settings->anim_compress = ANIM_COMPRESS_TEXTURE;
+    app_images_compress_all(f.app);
+    fixture_wait_jobs(&f);
+    CHECK(fixture_image_exists(&f, "3/3.bc7.ktx2"));
+    CHECK(fixture_cover_is(&f, 3, "3.avif"));
+
+    // Single frame GIFs become still AVIFs, which get a cache like other still images
+    f.app->settings->anim_compress = ANIM_COMPRESS_AV1;
+    CHECK(fixture_set_sample_cover(&f, game, "palette.gif"));
+    fixture_wait_jobs(&f);
+    CHECK(fixture_cover_is(&f, 3, "3.avif"));
+    CHECK_INT(fixture_cover_frames(&f, 3), 1);
+    CHECK(fixture_image_exists(&f, "3/3.bc7.ktx2"));
+
+    // Left alone when disabled
+    f.app->settings->anim_compress = ANIM_COMPRESS_DISABLED;
+    f.app->settings->tex_compress = TEX_COMPRESS_DISABLED;
+    CHECK(fixture_set_sample_cover(&f, game, "rgbrgb.gif"));
+    fixture_wait_jobs(&f);
+    CHECK(fixture_cover_is(&f, 3, "3.gif"));
+    CHECK(!fixture_image_exists(&f, "3/3.avif"));
+
+    fixture_free(&f);
+}
+
+static void fixture_sample_preview(
+    fixture_t* f,
+    game_id_t id,
+    const char* sample,
+    m_string_ptr out) {
+    char path[512];
+    snprintf(path, sizeof(path), "%s/%s", TEST_IMAGES_DIR, sample);
+    plat_path_t* file = plat_path_init(path);
+    size_t size;
+    const void* data = plat_path_map(file, &size);
+    CHECK(data != NULL);
+    CHECK(images_preview_save(f->app->images_dir, id, sample, data, size, out));
+    plat_path_unmap(data, size);
+    plat_path_free(file);
+}
+
+static bool fixture_preview_exists(fixture_t* f, game_id_t id, const char* file, const char* ext) {
+    const int stem = (int)(strrchr(file, '.') - file);
+    char name[128];
+    snprintf(name, sizeof(name), "previews/%d/%.*s%s", id, stem, file, ext);
+    return fixture_image_exists(f, name);
+}
+
+// Previews are compressed like covers unlike Python, as textures only if enabled for them
+TEST(preview_compress) {
+    fixture_t f;
+    fixture_init(&f);
+    fixture_wait_jobs(&f);
+    m_string_t gif, png;
+    m_string_init(gif);
+    m_string_init(png);
+    fixture_sample_preview(&f, 5, "rgbrgb.gif", gif);
+    fixture_sample_preview(&f, 5, "sample.png", png);
+    const char* gif_file = m_string_get_cstr(gif);
+    const char* png_file = m_string_get_cstr(png);
+
+    f.app->settings->tex_compress = TEX_COMPRESS_BC7;
+    app_images_compress_all(f.app);
+    fixture_wait_jobs(&f);
+    CHECK(fixture_preview_exists(&f, 5, gif_file, ".avif"));
+    CHECK(!fixture_preview_exists(&f, 5, gif_file, ".gif"));
+    CHECK(fixture_preview_exists(&f, 5, png_file, ".png"));
+    CHECK(!fixture_preview_exists(&f, 5, png_file, ".bc7.ktx2"));
+
+    f.app->settings->tex_compress_previews = true;
+    app_images_compress_all(f.app);
+    fixture_wait_jobs(&f);
+    CHECK(fixture_preview_exists(&f, 5, png_file, ".bc7.ktx2"));
+    CHECK(!fixture_preview_exists(&f, 5, gif_file, ".bc7.ktx2"));
+
+    // Animated ones only follow animation compression
+    f.app->settings->tex_compress_previews = false;
+    f.app->settings->anim_compress = ANIM_COMPRESS_TEXTURE;
+    app_images_compress_all(f.app);
+    fixture_wait_jobs(&f);
+    CHECK(fixture_preview_exists(&f, 5, gif_file, ".bc7.ktx2"));
+    f.app->settings->anim_compress = ANIM_COMPRESS_AV1;
+
+    // Downloaded ones are compressed right away
+    m_string_t later;
+    m_string_init(later);
+    fixture_sample_preview(&f, 6, "rgbrgb.gif", later);
+    app_images_compress_preview_first(f.app, 6, m_string_get_cstr(later));
+    fixture_wait_jobs(&f);
+    CHECK(fixture_preview_exists(&f, 6, m_string_get_cstr(later), ".avif"));
+    CHECK_INT(app_images_compressing(f.app), 0);
+
+    m_string_clear(later);
+    m_string_clear(png);
+    m_string_clear(gif);
     fixture_free(&f);
 }
 

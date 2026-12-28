@@ -288,3 +288,158 @@ TEST(previews_scan) {
     m_string_clear(saved);
     m_string_clear(files);
 }
+
+TEST(animation) {
+    CHECK(images_format_is_animation("GIF89a..", 8));
+    CHECK(images_format_is_animation("GIF87a..", 8));
+    // AVIF sequences by their major or a compatible brand, still AVIFs aren't
+    CHECK(images_format_is_animation(
+        "\0\0\0\x18"
+        "ftypavis\0\0\0\0avifmif1",
+        24));
+    CHECK(images_format_is_animation(
+        "\0\0\0\x1C"
+        "ftypavif\0\0\0\0avifmif1avis",
+        28));
+    CHECK(!images_format_is_animation(
+        "\0\0\0\x18"
+        "ftypavif\0\0\0\0avifmif1",
+        24));
+    // Past the end of the box
+    CHECK(!images_format_is_animation(
+        "\0\0\0\x18"
+        "ftypavif\0\0\0\0avifmif1avis",
+        28));
+    CHECK(!images_format_is_animation("\x89PNG\r\n\x1A\n", 8));
+    CHECK(!images_format_is_animation("RIFF\0\0\0\0WEBPVP8X", 16));
+    CHECK(!images_format_is_animation("", 0));
+
+    char path[512];
+    snprintf(path, sizeof(path), "%s/rgbrgb.avifs", TEST_IMAGES_DIR);
+    CHECK(images_file_is_animation(path));
+    snprintf(path, sizeof(path), "%s/sample.avif", TEST_IMAGES_DIR);
+    CHECK(!images_file_is_animation(path));
+    CHECK(!images_file_is_animation(TEST_IMAGES_DIR "/missing.gif"));
+}
+
+TEST(compress_kind) {
+    images_compress_settings_t s = {
+        .anim = ANIM_COMPRESS_AV1,
+        .tex = TEX_COMPRESS_DISABLED,
+    };
+    // AV1 without texture compression, only for animations that aren't AVIF yet
+    CHECK_INT(images_compress_kind("1.gif", true, false, &s), IMAGES_COMPRESS_AV1);
+    CHECK_INT(images_compress_kind("ab.gif", true, true, &s), IMAGES_COMPRESS_AV1);
+    CHECK_INT(images_compress_kind("1.avif", true, false, &s), IMAGES_COMPRESS_NONE);
+    CHECK_INT(images_compress_kind("1.png", false, false, &s), IMAGES_COMPRESS_NONE);
+
+    // Still images as textures, previews only if enabled
+    s.tex = TEX_COMPRESS_BC7;
+    CHECK_INT(images_compress_kind("1.png", false, false, &s), IMAGES_COMPRESS_TEXTURE);
+    CHECK_INT(images_compress_kind("ab.png", false, true, &s), IMAGES_COMPRESS_NONE);
+    CHECK_INT(images_compress_kind("1.gif", true, false, &s), IMAGES_COMPRESS_AV1);
+    CHECK_INT(images_compress_kind("1.avif", true, false, &s), IMAGES_COMPRESS_NONE);
+    s.tex_previews = true;
+    CHECK_INT(images_compress_kind("ab.png", false, true, &s), IMAGES_COMPRESS_TEXTURE);
+
+    // Animations as textures too
+    s.anim = ANIM_COMPRESS_TEXTURE;
+    CHECK_INT(images_compress_kind("1.gif", true, false, &s), IMAGES_COMPRESS_TEXTURE);
+    CHECK_INT(images_compress_kind("1.avif", true, false, &s), IMAGES_COMPRESS_TEXTURE);
+    CHECK_INT(images_compress_kind("ab.gif", true, true, &s), IMAGES_COMPRESS_TEXTURE);
+    // Animated previews follow animation compression alone
+    s.tex_previews = false;
+    CHECK_INT(images_compress_kind("ab.gif", true, true, &s), IMAGES_COMPRESS_TEXTURE);
+    CHECK_INT(images_compress_kind("ab.png", false, true, &s), IMAGES_COMPRESS_NONE);
+    s.tex = TEX_COMPRESS_DISABLED;
+    CHECK_INT(images_compress_kind("1.gif", true, false, &s), IMAGES_COMPRESS_NONE);
+
+    // Neither
+    s.anim = ANIM_COMPRESS_DISABLED;
+    s.tex = TEX_COMPRESS_ASTC;
+    CHECK_INT(images_compress_kind("1.gif", true, false, &s), IMAGES_COMPRESS_NONE);
+    CHECK_INT(images_compress_kind("1.png", false, false, &s), IMAGES_COMPRESS_TEXTURE);
+
+    // Caches have nothing to compress from, Python's are converted for covers only
+    s.anim = ANIM_COMPRESS_AV1;
+    CHECK_INT(images_compress_kind("1.bc7.ktx2", false, false, &s), IMAGES_COMPRESS_NONE);
+    CHECK_INT(images_compress_kind("ab.bc7.ktx2", true, true, &s), IMAGES_COMPRESS_NONE);
+    CHECK_INT(images_compress_kind("1.bc7.ktx.zst", false, false, &s), IMAGES_COMPRESS_TEXTURE);
+    CHECK_INT(images_compress_kind("ab.bc7.ktx.zst", false, true, &s), IMAGES_COMPRESS_NONE);
+}
+
+TEST(compress_names) {
+    m_string_t name;
+    m_string_init(name);
+    images_av1_name("-3.gif", name);
+    CHECK_MSTR(name, "-3.avif");
+    images_av1_name("0123456789012345678901234567890123456789.gif", name);
+    CHECK_MSTR(name, "0123456789012345678901234567890123456789.avif");
+    images_preview_cache_name(
+        "0123456789012345678901234567890123456789.png",
+        TEX_COMPRESS_BC7,
+        name);
+    CHECK_MSTR(name, "0123456789012345678901234567890123456789.bc7.ktx2");
+    images_preview_cache_name("abc.webp", TEX_COMPRESS_ASTC, name);
+    CHECK_MSTR(name, "abc.astc.ktx2");
+    m_string_clear(name);
+}
+
+#define LAYOUT_DIGEST_A "0123456789012345678901234567890123456789"
+#define LAYOUT_DIGEST_B "abcdefabcdefabcdefabcdefabcdefabcdefabcd"
+
+TEST(previews_compressed) {
+    plat_path_t* dir = test_temp_dir_init();
+    layout_write(dir, "previews/4/" LAYOUT_DIGEST_A ".bc7.ktx2", "cache");
+    layout_write(dir, "previews/4/" LAYOUT_DIGEST_A ".png", "preview");
+    layout_write(dir, "previews/4/" LAYOUT_DIGEST_B ".astc.ktx2", "only a cache");
+    layout_write(dir, "previews/4/" LAYOUT_DIGEST_B ".avif.tmp", "converting");
+    layout_write(dir, "previews/-2/" LAYOUT_DIGEST_B ".gif", "animated");
+    layout_write(dir, "previews/-2/notes.txt", "not a preview");
+    layout_write(dir, "previews/x/" LAYOUT_DIGEST_A ".png", "not a game");
+
+    // Each preview once, over its caches
+    images_preview_files_t files;
+    images_preview_files_init(files);
+    images_previews_list(dir, files);
+    m_string_t list;
+    m_string_init(list);
+    for each(images_preview_file_t*, file, images_preview_files_t, files) {
+        m_string_cat_printf(list, "%d/%s,", (*file)->id, m_string_get_cstr((*file)->file));
+    }
+    CHECK_INT(images_preview_files_size(files), 3);
+    CHECK(m_string_search_cstr(list, "-2/" LAYOUT_DIGEST_B ".gif,") != M_STRING_FAILURE);
+    CHECK(m_string_search_cstr(list, "4/" LAYOUT_DIGEST_A ".png,") != M_STRING_FAILURE);
+    CHECK(m_string_search_cstr(list, "4/" LAYOUT_DIGEST_B ".astc.ktx2,") != M_STRING_FAILURE);
+
+    // Scanning a game's previews finds them the same way
+    m_string_list_t urls;
+    m_string_list_init(urls);
+    m_string_list_push_back_new(urls);
+    m_string_set_cstr(*m_string_list_back(urls), "https://a/1.png");
+    char digest[IMAGES_DIGEST_SIZE];
+    images_preview_digest("https://a/1.png", digest);
+    char name[96];
+    snprintf(name, sizeof(name), "previews/5/%s.bc7.ktx2", digest);
+    layout_write(dir, name, "cache");
+    snprintf(name, sizeof(name), "previews/5/%s.png", digest);
+    layout_write(dir, name, "preview");
+    images_previews_t previews;
+    images_previews_init(previews);
+    images_previews_scan(dir, 5, urls, previews);
+    snprintf(name, sizeof(name), "%s.png", digest);
+    CHECK_INT(images_previews_size(previews), 1);
+    CHECK(m_string_equal_cstr_p((*images_previews_get(previews, 0))->file, name));
+    images_previews_clear(previews);
+    m_string_list_clear(urls);
+
+    // Only the kept file of that preview is left
+    images_preview_keep_only(dir, 4, LAYOUT_DIGEST_A ".bc7.ktx2");
+    CHECK(!layout_exists(dir, "previews/4/" LAYOUT_DIGEST_A ".png"));
+    CHECK(layout_exists(dir, "previews/4/" LAYOUT_DIGEST_A ".bc7.ktx2"));
+    CHECK(layout_exists(dir, "previews/4/" LAYOUT_DIGEST_B ".astc.ktx2"));
+
+    m_string_clear(list);
+    images_preview_files_clear(files);
+    test_temp_dir_free(dir);
+}

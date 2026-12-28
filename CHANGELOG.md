@@ -6,6 +6,8 @@
 - Filter/add bar and settings search have a button to clear them (by @WillyJL)
 - A spinner next to the status text in the corner and next to preview images downloading in the More Info popup shows when something is in progress (by @WillyJL)
 - Status text in the corner shows when notifications are being checked (by @WillyJL)
+- Animated covers and preview images are converted to AVIF with AV1 by default, which takes several times less disk space (about 8x less for a sample of 100 GIFs) and loads a little faster than GIFs. Settings > Images > Anim compress can turn this off, or compress animations as textures instead (by @WillyJL)
+- Settings > Images > Compress previews also texture compresses still preview images (by @WillyJL)
 
 ### Updated:
 - Full rewrite in C, replacing the Python version (by @WillyJL):
@@ -43,6 +45,7 @@
 - Download speed of Donor DDL files is averaged over the last few seconds instead of the whole download (by @WillyJL)
 - Donor DDL downloads show the progress of verifying and extracting them (by @WillyJL)
 - A maximized window opens maximized again and goes back to its previous size when restored, instead of opening with a window as big as the screen (by @WillyJL)
+- With texture compression enabled, animated images are only texture compressed when Anim compress is set to Texture, and the Compress replace setting is renamed to Texture replace (by @WillyJL)
 - When choosing which executable to launch, they are colored like their play buttons, and Play in the right click menu of a single selected game is too (by @WillyJL)
 
 ### Fixed:

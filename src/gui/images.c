@@ -1,6 +1,7 @@
 #include "_images.h"
 
 #include "images/decode.h"
+#include "images/format.h"
 #include "images/layout.h"
 
 #define PFX "Gui"
@@ -75,7 +76,11 @@ struct gui_image_load_t {
     plat_path_t* cache;
     images_gpu_formats_t gpu;
     bool animated;
+    bool preview;
+    images_compress_settings_t compress;
     bool from_cache;
+    // What's left to compress, found by the worker
+    images_compress_kind_t compress_kind;
     gui_images_gifs_t* gifs;
     // Only used by the worker
     bool gif_slot;
@@ -275,18 +280,27 @@ static bool gui_images_load_frame(
     return true;
 }
 
-// The cache in the current format first, then a cache left alone by compress replace
+// The cache in the current format first, if images like this one are compressed as textures, then
+// a cache left alone by compress replace
 static void gui_images_load_work(job_t* job, void* ctx) {
     gui_image_load_t* load = ctx;
     gui_image_stream_t stream_ctx = {.job = job, .load = load};
     const images_stream_t stream = {.func = gui_images_load_frame, .ctx = &stream_ctx};
     images_frames_t info;
     const char* path = plat_path_cstr(load->path);
-    if(load->cache != NULL && plat_path_is_file(load->cache)) {
+    const bool animation = images_file_is_animation(path);
+    if(load->cache != NULL && plat_path_is_file(load->cache) &&
+       images_compress_texture(animation, load->preview, &load->compress)) {
         path = plat_path_cstr(load->cache);
         load->from_cache = true;
     } else if(images_is_cache(path)) {
         load->from_cache = true;
+    } else {
+        load->compress_kind = images_compress_kind(
+            plat_path_name(load->path),
+            animation,
+            load->preview,
+            &load->compress);
     }
     if(load->from_cache) {
         load->ok = images_decode_cache(
@@ -327,21 +341,26 @@ static void gui_images_load_free(gui_image_load_t* load) {
     free(load);
 }
 
-// Compress replace deletes the rest once the cache works, retroactively like Python. Covers shown
-// from the original are compressed first.
+// Compress replace deletes the rest once the cache works, retroactively like Python. Images shown
+// from the original are compressed first, previews too unlike Python.
 static void gui_images_loaded(gui_t* gui, gui_image_t* image, gui_image_load_t* load) {
-    // Previews aren't compressed like Python
-    if(image->preview > 0) return;
     const game_id_t id = image->id;
-    const settings_t* settings = gui->app->settings;
+    const char* name = plat_path_name(load->path);
     if(load->from_cache) {
-        if(settings->tex_compress_replace && load->cache != NULL &&
-           plat_path_is_file(load->cache) &&
-           strcmp(plat_path_name(load->path), plat_path_name(load->cache)) != 0) {
-            app_game_cover_keep_only(gui->app, id, plat_path_name(load->cache));
+        if(gui->app->settings->tex_compress_replace && load->cache != NULL &&
+           plat_path_is_file(load->cache) && strcmp(name, plat_path_name(load->cache)) != 0) {
+            if(load->preview) {
+                app_game_preview_keep_only(gui->app, id, name, plat_path_name(load->cache));
+            } else {
+                app_game_cover_keep_only(gui->app, id, plat_path_name(load->cache));
+            }
         }
-    } else if(settings->tex_compress != TEX_COMPRESS_DISABLED) {
-        app_images_compress_first(gui->app, id);
+    } else if(load->compress_kind != IMAGES_COMPRESS_NONE) {
+        if(load->preview) {
+            app_images_compress_preview_first(gui->app, id, name);
+        } else {
+            app_images_compress_first(gui->app, id);
+        }
     }
 }
 
@@ -404,16 +423,26 @@ static void gui_images_start_queued(gui_t* gui) {
             image->status = GUI_IMAGE_MISSING;
             continue;
         }
-        const tex_compress_t format = gui->app->settings->tex_compress;
+        const images_compress_settings_t compress = app_images_compress_settings(gui->app);
         gui_image_load_t* load = malloc(sizeof(gui_image_load_t));
         load->gui = gui;
         load->image = image;
         load->path = path;
-        load->cache = format != TEX_COMPRESS_DISABLED && image->preview == 0 ?
-                          app_game_cache_path(gui->app, image->id, format) :
-                          NULL;
+        load->preview = image->preview > 0;
+        load->compress = compress;
+        load->cache = NULL;
+        if(compress.tex != TEX_COMPRESS_DISABLED && !load->preview) {
+            load->cache = app_game_cache_path(gui->app, image->id, compress.tex);
+        } else if(compress.tex != TEX_COMPRESS_DISABLED) {
+            load->cache = app_game_preview_cache_path(
+                gui->app,
+                image->id,
+                image->preview - 1,
+                compress.tex);
+        }
         load->gpu = images->gpu;
         load->from_cache = false;
+        load->compress_kind = IMAGES_COMPRESS_NONE;
         load->animated = gui->app->settings->play_gifs;
         load->gifs = images->gifs;
         load->gifs->refs++;

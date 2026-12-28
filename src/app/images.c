@@ -68,6 +68,7 @@ void app_images_init(app_t* app) {
     app->images_compress = NULL;
     app->images_compress_scan = NULL;
     game_id_array_init(app->images_compress_queue);
+    images_preview_files_init(app->images_compress_previews);
     app_image_errors_init(app->images_compress_errors);
     app_previews_init(app);
     jobs_submit(app->jobs, app_images_load_work, app_images_load_done, app_images_job_init(app, 0));
@@ -76,6 +77,7 @@ void app_images_init(app_t* app) {
 void app_images_free(app_t* app) {
     app_previews_free(app);
     app_image_errors_clear(app->images_compress_errors);
+    images_preview_files_clear(app->images_compress_previews);
     game_id_array_clear(app->images_compress_queue);
     app_image_versions_clear(app->images_versions);
     game_id_set_clear(app->images_touched);

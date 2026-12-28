@@ -339,6 +339,74 @@ void images_keep_only(plat_path_t* images_dir, game_id_t id, const char* keep) {
     plat_path_free(dir);
 }
 
+bool images_compress_texture(
+    bool animation,
+    bool preview,
+    const images_compress_settings_t* settings) {
+    if(settings->tex == TEX_COMPRESS_DISABLED) return false;
+    if(animation) return settings->anim == ANIM_COMPRESS_TEXTURE;
+    return !preview || settings->tex_previews;
+}
+
+images_compress_kind_t images_compress_kind(
+    const char* name,
+    bool animation,
+    bool preview,
+    const images_compress_settings_t* settings) {
+    if(images_is_cache(name) || (preview && images_is_python_cache(name))) {
+        return IMAGES_COMPRESS_NONE;
+    }
+    // Python's caches are only converted to the current format
+    if(animation && !images_is_python_cache(name)) {
+        if(settings->anim == ANIM_COMPRESS_AV1) {
+            return images_ends_with(name, ".avif") ? IMAGES_COMPRESS_NONE : IMAGES_COMPRESS_AV1;
+        }
+        return images_compress_texture(true, preview, settings) ? IMAGES_COMPRESS_TEXTURE :
+                                                                  IMAGES_COMPRESS_NONE;
+    }
+    return images_compress_texture(false, preview, settings) ? IMAGES_COMPRESS_TEXTURE :
+                                                               IMAGES_COMPRESS_NONE;
+}
+
+// Up to the first dot, the id of covers and the digest of previews
+static size_t images_stem_size(const char* name) {
+    const char* dot = strchr(name, '.');
+    return dot != NULL ? (size_t)(dot - name) : strlen(name);
+}
+
+void images_av1_name(const char* name, m_string_ptr out) {
+    m_string_printf(out, "%.*s.avif", (int)images_stem_size(name), name);
+}
+
+void images_preview_cache_name(const char* file, tex_compress_t format, m_string_ptr out) {
+    m_string_printf(
+        out,
+        "%.*s.%s" IMAGES_CACHE_SUFFIX,
+        (int)images_stem_size(file),
+        file,
+        format == TEX_COMPRESS_BC7 ? "bc7" : "astc");
+}
+
+void images_preview_keep_only(plat_path_t* images_dir, game_id_t id, const char* keep) {
+    plat_path_t* dir = images_previews_dir(images_dir, id);
+    const size_t stem = images_stem_size(keep);
+    m_string_list_t names;
+    m_string_list_init(names);
+    images_list_files(dir, names);
+    for each(m_string_t*, name, m_string_list_t, names) {
+        const char* cstr = m_string_get_cstr(*name);
+        if(strcmp(cstr, keep) == 0 || strncmp(cstr, keep, stem) != 0 || cstr[stem] != '.') {
+            continue;
+        }
+        plat_path_t* path = plat_path_dup(dir);
+        plat_path_join(path, cstr);
+        images_remove(path);
+        plat_path_free(path);
+    }
+    m_string_list_clear(names);
+    plat_path_free(dir);
+}
+
 void images_preview_digest(const char* url, char out[IMAGES_DIGEST_SIZE]) {
     uint8_t hash[WC_SHA_DIGEST_SIZE];
     plat_assert(wc_ShaHash((const uint8_t*)url, (word32)strlen(url), hash) == 0);
@@ -403,11 +471,13 @@ void images_previews_scan(
         if(!images_is_web_url(m_string_get_cstr(*url))) continue;
         images_preview_t* preview = images_previews_push_new(out);
         m_string_set((*preview)->url, *url);
+        // The preview over its caches, which are found by name when loading
         for each(m_string_t*, name, m_string_list_t, names) {
             const char* cstr = m_string_get_cstr(*name);
-            if(images_is_digest(cstr) && strncmp(cstr, digest_cstr, IMAGES_DIGEST_SIZE - 1) == 0) {
+            if(images_is_digest(cstr) && strncmp(cstr, digest_cstr, IMAGES_DIGEST_SIZE - 1) == 0 &&
+               (m_string_empty_p((*preview)->file) ||
+                images_is_cache(m_string_get_cstr((*preview)->file)))) {
                 m_string_set((*preview)->file, *name);
-                break;
             }
         }
     }
@@ -442,4 +512,51 @@ bool images_preview_save(
     m_string_clear(temp);
     plat_path_free(path);
     return written;
+}
+
+void images_previews_list(plat_path_t* images_dir, images_preview_files_t out) {
+    images_preview_files_reset(out);
+    plat_path_t* previews_dir = plat_path_dup(images_dir);
+    plat_path_join(previews_dir, "previews");
+    m_string_list_t dirs;
+    m_string_list_init(dirs);
+    images_list(previews_dir, SDL_PATHTYPE_DIRECTORY, dirs);
+    m_string_list_t names;
+    m_string_list_init(names);
+    for each(m_string_t*, dir_name, m_string_list_t, dirs) {
+        char* end;
+        const long long id = strtoll(m_string_get_cstr(*dir_name), &end, 10);
+        if(*end != '\0' || end == m_string_get_cstr(*dir_name) || id < INT32_MIN ||
+           id > INT32_MAX) {
+            continue;
+        }
+        plat_path_t* dir = plat_path_dup(previews_dir);
+        plat_path_join(dir, m_string_get_cstr(*dir_name));
+        m_string_list_reset(names);
+        images_list_files(dir, names);
+        plat_path_free(dir);
+        const size_t first = images_preview_files_size(out);
+        for each(m_string_t*, name, m_string_list_t, names) {
+            const char* cstr = m_string_get_cstr(*name);
+            if(!images_is_digest(cstr) || images_ends_with(cstr, IMAGES_TEMP_SUFFIX)) continue;
+            // Like scanning a game's previews, the preview over its caches
+            images_preview_file_t* same = NULL;
+            for(size_t i = first; i < images_preview_files_size(out); i++) {
+                images_preview_file_t* other = images_preview_files_get(out, i);
+                if(strncmp(m_string_get_cstr((*other)->file), cstr, IMAGES_DIGEST_SIZE - 1) == 0) {
+                    same = other;
+                }
+            }
+            if(same == NULL) {
+                same = images_preview_files_push_new(out);
+                (*same)->id = (game_id_t)id;
+            } else if(!images_is_cache(m_string_get_cstr((*same)->file))) {
+                continue;
+            }
+            m_string_set((*same)->file, *name);
+        }
+    }
+    m_string_list_clear(names);
+    m_string_list_clear(dirs);
+    plat_path_free(previews_dir);
 }

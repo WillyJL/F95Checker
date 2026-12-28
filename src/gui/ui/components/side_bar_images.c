@@ -1,6 +1,12 @@
 #include "_side_bar.h"
 #include "gui/images.h"
 
+// Caches and what's compressed change with these, which apply to images loaded from then on
+static void gui_ui_side_bar_compress_changed(gui_t* gui) {
+    gui_images_reload_all(gui);
+    app_images_compress_all(gui->app);
+}
+
 static void gui_ui_side_bar_tex_compress(gui_t* gui) {
     static const char* names[] = {
         [TEX_COMPRESS_DISABLED] = "Disabled",
@@ -11,10 +17,45 @@ static void gui_ui_side_bar_tex_compress(gui_t* gui) {
     int32_t current = settings->tex_compress - TEX_COMPRESS_DISABLED;
     if(ImGui_ComboChar("###tex_compress", &current, &names[TEX_COMPRESS_DISABLED], 3)) {
         settings->tex_compress = (tex_compress_t)(current + TEX_COMPRESS_DISABLED);
+        // Animations can't stay compressed as textures without them
+        if(settings->tex_compress == TEX_COMPRESS_DISABLED &&
+           settings->anim_compress == ANIM_COMPRESS_TEXTURE) {
+            settings->anim_compress = ANIM_COMPRESS_AV1;
+            app_setting_changed(gui->app, DB_SETTINGS_COLUMN_anim_compress);
+        }
         app_setting_changed(gui->app, DB_SETTINGS_COLUMN_tex_compress);
-        gui_images_reload_all(gui);
-        app_images_compress_all(gui->app);
+        gui_ui_side_bar_compress_changed(gui);
     }
+}
+
+// Texture can only be picked while texture compression is enabled
+static void gui_ui_side_bar_anim_compress(gui_t* gui) {
+    static const char* names[] = {
+        [ANIM_COMPRESS_DISABLED] = "Disabled",
+        [ANIM_COMPRESS_AV1] = "AV1",
+        [ANIM_COMPRESS_TEXTURE] = "Texture",
+    };
+    settings_t* settings = gui->app->settings;
+    if(!ImGui_BeginCombo("###anim_compress", names[settings->anim_compress], 0)) return;
+    for(anim_compress_t i = ANIM_COMPRESS_DISABLED; i <= ANIM_COMPRESS_TEXTURE; i++) {
+        const bool disabled = i == ANIM_COMPRESS_TEXTURE &&
+                              settings->tex_compress == TEX_COMPRESS_DISABLED;
+        const bool selected = settings->anim_compress == i;
+        if(ImGui_SelectableEx(
+               names[i],
+               selected,
+               disabled ? ImGuiSelectableFlags_Disabled : 0,
+               (ImVec2){0, 0}) &&
+           !selected) {
+            settings->anim_compress = i;
+            app_setting_changed(gui->app, DB_SETTINGS_COLUMN_anim_compress);
+            gui_ui_side_bar_compress_changed(gui);
+        }
+        if(selected) {
+            ImGui_SetItemDefaultFocus();
+        }
+    }
+    ImGui_EndCombo();
 }
 
 static bool gui_ui_side_bar_tex_compress_native(gui_t* gui) {
@@ -160,6 +201,26 @@ static const side_bar_row_t rows[] = {
     },
     {
         .type = SIDE_BAR_ROW_CUSTOM,
+        .label = "Anim compress:",
+        .tooltip = "How animated images like GIFs are compressed, covers and previews alike. "
+                   "Default is AV1.\n"
+                   "\n"
+                   "AV1:\n"
+                   "Animations are converted to AVIF with AV1 and the originals are removed. They "
+                   "take several times less disk space and load faster than GIFs, with little "
+                   "loss in visual quality.\n"
+                   "Texture:\n"
+                   "Animations are also converted to AVIF, then compressed with Tex compress like "
+                   "still images, so they load much faster and take less VRAM at the cost of more "
+                   "disk space. Only available while Tex compress is enabled.\n"
+                   "\n"
+                   "Animations already converted to AVIF stay that way when this is changed. "
+                   "Switching to Texture later compresses them from the AVIF, which loses a bit "
+                   "more quality than compressing the original would have.",
+        .draw = gui_ui_side_bar_anim_compress,
+    },
+    {
+        .type = SIDE_BAR_ROW_CUSTOM,
         .label = "Tex compress:",
         .tooltip =
             "Compress textures to ASTC (6x6) or BC7, stored with Basis Universal supercompression. "
@@ -177,6 +238,9 @@ static const side_bar_row_t rows[] = {
             "+ more likely to decrease VRAM usage than ASTC\n"
             "Visual quality tends to be equivalent.\n"
             "\n"
+            "Still cover images are compressed, animated ones only when Anim compress is set to "
+            "Texture, and preview images only with Compress previews.\n"
+            "\n"
             "Images are compressed in background, all game cover images will be compressed, the "
             "ones being shown first. Compressing takes time, especially so for GIFs. However, "
             "F95Checker remains fully usable while compressing, uncompressed images are displayed "
@@ -187,7 +251,7 @@ static const side_bar_row_t rows[] = {
             "Due to all cover images being compressed in background, comparing VRAM and space "
             "usage on a small sample size might be tricky. Generally speaking, your best bet is BC7. "
             "If you really want to compare but have more than 50-100 games, you can try:\n"
-            "- Disable Startup > Refresh at start, disable Images > Compress Replace\n"
+            "- Disable Startup > Refresh at start, disable Images > Texture replace\n"
             "- Close F95Checker\n"
             "- Rename your F95Checker images directory to images.bak\n"
             "- Open F95Checker\n"
@@ -207,9 +271,18 @@ static const side_bar_row_t rows[] = {
         .hidden = gui_ui_side_bar_tex_compress_native,
     },
     {
+        SIDE_BAR_SETTING(SIDE_BAR_ROW_CHECKBOX, tex_compress_previews),
+        .action = gui_ui_side_bar_compress_changed,
+        .label = "Compress previews:",
+        .tooltip = "Also compress still preview images with Tex compress, so they load faster, at "
+                   "the cost of more disk space. Animated previews follow Anim compress either "
+                   "way. Default is off.",
+        .disabled = gui_ui_side_bar_no_tex_compress,
+    },
+    {
         SIDE_BAR_SETTING(SIDE_BAR_ROW_CHECKBOX, tex_compress_replace),
         .action = gui_ui_side_bar_images_reload,
-        .label = "Compress replace:",
+        .label = "Texture replace:",
         .tooltip = "Remove original images after texture compression. Enabling this is "
                    "retro-active: it will delete source images for ones already compressed. Not "
                    "enabling this option means roughly double disk space usage due to duplicate "

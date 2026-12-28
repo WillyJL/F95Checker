@@ -147,10 +147,11 @@ typedef struct app_t {
     net_limit_t* images_attachments_limit;
     app_image_versions_t images_versions;
     uint32_t images_next_version;
-    // Texture compression of covers, one at a time in the background like Python
+    // Compression of covers then previews, one at a time in the background like Python
     app_compress_t* images_compress;
     app_compress_scan_t* images_compress_scan;
     game_id_array_t images_compress_queue;
+    images_preview_files_t images_compress_previews;
     app_image_errors_t images_compress_errors;
     // Of the games whose previews are shown
     app_previews_dict_t images_previews;
@@ -265,11 +266,15 @@ void app_game_cover_keep_only(app_t* app, game_id_t id, const char* name);
 // Why it couldn't be compressed, NULL if it could. Shown in place of the cover like Python.
 const char* app_game_cover_error(app_t* app, game_id_t id);
 
-// Queues every cover without a cache in the current format, after it changes
+// What compressing images does with the current settings
+images_compress_settings_t app_images_compress_settings(app_t* app);
+// Queues every cover and preview left to compress with the current settings, after they change
 void app_images_compress_all(app_t* app);
 // Moves it to the front of the queue, for covers being shown
 void app_images_compress_first(app_t* app, game_id_t id);
-// Covers left to compress, 0 if none
+// Same for a preview by its file name, which is queued if it isn't yet
+void app_images_compress_preview_first(app_t* app, game_id_t id, const char* file);
+// Covers and previews left to compress, 0 if none
 size_t app_images_compressing(app_t* app);
 
 typedef struct {
@@ -305,6 +310,15 @@ void app_previews_unload(app_t* app, game_id_t id);
 const app_previews_t* app_game_previews(app_t* app, game_id_t id);
 // NULL unless downloaded, caller frees it
 plat_path_t* app_game_preview_path(app_t* app, game_id_t id, size_t index);
+// Where the texture compressed cache of a downloaded preview is or would be, NULL unless
+// downloaded, caller frees it
+plat_path_t* app_game_preview_cache_path(
+    app_t* app,
+    game_id_t id,
+    size_t index,
+    tex_compress_t format);
+// Deletes the other files of a downloaded preview, which is then shown from keep
+void app_game_preview_keep_only(app_t* app, game_id_t id, const char* file, const char* keep);
 
 // What's running in the background, like Python's text in place of the watermark. False with
 // nothing to show.
