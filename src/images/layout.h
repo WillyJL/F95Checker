@@ -51,9 +51,12 @@ bool images_is_python_cache(const char* name);
 // Deletes every file of the cover but keep, for compress replace
 void images_keep_only(plat_path_t* images_dir, game_id_t id, const char* keep);
 
+// Texture compression is in the tex format, which can disable it for all
 typedef struct {
-    anim_compress_t anim;
+    anim_compress_t anim_covers;
+    anim_compress_t anim_previews;
     tex_compress_t tex;
+    bool tex_covers;
     bool tex_previews;
 } images_compress_settings_t;
 
@@ -65,8 +68,8 @@ typedef enum : uint8_t {
     IMAGES_COMPRESS_TEXTURE,
 } images_compress_kind_t;
 
-// Whether its texture cache is used: animations only when they're compressed as textures, still
-// previews only when enabled for them
+// Whether its texture cache is used, animations as set for them and still images as enabled for
+// covers or previews
 bool images_compress_texture(
     bool animation,
     bool preview,

@@ -610,7 +610,7 @@ TEST(cover_av1) {
     fixture_t f;
     fixture_init(&f);
     fixture_wait_jobs(&f);
-    CHECK_INT(f.app->settings->anim_compress, ANIM_COMPRESS_AV1);
+    CHECK_INT(f.app->settings->anim_compress_covers, ANIM_COMPRESS_AV1);
     game_t* game = app_game_create(f.app, 3);
     game_t* still = app_game_create(f.app, 4);
 
@@ -628,20 +628,27 @@ TEST(cover_av1) {
     CHECK(fixture_cover_is(&f, 4, "4.png"));
     CHECK_INT(app_images_compressing(f.app), 0);
 
-    // Animations don't get texture caches unless they're compressed as textures too
+    // Still covers only get texture caches when enabled for them
     f.app->settings->tex_compress = TEX_COMPRESS_BC7;
+    f.app->settings->tex_compress_covers = false;
+    app_images_compress_all(f.app);
+    fixture_wait_jobs(&f);
+    CHECK(!fixture_image_exists(&f, "4/4.bc7.ktx2"));
+    f.app->settings->tex_compress_covers = true;
+
+    // Animations don't get texture caches unless they're compressed as textures too
     app_images_compress_all(f.app);
     fixture_wait_jobs(&f);
     CHECK(!fixture_image_exists(&f, "3/3.bc7.ktx2"));
     CHECK(fixture_image_exists(&f, "4/4.bc7.ktx2"));
-    f.app->settings->anim_compress = ANIM_COMPRESS_TEXTURE;
+    f.app->settings->anim_compress_covers = ANIM_COMPRESS_TEXTURE;
     app_images_compress_all(f.app);
     fixture_wait_jobs(&f);
     CHECK(fixture_image_exists(&f, "3/3.bc7.ktx2"));
     CHECK(fixture_cover_is(&f, 3, "3.avif"));
 
     // Single frame GIFs become still AVIFs, which get a cache like other still images
-    f.app->settings->anim_compress = ANIM_COMPRESS_AV1;
+    f.app->settings->anim_compress_covers = ANIM_COMPRESS_AV1;
     CHECK(fixture_set_sample_cover(&f, game, "palette.gif"));
     fixture_wait_jobs(&f);
     CHECK(fixture_cover_is(&f, 3, "3.avif"));
@@ -649,7 +656,7 @@ TEST(cover_av1) {
     CHECK(fixture_image_exists(&f, "3/3.bc7.ktx2"));
 
     // Left alone when disabled
-    f.app->settings->anim_compress = ANIM_COMPRESS_DISABLED;
+    f.app->settings->anim_compress_covers = ANIM_COMPRESS_DISABLED;
     f.app->settings->tex_compress = TEX_COMPRESS_DISABLED;
     CHECK(fixture_set_sample_cover(&f, game, "rgbrgb.gif"));
     fixture_wait_jobs(&f);
@@ -709,13 +716,31 @@ TEST(preview_compress) {
     CHECK(fixture_preview_exists(&f, 5, png_file, ".bc7.ktx2"));
     CHECK(!fixture_preview_exists(&f, 5, gif_file, ".bc7.ktx2"));
 
-    // Animated ones only follow animation compression
+    // Animated ones follow their own animation compression, not the one of covers
     f.app->settings->tex_compress_previews = false;
-    f.app->settings->anim_compress = ANIM_COMPRESS_TEXTURE;
+    f.app->settings->anim_compress_covers = ANIM_COMPRESS_TEXTURE;
+    app_images_compress_all(f.app);
+    fixture_wait_jobs(&f);
+    CHECK(!fixture_preview_exists(&f, 5, gif_file, ".bc7.ktx2"));
+    f.app->settings->anim_compress_covers = ANIM_COMPRESS_AV1;
+    f.app->settings->anim_compress_previews = ANIM_COMPRESS_TEXTURE;
     app_images_compress_all(f.app);
     fixture_wait_jobs(&f);
     CHECK(fixture_preview_exists(&f, 5, gif_file, ".bc7.ktx2"));
-    f.app->settings->anim_compress = ANIM_COMPRESS_AV1;
+    CHECK(!fixture_preview_exists(&f, 5, png_file, ".bc7.ktx2.tmp"));
+    f.app->settings->anim_compress_previews = ANIM_COMPRESS_AV1;
+
+    // Preview GIFs stay as they are when their animations aren't compressed
+    m_string_t kept;
+    m_string_init(kept);
+    f.app->settings->anim_compress_previews = ANIM_COMPRESS_DISABLED;
+    fixture_sample_preview(&f, 7, "rgbrgb.gif", kept);
+    app_images_compress_all(f.app);
+    fixture_wait_jobs(&f);
+    CHECK(fixture_preview_exists(&f, 7, m_string_get_cstr(kept), ".gif"));
+    CHECK(!fixture_preview_exists(&f, 7, m_string_get_cstr(kept), ".avif"));
+    m_string_clear(kept);
+    f.app->settings->anim_compress_previews = ANIM_COMPRESS_AV1;
 
     // Downloaded ones are compressed right away
     m_string_t later;

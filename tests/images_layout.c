@@ -324,8 +324,10 @@ TEST(animation) {
 
 TEST(compress_kind) {
     images_compress_settings_t s = {
-        .anim = ANIM_COMPRESS_AV1,
+        .anim_covers = ANIM_COMPRESS_AV1,
+        .anim_previews = ANIM_COMPRESS_AV1,
         .tex = TEX_COMPRESS_DISABLED,
+        .tex_covers = true,
     };
     // AV1 without texture compression, only for animations that aren't AVIF yet
     CHECK_INT(images_compress_kind("1.gif", true, false, &s), IMAGES_COMPRESS_AV1);
@@ -341,27 +343,39 @@ TEST(compress_kind) {
     CHECK_INT(images_compress_kind("1.avif", true, false, &s), IMAGES_COMPRESS_NONE);
     s.tex_previews = true;
     CHECK_INT(images_compress_kind("ab.png", false, true, &s), IMAGES_COMPRESS_TEXTURE);
+    s.tex_covers = false;
+    CHECK_INT(images_compress_kind("1.png", false, false, &s), IMAGES_COMPRESS_NONE);
+    CHECK_INT(images_compress_kind("ab.png", false, true, &s), IMAGES_COMPRESS_TEXTURE);
 
-    // Animations as textures too
-    s.anim = ANIM_COMPRESS_TEXTURE;
+    // Animations of covers and previews each as set for them
+    s.anim_covers = ANIM_COMPRESS_TEXTURE;
     CHECK_INT(images_compress_kind("1.gif", true, false, &s), IMAGES_COMPRESS_TEXTURE);
     CHECK_INT(images_compress_kind("1.avif", true, false, &s), IMAGES_COMPRESS_TEXTURE);
-    CHECK_INT(images_compress_kind("ab.gif", true, true, &s), IMAGES_COMPRESS_TEXTURE);
-    // Animated previews follow animation compression alone
+    CHECK_INT(images_compress_kind("ab.gif", true, true, &s), IMAGES_COMPRESS_AV1);
+    s.anim_previews = ANIM_COMPRESS_DISABLED;
+    CHECK_INT(images_compress_kind("ab.gif", true, true, &s), IMAGES_COMPRESS_NONE);
+    s.anim_previews = ANIM_COMPRESS_TEXTURE;
     s.tex_previews = false;
     CHECK_INT(images_compress_kind("ab.gif", true, true, &s), IMAGES_COMPRESS_TEXTURE);
     CHECK_INT(images_compress_kind("ab.png", false, true, &s), IMAGES_COMPRESS_NONE);
+    s.anim_covers = ANIM_COMPRESS_AV1;
+    CHECK_INT(images_compress_kind("1.gif", true, false, &s), IMAGES_COMPRESS_AV1);
+    CHECK_INT(images_compress_kind("ab.avif", true, true, &s), IMAGES_COMPRESS_TEXTURE);
+    // Never as textures while texture compression is disabled
     s.tex = TEX_COMPRESS_DISABLED;
-    CHECK_INT(images_compress_kind("1.gif", true, false, &s), IMAGES_COMPRESS_NONE);
+    s.tex_covers = true;
+    CHECK_INT(images_compress_kind("ab.gif", true, true, &s), IMAGES_COMPRESS_NONE);
+    CHECK_INT(images_compress_kind("1.png", false, false, &s), IMAGES_COMPRESS_NONE);
 
     // Neither
-    s.anim = ANIM_COMPRESS_DISABLED;
+    s.anim_covers = ANIM_COMPRESS_DISABLED;
     s.tex = TEX_COMPRESS_ASTC;
     CHECK_INT(images_compress_kind("1.gif", true, false, &s), IMAGES_COMPRESS_NONE);
     CHECK_INT(images_compress_kind("1.png", false, false, &s), IMAGES_COMPRESS_TEXTURE);
 
     // Caches have nothing to compress from, Python's are converted for covers only
-    s.anim = ANIM_COMPRESS_AV1;
+    s.anim_covers = ANIM_COMPRESS_AV1;
+    s.anim_previews = ANIM_COMPRESS_AV1;
     CHECK_INT(images_compress_kind("1.bc7.ktx2", false, false, &s), IMAGES_COMPRESS_NONE);
     CHECK_INT(images_compress_kind("ab.bc7.ktx2", true, true, &s), IMAGES_COMPRESS_NONE);
     CHECK_INT(images_compress_kind("1.bc7.ktx.zst", false, false, &s), IMAGES_COMPRESS_TEXTURE);

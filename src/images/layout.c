@@ -344,8 +344,11 @@ bool images_compress_texture(
     bool preview,
     const images_compress_settings_t* settings) {
     if(settings->tex == TEX_COMPRESS_DISABLED) return false;
-    if(animation) return settings->anim == ANIM_COMPRESS_TEXTURE;
-    return !preview || settings->tex_previews;
+    if(animation) {
+        return (preview ? settings->anim_previews : settings->anim_covers) ==
+               ANIM_COMPRESS_TEXTURE;
+    }
+    return preview ? settings->tex_previews : settings->tex_covers;
 }
 
 images_compress_kind_t images_compress_kind(
@@ -358,7 +361,8 @@ images_compress_kind_t images_compress_kind(
     }
     // Python's caches are only converted to the current format
     if(animation && !images_is_python_cache(name)) {
-        if(settings->anim == ANIM_COMPRESS_AV1) {
+        const anim_compress_t anim = preview ? settings->anim_previews : settings->anim_covers;
+        if(anim == ANIM_COMPRESS_AV1) {
             return images_ends_with(name, ".avif") ? IMAGES_COMPRESS_NONE : IMAGES_COMPRESS_AV1;
         }
         return images_compress_texture(true, preview, settings) ? IMAGES_COMPRESS_TEXTURE :

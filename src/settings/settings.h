@@ -20,7 +20,8 @@
 
 typedef struct {
     // FIXME: update from python version
-    anim_compress_t anim_compress;
+    anim_compress_t anim_compress_covers;
+    anim_compress_t anim_compress_previews;
     bool app_beta_updates;
     bool background_on_close;
     int32_t bg_notifs_interval;
@@ -102,7 +103,8 @@ typedef struct {
     bool table_header_outside_list;
     tag_highlight_t tags_highlights[_GAME_TAG_MAX];
     tex_compress_t tex_compress;
-    // Not in Python, which never compresses previews
+    // Not in Python, which always compresses covers and never previews
+    bool tex_compress_covers;
     bool tex_compress_previews;
     bool tex_compress_replace;
     m_string_t timestamp_format;

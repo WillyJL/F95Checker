@@ -41,8 +41,10 @@ struct app_compress_scan_t {
 
 images_compress_settings_t app_images_compress_settings(app_t* app) {
     return (images_compress_settings_t){
-        .anim = app->settings->anim_compress,
+        .anim_covers = app->settings->anim_compress_covers,
+        .anim_previews = app->settings->anim_compress_previews,
         .tex = app->settings->tex_compress,
+        .tex_covers = app->settings->tex_compress_covers,
         .tex_previews = app->settings->tex_compress_previews,
     };
 }
@@ -50,12 +52,19 @@ images_compress_settings_t app_images_compress_settings(app_t* app) {
 static bool app_compress_settings_equal(
     const images_compress_settings_t* a,
     const images_compress_settings_t* b) {
-    return a->anim == b->anim && a->tex == b->tex && a->tex_previews == b->tex_previews;
+    return a->anim_covers == b->anim_covers && a->anim_previews == b->anim_previews &&
+           a->tex == b->tex && a->tex_covers == b->tex_covers &&
+           a->tex_previews == b->tex_previews;
 }
 
 // Nothing to ever compress with these settings
 static bool app_compress_disabled(const images_compress_settings_t* settings) {
-    return settings->anim != ANIM_COMPRESS_AV1 && settings->tex == TEX_COMPRESS_DISABLED;
+    return settings->anim_covers != ANIM_COMPRESS_AV1 &&
+           settings->anim_previews != ANIM_COMPRESS_AV1 &&
+           (settings->tex == TEX_COMPRESS_DISABLED ||
+            (!settings->tex_covers && !settings->tex_previews &&
+             settings->anim_covers != ANIM_COMPRESS_TEXTURE &&
+             settings->anim_previews != ANIM_COMPRESS_TEXTURE));
 }
 
 // Only reading the start of AVIFs, GIFs are animations by name and other formats never are
@@ -203,7 +212,8 @@ static void app_compress_cover_done(app_t* app, const app_compress_t* compress) 
     if(compress->kind == IMAGES_COMPRESS_AV1) {
         // Replaces the original and its caches, then gets a cache itself if it's still
         app_game_cover_keep_only(app, id, name);
-        if(app->settings->tex_compress != TEX_COMPRESS_DISABLED) {
+        if(app->settings->tex_compress != TEX_COMPRESS_DISABLED &&
+           app->settings->tex_compress_covers) {
             game_id_array_push_at(app->images_compress_queue, 0, id);
         }
     } else if(images_is_python_cache(plat_path_name(compress->source))) {

@@ -18,10 +18,15 @@ static void gui_ui_side_bar_tex_compress(gui_t* gui) {
     if(ImGui_ComboChar("###tex_compress", &current, &names[TEX_COMPRESS_DISABLED], 3)) {
         settings->tex_compress = (tex_compress_t)(current + TEX_COMPRESS_DISABLED);
         // Animations can't stay compressed as textures without them
-        if(settings->tex_compress == TEX_COMPRESS_DISABLED &&
-           settings->anim_compress == ANIM_COMPRESS_TEXTURE) {
-            settings->anim_compress = ANIM_COMPRESS_AV1;
-            app_setting_changed(gui->app, DB_SETTINGS_COLUMN_anim_compress);
+        if(settings->tex_compress == TEX_COMPRESS_DISABLED) {
+            if(settings->anim_compress_covers == ANIM_COMPRESS_TEXTURE) {
+                settings->anim_compress_covers = ANIM_COMPRESS_AV1;
+                app_setting_changed(gui->app, DB_SETTINGS_COLUMN_anim_compress_covers);
+            }
+            if(settings->anim_compress_previews == ANIM_COMPRESS_TEXTURE) {
+                settings->anim_compress_previews = ANIM_COMPRESS_AV1;
+                app_setting_changed(gui->app, DB_SETTINGS_COLUMN_anim_compress_previews);
+            }
         }
         app_setting_changed(gui->app, DB_SETTINGS_COLUMN_tex_compress);
         gui_ui_side_bar_compress_changed(gui);
@@ -29,26 +34,30 @@ static void gui_ui_side_bar_tex_compress(gui_t* gui) {
 }
 
 // Texture can only be picked while texture compression is enabled
-static void gui_ui_side_bar_anim_compress(gui_t* gui) {
+static void gui_ui_side_bar_anim_compress(
+    gui_t* gui,
+    const char* id,
+    anim_compress_t* value,
+    db_settings_column_t column) {
     static const char* names[] = {
-        [ANIM_COMPRESS_DISABLED] = "Disabled",
+        [ANIM_COMPRESS_DISABLED] = "Original",
         [ANIM_COMPRESS_AV1] = "AV1",
         [ANIM_COMPRESS_TEXTURE] = "Texture",
     };
-    settings_t* settings = gui->app->settings;
-    if(!ImGui_BeginCombo("###anim_compress", names[settings->anim_compress], 0)) return;
+    const bool tex = gui->app->settings->tex_compress != TEX_COMPRESS_DISABLED;
+    ImGui_SetNextItemWidth(-FLT_MIN);
+    if(!ImGui_BeginCombo(id, names[*value], 0)) return;
     for(anim_compress_t i = ANIM_COMPRESS_DISABLED; i <= ANIM_COMPRESS_TEXTURE; i++) {
-        const bool disabled = i == ANIM_COMPRESS_TEXTURE &&
-                              settings->tex_compress == TEX_COMPRESS_DISABLED;
-        const bool selected = settings->anim_compress == i;
+        const bool disabled = i == ANIM_COMPRESS_TEXTURE && !tex;
+        const bool selected = *value == i;
         if(ImGui_SelectableEx(
                names[i],
                selected,
                disabled ? ImGuiSelectableFlags_Disabled : 0,
                (ImVec2){0, 0}) &&
            !selected) {
-            settings->anim_compress = i;
-            app_setting_changed(gui->app, DB_SETTINGS_COLUMN_anim_compress);
+            *value = i;
+            app_setting_changed(gui->app, column);
             gui_ui_side_bar_compress_changed(gui);
         }
         if(selected) {
@@ -56,6 +65,98 @@ static void gui_ui_side_bar_anim_compress(gui_t* gui) {
         }
     }
     ImGui_EndCombo();
+}
+
+// Shown as original while texture compression is disabled, as it is then
+static void gui_ui_side_bar_tex_compress_target(
+    gui_t* gui,
+    const char* id,
+    bool* value,
+    db_settings_column_t column) {
+    static const char* names[] = {"Original", "Texture"};
+    const bool tex = gui->app->settings->tex_compress != TEX_COMPRESS_DISABLED;
+    int32_t current = tex && *value;
+    ImGui_BeginDisabled(!tex);
+    ImGui_SetNextItemWidth(-FLT_MIN);
+    if(ImGui_ComboChar(id, &current, names, ARRAY_LEN(names))) {
+        *value = current;
+        app_setting_changed(gui->app, column);
+        gui_ui_side_bar_compress_changed(gui);
+    }
+    ImGui_EndDisabled();
+}
+
+#define SIDE_BAR_COMPRESS_TOOLTIP                                                                   \
+    "How images are compressed, separately for covers and preview images, and for still and "       \
+    "animated ones.\n"                                                                              \
+    "\n"                                                                                            \
+    "Original:\n"                                                                                   \
+    "Images are kept as they are downloaded.\n"                                                     \
+    "AV1:\n"                                                                                        \
+    "Animations are converted to AVIF with AV1 and the originals are removed. They take several "   \
+    "times less disk space and load faster than GIFs, with little loss in visual quality. This is " \
+    "the default for animations.\n"                                                                 \
+    "Texture:\n"                                                                                    \
+    "Images are compressed in the Tex compress format, so they load much faster and take less "     \
+    "VRAM, at the cost of more disk space for the compressed copies. Only available while Tex "     \
+    "compress is enabled.\n"                                                                        \
+    "\n"                                                                                            \
+    "Animations already converted to AVIF stay that way when this is changed. Compressing them as " \
+    "textures later starts from the AVIF, which loses a bit more quality than compressing the "     \
+    "original would have."
+
+// Covers and previews in rows, still and animated images in columns
+static void gui_ui_side_bar_compress_grid(gui_t* gui) {
+    settings_t* settings = gui->app->settings;
+    if(!ImGui_BeginTable("###compress", 3, ImGuiTableFlags_None)) return;
+    const float32_t width = gui_ui_size(gui, 75.0f);
+    ImGui_TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
+    ImGui_TableSetupColumnEx("", ImGuiTableColumnFlags_WidthFixed, width, 0);
+    ImGui_TableSetupColumnEx("", ImGuiTableColumnFlags_WidthFixed, width, 0);
+
+    ImGui_TableNextRow();
+    ImGui_TableNextColumn();
+    gui_ui_hover_text(gui, SIDE_BAR_COMPRESS_TOOLTIP, "(?)", false);
+    ImGui_TableNextColumn();
+    ImGui_TextUnformatted("Stills");
+    ImGui_TableNextColumn();
+    ImGui_TextUnformatted("Animations");
+
+    ImGui_TableNextRow();
+    ImGui_TableNextColumn();
+    ImGui_AlignTextToFramePadding();
+    ImGui_TextUnformatted("Covers:");
+    ImGui_TableNextColumn();
+    gui_ui_side_bar_tex_compress_target(
+        gui,
+        "###tex_compress_covers",
+        &settings->tex_compress_covers,
+        DB_SETTINGS_COLUMN_tex_compress_covers);
+    ImGui_TableNextColumn();
+    gui_ui_side_bar_anim_compress(
+        gui,
+        "###anim_compress_covers",
+        &settings->anim_compress_covers,
+        DB_SETTINGS_COLUMN_anim_compress_covers);
+
+    ImGui_TableNextRow();
+    ImGui_TableNextColumn();
+    ImGui_AlignTextToFramePadding();
+    ImGui_TextUnformatted("Previews:");
+    ImGui_TableNextColumn();
+    gui_ui_side_bar_tex_compress_target(
+        gui,
+        "###tex_compress_previews",
+        &settings->tex_compress_previews,
+        DB_SETTINGS_COLUMN_tex_compress_previews);
+    ImGui_TableNextColumn();
+    gui_ui_side_bar_anim_compress(
+        gui,
+        "###anim_compress_previews",
+        &settings->anim_compress_previews,
+        DB_SETTINGS_COLUMN_anim_compress_previews);
+
+    ImGui_EndTable();
 }
 
 static bool gui_ui_side_bar_tex_compress_native(gui_t* gui) {
@@ -199,26 +300,8 @@ static const side_bar_row_t rows[] = {
                    "width/height scroll away. Works best together with Tex compress, so image load "
                    "times are very short and completely unnoticeable due to preloading.",
     },
-    {
-        .type = SIDE_BAR_ROW_CUSTOM,
-        .label = "Anim compress:",
-        .tooltip = "How animated images like GIFs are compressed, covers and previews alike. "
-                   "Default is AV1.\n"
-                   "\n"
-                   "AV1:\n"
-                   "Animations are converted to AVIF with AV1 and the originals are removed. They "
-                   "take several times less disk space and load faster than GIFs, with little "
-                   "loss in visual quality.\n"
-                   "Texture:\n"
-                   "Animations are also converted to AVIF, then compressed with Tex compress like "
-                   "still images, so they load much faster and take less VRAM at the cost of more "
-                   "disk space. Only available while Tex compress is enabled.\n"
-                   "\n"
-                   "Animations already converted to AVIF stay that way when this is changed. "
-                   "Switching to Texture later compresses them from the AVIF, which loses a bit "
-                   "more quality than compressing the original would have.",
-        .draw = gui_ui_side_bar_anim_compress,
-    },
+
+    SIDE_BAR_GROUP("Compression"),
     {
         .type = SIDE_BAR_ROW_CUSTOM,
         .label = "Tex compress:",
@@ -238,8 +321,8 @@ static const side_bar_row_t rows[] = {
             "+ more likely to decrease VRAM usage than ASTC\n"
             "Visual quality tends to be equivalent.\n"
             "\n"
-            "Still cover images are compressed, animated ones only when Anim compress is set to "
-            "Texture, and preview images only with Compress previews.\n"
+            "This picks the format, which images are compressed is chosen below for covers and "
+            "previews, still and animated.\n"
             "\n"
             "Images are compressed in background, all game cover images will be compressed, the "
             "ones being shown first. Compressing takes time, especially so for GIFs. However, "
@@ -271,13 +354,10 @@ static const side_bar_row_t rows[] = {
         .hidden = gui_ui_side_bar_tex_compress_native,
     },
     {
-        SIDE_BAR_SETTING(SIDE_BAR_ROW_CHECKBOX, tex_compress_previews),
-        .action = gui_ui_side_bar_compress_changed,
-        .label = "Compress previews:",
-        .tooltip = "Also compress still preview images with Tex compress, so they load faster, at "
-                   "the cost of more disk space. Animated previews follow Anim compress either "
-                   "way. Default is off.",
-        .disabled = gui_ui_side_bar_no_tex_compress,
+        .type = SIDE_BAR_ROW_WIDE,
+        .label = "Compress covers and previews",
+        .tooltip = SIDE_BAR_COMPRESS_TOOLTIP,
+        .draw = gui_ui_side_bar_compress_grid,
     },
     {
         SIDE_BAR_SETTING(SIDE_BAR_ROW_CHECKBOX, tex_compress_replace),
