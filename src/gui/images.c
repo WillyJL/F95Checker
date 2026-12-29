@@ -8,8 +8,10 @@
 
 // Spent uploading textures each frame, at least one is uploaded
 #define GUI_IMAGES_UPLOAD_BUDGET_MS 4
-// Shared by the textures uploaded in a frame, grown for a bigger one
+// Shared by the textures uploaded in a frame, grown if a single row is bigger
 #define GUI_IMAGES_STAGING_SIZE     (16 * 1024 * 1024)
+// Big frames are uploaded in bands of rows up to this size, so one doesn't take up a whole frame
+#define GUI_IMAGES_BAND_SIZE        (4 * 1024 * 1024)
 // D3D12 copies from unaligned offsets through a temporary buffer
 #define GUI_IMAGES_STAGING_ALIGN    512
 // Animations decode up to this many seconds ahead of where they play, then wait for a GIF slot
@@ -61,6 +63,9 @@ typedef struct {
     bool decoded;
     SDL_GPUTexture** textures;
     size_t uploaded;
+    // The next frame while its bands are uploaded, and how many rows of blocks it has so far
+    SDL_GPUTexture* partial;
+    uint32_t partial_rows;
     // Shown while reloading, so it doesn't flicker
     SDL_GPUTexture** previous;
     size_t previous_count;
@@ -82,6 +87,7 @@ M_ARRAY_DEF(gui_image_ptr_array, gui_image_t*, M_PTR_OPLIST)
 typedef struct {
     SDL_GPUTexture* texture;
     uint32_t offset;
+    uint32_t y;
     uint32_t width;
     uint32_t height;
 } gui_images_staged_t;
@@ -204,6 +210,11 @@ static void gui_images_release_textures(gui_t* gui, gui_image_t* image) {
     gui_images_release(gui, image->textures, image->uploaded);
     image->textures = NULL;
     image->uploaded = 0;
+    if(image->partial != NULL && gui->window_gpu != NULL) {
+        SDL_ReleaseGPUTexture(gui->window_gpu, image->partial);
+    }
+    image->partial = NULL;
+    image->partial_rows = 0;
 }
 
 static void gui_images_release_previous(gui_t* gui, gui_image_t* image) {
@@ -870,55 +881,85 @@ static bool gui_images_staging_map(gui_t* gui, gui_images_upload_t* upload, uint
     return true;
 }
 
-// The texture is only filled once flushed. NULL and full if the frame doesn't fit with the ones
-// staged before it, NULL on errors.
-static SDL_GPUTexture* gui_images_upload_frame(
+// Pixel rows in each row of blocks, which the frames are made of
+static uint32_t gui_images_block_height(images_pixels_t pixels) {
+    switch(pixels) {
+    case IMAGES_PIXELS_RGBA32:
+        break;
+    case IMAGES_PIXELS_BC7:
+        return 4;
+    case IMAGES_PIXELS_ASTC_6X6:
+        return 6;
+    }
+    return 1;
+}
+
+typedef enum {
+    GUI_IMAGES_BAND_PART,
+    GUI_IMAGES_BAND_DONE,
+    // Doesn't fit with the bands staged before it
+    GUI_IMAGES_BAND_FULL,
+    GUI_IMAGES_BAND_ERROR,
+} gui_images_band_t;
+
+// Stages the next rows of the frame into texture, created with the first. The texture is only
+// filled once flushed.
+static gui_images_band_t gui_images_upload_band(
     gui_t* gui,
     gui_images_upload_t* upload,
     const images_frames_t* frames,
     size_t index,
-    bool* full) {
-    *full = false;
+    SDL_GPUTexture** texture,
+    uint32_t* rows) {
     if(gui->window_gpu == NULL) {
-        return (SDL_GPUTexture*)(uintptr_t)1;
+        *texture = (SDL_GPUTexture*)(uintptr_t)1;
+        return GUI_IMAGES_BAND_DONE;
     }
-    const uint32_t size = (uint32_t)frames->frame_size;
-    if(upload->mapped != NULL && size > gui->images->staging_size - upload->offset) {
-        *full = true;
-        return NULL;
+    const uint32_t block_height = gui_images_block_height(frames->pixels);
+    const uint32_t total_rows = (frames->height + block_height - 1) / block_height;
+    const uint32_t row_size = (uint32_t)(frames->frame_size / total_rows);
+    uint32_t count = MIN(total_rows - *rows, MAX(GUI_IMAGES_BAND_SIZE / row_size, 1));
+    if(upload->mapped != NULL) {
+        count = MIN(count, (gui->images->staging_size - upload->offset) / row_size);
+        if(count == 0) return GUI_IMAGES_BAND_FULL;
+    } else if(!gui_images_staging_map(gui, upload, count * row_size)) {
+        return GUI_IMAGES_BAND_ERROR;
     }
-    if(upload->mapped == NULL && !gui_images_staging_map(gui, upload, size)) {
-        return NULL;
+    if(*texture == NULL) {
+        *texture = SDL_CreateGPUTexture(
+            gui->window_gpu,
+            &(SDL_GPUTextureCreateInfo){
+                .type = SDL_GPU_TEXTURETYPE_2D,
+                .format = gui_images_texture_format(frames->pixels),
+                .usage = SDL_GPU_TEXTUREUSAGE_SAMPLER,
+                .width = frames->width,
+                .height = frames->height,
+                .layer_count_or_depth = 1,
+                .num_levels = 1,
+            });
+        if(*texture == NULL) {
+            gui_perror("SDL_CreateGPUTexture()");
+            return GUI_IMAGES_BAND_ERROR;
+        }
     }
-    SDL_GPUTexture* texture = SDL_CreateGPUTexture(
-        gui->window_gpu,
-        &(SDL_GPUTextureCreateInfo){
-            .type = SDL_GPU_TEXTURETYPE_2D,
-            .format = gui_images_texture_format(frames->pixels),
-            .usage = SDL_GPU_TEXTUREUSAGE_SAMPLER,
-            .width = frames->width,
-            .height = frames->height,
-            .layer_count_or_depth = 1,
-            .num_levels = 1,
-        });
-    if(texture == NULL) {
-        gui_perror("SDL_CreateGPUTexture()");
-        return NULL;
-    }
-    memcpy(upload->mapped + upload->offset, frames->frames[index], size);
+    const uint32_t size = count * row_size;
+    memcpy(upload->mapped + upload->offset, frames->frames[index] + (size_t)*rows * row_size, size);
+    const uint32_t y = *rows * block_height;
     gui_images_staged_array_push_back(
         gui->images->staged,
         (gui_images_staged_t){
-            .texture = texture,
+            .texture = *texture,
             .offset = upload->offset,
+            .y = y,
             .width = frames->width,
-            .height = frames->height,
+            .height = MIN(count * block_height, frames->height - y),
         });
     const uint32_t end = upload->offset + size;
     const uint32_t aligned = (end + GUI_IMAGES_STAGING_ALIGN - 1) &
                              ~(GUI_IMAGES_STAGING_ALIGN - 1);
     upload->offset = MIN(aligned, gui->images->staging_size);
-    return texture;
+    *rows += count;
+    return *rows == total_rows ? GUI_IMAGES_BAND_DONE : GUI_IMAGES_BAND_PART;
 }
 
 static void gui_images_upload_flush(gui_t* gui, gui_images_upload_t* upload) {
@@ -939,6 +980,7 @@ static void gui_images_upload_flush(gui_t* gui, gui_images_upload_t* upload) {
             },
             &(SDL_GPUTextureRegion){
                 .texture = staged->texture,
+                .y = staged->y,
                 .w = staged->width,
                 .h = staged->height,
                 .d = 1,
@@ -964,9 +1006,21 @@ SDL_GPUTexture* gui_images_logo(gui_t* gui) {
         .count = 1,
     };
     gui_images_upload_t upload = {};
-    bool full;
-    gui->images->logo = gui_images_upload_frame(gui, &upload, &frames, 0, &full);
+    SDL_GPUTexture* texture = NULL;
+    uint32_t rows = 0;
+    gui_images_band_t band;
+    do {
+        band = gui_images_upload_band(gui, &upload, &frames, 0, &texture, &rows);
+        if(band == GUI_IMAGES_BAND_FULL) {
+            gui_images_upload_flush(gui, &upload);
+        }
+    } while(band == GUI_IMAGES_BAND_PART || band == GUI_IMAGES_BAND_FULL);
     gui_images_upload_flush(gui, &upload);
+    if(band == GUI_IMAGES_BAND_DONE) {
+        gui->images->logo = texture;
+    } else if(texture != NULL) {
+        SDL_ReleaseGPUTexture(gui->window_gpu, texture);
+    }
     return gui->images->logo;
 }
 
@@ -979,17 +1033,24 @@ static bool gui_images_upload_image(
     const size_t until = MIN(image->frames.count, frames);
     while(image->uploaded < until && (upload->first || plat_time_get_mono_ms() < upload->stop)) {
         upload->first = false;
-        bool full;
-        SDL_GPUTexture*
-            texture = gui_images_upload_frame(gui, upload, &image->frames, image->uploaded, &full);
-        if(full) return false;
-        if(texture == NULL) {
+        const gui_images_band_t band = gui_images_upload_band(
+            gui,
+            upload,
+            &image->frames,
+            image->uploaded,
+            &image->partial,
+            &image->partial_rows);
+        if(band == GUI_IMAGES_BAND_FULL) return false;
+        if(band == GUI_IMAGES_BAND_PART) continue;
+        if(band == GUI_IMAGES_BAND_ERROR) {
             gui_images_release_previous(gui, image);
             image->status = GUI_IMAGE_ERROR;
             m_string_set_cstr(image->error, "Can't create the texture");
             break;
         }
-        image->textures[image->uploaded++] = texture;
+        image->textures[image->uploaded++] = image->partial;
+        image->partial = NULL;
+        image->partial_rows = 0;
         // Shown from the first frame, like Python
         if(image->status == GUI_IMAGE_LOADING) {
             image->status = GUI_IMAGE_READY;
@@ -1120,6 +1181,14 @@ void gui_images_gifs_hold(gui_t* gui, size_t count) {
 float32_t gui_images_stalled(gui_t* gui, game_id_t id) {
     gui_image_t** found = gui_image_dict_get(gui->images->images, gui_image_key(id, 0));
     return found != NULL ? (*found)->profile.stalled : 0.0f;
+}
+
+void gui_images_gpu_formats_set(gui_t* gui, images_gpu_formats_t formats) {
+    gui->images->gpu = formats;
+}
+
+uint32_t gui_images_staging_size(gui_t* gui) {
+    return gui->images->staging_size;
 }
 
 size_t gui_images_uploaded(gui_t* gui, game_id_t id) {

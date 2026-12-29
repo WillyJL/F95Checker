@@ -19,7 +19,7 @@
   - Text is rendered with FreeType using light hinting
   - The file picker lists folders in the background, so slow or network drives don't freeze the interface
   - Updates found by a refresh are listed by name within each type category
-  - Covers are decoded on background threads and uploaded a little each frame, so scrolling through large libraries stays smooth
+  - Covers are decoded on background threads and uploaded a little each frame, big ones in parts too, so scrolling through large libraries and previews stays smooth
   - Animated images waiting for their turn to decode show their first frame and don't hold up still images, which are also shown before the remaining frames of animated ones are uploaded
   - Animated images are decoded a few seconds ahead of where they're playing and take turns, so all the ones shown start playing soon instead of one after another, and ones out of view stop decoding until shown again. While loading they wait for their next frame instead of looping the frames they have so far
   - Decode threads and Decode GIFs settings apply without restarting

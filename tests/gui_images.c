@@ -499,11 +499,22 @@ TEST(animated_paced) {
     CHECK_INT(uploaded, 100);
 }
 
-static bool images_env_gpu_matches(SDL_GPUDevice* gpu, SDL_GPUTexture* texture, const char* path) {
+static bool images_env_gpu_matches(
+    SDL_GPUDevice* gpu,
+    SDL_GPUTexture* texture,
+    const char* path,
+    bool python_cache) {
     images_frames_t frames;
     m_string_t error;
     m_string_init(error);
-    const bool decoded = images_decode(path, false, NULL, &frames, error);
+    const bool decoded = python_cache ? images_decode_python_cache(
+                                            path,
+                                            false,
+                                            (images_gpu_formats_t){.bc7 = true},
+                                            NULL,
+                                            &frames,
+                                            error) :
+                                        images_decode(path, false, NULL, &frames, error);
     m_string_clear(error);
     if(!decoded) return false;
     const uint32_t size = (uint32_t)frames.frame_size;
@@ -536,7 +547,33 @@ static bool images_env_gpu_matches(SDL_GPUDevice* gpu, SDL_GPUTexture* texture, 
     return matches;
 }
 
-// Several images share the staging buffer each frame, and it grows for one bigger than it
+// Python's cache of BC7 blocks, random as they're uploaded as is
+static bool images_env_write_bc7(plat_path_t* path, uint32_t width, uint32_t height) {
+    const uint32_t blocks_size = ((width + 3) / 4) * ((height + 3) / 4) * 16;
+    const size_t ktx_size = 64 + 4 + blocks_size;
+    uint8_t* ktx = calloc(ktx_size, 1);
+    static const uint8_t magic[] =
+        {0xAB, 'K', 'T', 'X', ' ', '1', '1', 0xBB, '\r', '\n', 0x1A, '\n'};
+    memcpy(ktx, magic, sizeof(magic));
+    const uint32_t header[] =
+        {0x04030201, 0, 1, 0, 0x8E8C, 0x1908, width, height, 0, 0, 1, 1, 0, blocks_size};
+    memcpy(ktx + 12, header, sizeof(header));
+    uint32_t seed = 1;
+    for(size_t i = 68; i < ktx_size; i++) {
+        seed = seed * 1103515245 + 12345;
+        ktx[i] = (uint8_t)(seed >> 16);
+    }
+    const size_t zst_size = ZSTD_compressBound(ktx_size);
+    void* zst = malloc(zst_size);
+    const size_t size = ZSTD_compress(zst, zst_size, ktx, ktx_size, 1);
+    const bool saved = !ZSTD_isError(size) && plat_path_write_raw(path, zst, size);
+    free(zst);
+    free(ktx);
+    return saved;
+}
+
+// Several images share the staging buffer each frame, and ones bigger than it are uploaded in bands
+// without growing it
 TEST(upload_gpu) {
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
     SDL_GPUDevice* gpu = NULL;
@@ -573,10 +610,33 @@ TEST(upload_gpu) {
     const bool saved = IMG_SavePNG(surface, plat_path_cstr(big));
     SDL_DestroySurface(surface);
 
+    // Not a multiple of the block size, so the last band is cut short
+    const bool bc7 = SDL_GPUTextureSupportsFormat(
+        gpu,
+        SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM,
+        SDL_GPU_TEXTURETYPE_2D,
+        SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    gui_images_gpu_formats_set(&env.gui, (images_gpu_formats_t){.bc7 = bc7});
+    const size_t count = bc7 ? 6 : 5;
+    plat_path_t* cache = plat_path_dup(env.app->images_dir);
+    plat_path_join(cache, "6");
+    plat_path_mkdir(cache, false);
+    plat_path_join(cache, "6.bc7.ktx.zst");
+    const bool cache_saved = !bc7 || images_env_write_bc7(cache, 2402, 2402);
+
     const char* samples[] = {"sample.png", "sample.jpg", "sample.webp", "rgbrgb.png", NULL};
-    char paths[5][512];
-    game_t* games[5];
-    for(size_t i = 0; i < 5; i++) {
+    char paths[6][512];
+    game_t* games[6];
+    for(size_t i = 0; i < count; i++) {
+        if(i == 5) {
+            snprintf(paths[i], sizeof(paths[i]), "%s", plat_path_cstr(cache));
+            games[i] = app_game_create(env.app, 6);
+            m_string_t name;
+            m_string_init_set_cstr(name, "6.bc7.ktx.zst");
+            images_covers_set_at(env.app->images_covers, 6, name);
+            m_string_clear(name);
+            continue;
+        }
         if(samples[i] != NULL) {
             snprintf(paths[i], sizeof(paths[i]), "%s/%s", TEST_IMAGES_DIR, samples[i]);
         } else {
@@ -596,9 +656,10 @@ TEST(upload_gpu) {
         plat_path_free(path);
     }
     plat_path_free(big);
+    plat_path_free(cache);
 
     // All decoded before uploading, so they're staged together
-    for(size_t i = 0; i < 5; i++) {
+    for(size_t i = 0; i < count; i++) {
         gui_images_use(&env.gui, games[i]->id, NULL);
     }
     gui_images_tick(&env.gui);
@@ -608,27 +669,30 @@ TEST(upload_gpu) {
     }
     plat_run_tick();
     size_t ready = 0;
-    for(int32_t i = 0; i < 100 && ready < 5; i++) {
+    for(int32_t i = 0; i < 100 && ready < count; i++) {
         gui_env_frame(&env);
         ready = 0;
-        for(size_t j = 0; j < 5; j++) {
+        for(size_t j = 0; j < count; j++) {
             ready += gui_images_use(&env.gui, games[j]->id, NULL) == GUI_IMAGE_READY;
         }
         gui_images_tick(&env.gui);
         plat_run_tick();
     }
-    bool matches[5] = {};
-    for(size_t i = 0; i < 5; i++) {
+    const uint32_t staging_size = gui_images_staging_size(&env.gui);
+    bool matches[6] = {};
+    for(size_t i = 0; i < count; i++) {
         ImVec2 size;
         SDL_GPUTexture* texture = gui_images_texture(&env.gui, games[i]->id, &size);
-        matches[i] = texture != NULL && images_env_gpu_matches(gpu, texture, paths[i]);
+        matches[i] = texture != NULL && images_env_gpu_matches(gpu, texture, paths[i], i == 5);
     }
     gui_env_free(&env);
     SDL_DestroyGPUDevice(gpu);
     SDL_QuitSubSystem(SDL_INIT_VIDEO);
     CHECK(saved);
-    CHECK_INT(ready, 5);
-    for(size_t i = 0; i < 5; i++) {
+    CHECK(cache_saved);
+    CHECK_INT(ready, count);
+    CHECK_INT(staging_size, 16 * 1024 * 1024);
+    for(size_t i = 0; i < count; i++) {
         CHECK(matches[i]);
     }
 }
