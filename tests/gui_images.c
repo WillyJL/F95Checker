@@ -33,7 +33,7 @@ static void images_env_init(gui_env_t* env, images_env_t* t) {
     t->game = app_game_create(env->app, 1);
 }
 
-static void images_env_set_cover(gui_env_t* env, images_env_t* t, const char* sample) {
+static void images_env_set_cover_of(gui_env_t* env, game_t* game, const char* sample) {
     char path_str[512];
     snprintf(path_str, sizeof(path_str), "%s/%s", TEST_IMAGES_DIR, sample);
     plat_path_t* path = plat_path_init(path_str);
@@ -42,11 +42,15 @@ static void images_env_set_cover(gui_env_t* env, images_env_t* t, const char* sa
     plat_path_read_bytes(path, data);
     app_game_set_cover(
         env->app,
-        t->game,
+        game,
         m_bstring_view(data, 0, m_bstring_size(data)),
         m_bstring_size(data));
     m_bstring_clear(data);
     plat_path_free(path);
+}
+
+static void images_env_set_cover(gui_env_t* env, images_env_t* t, const char* sample) {
+    images_env_set_cover_of(env, t->game, sample);
 }
 
 // Frames until the image is done loading, or a while
@@ -606,6 +610,42 @@ static bool images_env_write_bc7(plat_path_t* path, uint32_t width, uint32_t hei
     free(zst);
     free(ktx);
     return saved;
+}
+
+// Not kept loaded for games that are deleted or moved to another id, as they're never shown again
+TEST(forget_gone_games) {
+    gui_env_t env;
+    images_env_t t;
+    images_env_init(&env, &t);
+    env.app->settings->unload_offscreen_images = false;
+    t.draw = false;
+    game_t* moved = app_game_create(env.app, 2);
+    images_env_set_cover(&env, &t, "sample.png");
+    images_env_set_cover_of(&env, moved, "sample.jpg");
+    bool ready = false;
+    for(int32_t i = 0; i < 2000 && !ready; i++) {
+        ready = gui_images_use(&env.gui, 1, NULL) == GUI_IMAGE_READY &&
+                gui_images_use(&env.gui, 2, NULL) == GUI_IMAGE_READY;
+        gui_images_tick(&env.gui);
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    // Kept while not shown
+    gui_images_tick(&env.gui);
+    ImVec2 size;
+    const bool kept = gui_images_texture(&env.gui, 1, &size, NULL) != NULL &&
+                      gui_images_texture(&env.gui, 2, &size, NULL) != NULL;
+
+    app_game_delete(env.app, t.game);
+    app_game_make_custom(env.app, moved);
+    gui_images_tick(&env.gui);
+    const bool deleted = gui_images_texture(&env.gui, 1, &size, NULL) == NULL;
+    const bool moved_away = gui_images_texture(&env.gui, 2, &size, NULL) == NULL;
+    gui_env_free(&env);
+    CHECK(ready);
+    CHECK(kept);
+    CHECK(deleted);
+    CHECK(moved_away);
 }
 
 // Takes a while to decode

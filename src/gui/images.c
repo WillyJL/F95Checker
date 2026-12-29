@@ -119,6 +119,8 @@ struct gui_images_t {
     size_t gifs_held;
     // Of unloaded images, their jobs are still running and are told when the gui is gone
     gui_image_load_ptr_array_t cancelled;
+    // Games are checked for ones deleted or moved to another id when it changes
+    uint32_t games_generation;
     images_gpu_formats_t gpu;
     // Kept between frames while loading
     SDL_GPUTransferBuffer* staging;
@@ -187,6 +189,7 @@ void gui_images_init(gui_t* gui) {
     gui->images->burst = (typeof(gui->images->burst)){};
     gui_image_ptr_array_init(gui->images->gifs_queued);
     gui_image_load_ptr_array_init(gui->images->cancelled);
+    gui->images->games_generation = gui->app->games_generation;
     gui_images_staged_array_init(gui->images->staged);
     gui->images->gifs_decoding = 0;
     gui->images->gifs_held = 0;
@@ -1199,13 +1202,18 @@ static void gui_images_burst_end(gui_t* gui) {
     images->burst = (typeof(images->burst)){};
 }
 
-// Previews are kept until the game's are unloaded, like Python
-static void gui_images_forget_previews(gui_t* gui) {
+// Previews are kept until the game's are unloaded, like Python. Images of games that were deleted or
+// moved to another id would never be shown again.
+static void gui_images_forget(gui_t* gui) {
+    const bool games_changed = gui->images->games_generation != gui->app->games_generation;
+    gui->images->games_generation = gui->app->games_generation;
     gui_image_ptr_array_t forget;
     gui_image_ptr_array_init(forget);
     for each(const gui_image_dict_itref_t*, pair, gui_image_dict_t, gui->images->images) {
         gui_image_t* image = pair->value;
-        if(image->preview > 0 && !image->used && app_game_previews(gui->app, image->id) == NULL) {
+        const bool preview = image->preview > 0 && !image->used &&
+                             app_game_previews(gui->app, image->id) == NULL;
+        if(preview || (games_changed && game_ptr_dict_get(gui->app->games, image->id) == NULL)) {
             gui_image_ptr_array_push_back(forget, image);
         }
     }
@@ -1217,7 +1225,7 @@ static void gui_images_forget_previews(gui_t* gui) {
 }
 
 void gui_images_tick(gui_t* gui) {
-    gui_images_forget_previews(gui);
+    gui_images_forget(gui);
     // Previews scrolled away stay, so the gallery doesn't change size as they load again
     if(gui->app->settings->unload_offscreen_images) {
         for each(const gui_image_dict_itref_t*, pair, gui_image_dict_t, gui->images->images) {
