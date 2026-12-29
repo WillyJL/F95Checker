@@ -157,23 +157,23 @@ void gui_ui_image_placeholder(ImVec2 size, float32_t rounding, ImDrawFlags flags
     ImGui_SetCursorPos(pos);
 }
 
+bool gui_ui_image_near(gui_t* gui, ImVec2 size) {
+    if(!gui->app->settings->preload_nearby_images) return ImGui_IsRectVisibleBySize(size);
+    // Up to a screen away, so they are ready once scrolled to
+    const ImVec2 pos = ImGui_GetCursorScreenPos();
+    const ImVec2 display = gui->io->DisplaySize;
+    return ImGui_IsRectVisible(
+        (ImVec2){pos.x - display.x, pos.y - display.y},
+        (ImVec2){pos.x + size.x + display.x, pos.y + size.y + display.y});
+}
+
 bool gui_ui_game_image(
     gui_t* gui,
     game_t* game,
     ImVec2 size,
     float32_t rounding,
     ImDrawFlags flags) {
-    bool visible;
-    if(gui->app->settings->preload_nearby_images) {
-        // Up to a screen away, so they are ready once scrolled to
-        const ImVec2 pos = ImGui_GetCursorScreenPos();
-        const ImVec2 display = gui->io->DisplaySize;
-        visible = ImGui_IsRectVisible(
-            (ImVec2){pos.x - display.x, pos.y - display.y},
-            (ImVec2){pos.x + size.x + display.x, pos.y + size.y + display.y});
-    } else {
-        visible = ImGui_IsRectVisibleBySize(size);
-    }
+    const bool visible = gui_ui_image_near(gui, size);
     if(visible) {
         const char* error;
         const gui_image_status_t status = gui_images_use(gui, game->id, &error);

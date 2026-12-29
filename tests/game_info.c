@@ -340,6 +340,107 @@ TEST(previews) {
     CHECK(forgotten);
 }
 
+// Frames until the preview is loaded or not, or a while
+static bool game_info_preview_wait(gui_env_t* env, game_id_t id, size_t index, bool loaded) {
+    for(int32_t i = 0; i < 2000; i++) {
+        gui_env_frame(env);
+        gui_images_tick(&env->gui);
+        plat_run_tick();
+        ImVec2 size;
+        if((gui_images_texture_preview(&env->gui, id, index, &size, NULL) != NULL) == loaded) {
+            return true;
+        }
+        plat_time_sleep_ms(1);
+    }
+    return false;
+}
+
+static bool game_info_preview_loaded(gui_env_t* env, game_id_t id, size_t index) {
+    ImVec2 size;
+    return gui_images_texture_preview(&env->gui, id, index, &size, NULL) != NULL;
+}
+
+// Opens the popup on a game with more previews than fit in the gallery, the last is index 11
+static game_t* game_info_many_previews(gui_env_t* env, game_ptr_array_t shown) {
+    env->app->settings->previews_enabled = true;
+    game_t* game = game_info_game(env, 1, "With previews");
+    const char* samples[12];
+    for(size_t i = 0; i < ARRAY_LEN(samples); i++) {
+        samples[i] = "sample.jpg";
+    }
+    game_info_previews(env, game, samples, ARRAY_LEN(samples));
+    game_ptr_array_push_back(shown, game);
+    game_ptr_array_push_back(shown, game_info_game(env, 2, "Without"));
+    gui_ui_game_info_open(&env->gui, game, shown);
+    return game;
+}
+
+// Loaded once scrolled to in the gallery, and kept even if offscreen ones are unloaded, so it
+// doesn't change size as they load again. Closing the popup unloads them.
+TEST(previews_shown) {
+    gui_env_t env;
+    gui_env_init(&env, game_info_draw);
+    for(int32_t i = 0; i < 5000 && !env.app->images_loaded; i++) {
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    env.app->settings->unload_offscreen_images = true;
+    game_ptr_array_t shown;
+    game_ptr_array_init(shown);
+    game_info_many_previews(&env, shown);
+    const bool first = game_info_preview_wait(&env, 1, 0, true);
+    // Long enough for the ones shown to load and make room for more
+    for(int32_t i = 0; i < 200; i++) {
+        gui_env_frame(&env);
+        gui_images_tick(&env.gui);
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    const bool last_waits = !game_info_preview_loaded(&env, 1, 11);
+
+    ImGuiWindow* gallery = game_info_gallery();
+    if(gallery != NULL) {
+        ImGui_SetScrollXImGuiWindowPtr(gallery, gallery->ScrollMax.x);
+    }
+    const bool last_shown = game_info_preview_wait(&env, 1, 11, true);
+    const bool first_kept = game_info_preview_loaded(&env, 1, 0);
+
+    gui_env_key(&env, ImGuiKey_RightArrow);
+    for(int32_t i = 0; i < 2; i++) {
+        gui_env_frame(&env);
+        gui_images_tick(&env.gui);
+    }
+    const bool closed = !game_info_preview_loaded(&env, 1, 0) &&
+                        !game_info_preview_loaded(&env, 1, 11);
+
+    game_ptr_array_clear(shown);
+    gui_env_free(&env);
+    CHECK(first);
+    CHECK(last_waits);
+    CHECK(gallery != NULL);
+    CHECK(last_shown);
+    CHECK(first_kept);
+    CHECK(closed);
+}
+
+// Up to a screen away with preload nearby, like covers
+TEST(previews_nearby) {
+    gui_env_t env;
+    gui_env_init(&env, game_info_draw);
+    for(int32_t i = 0; i < 5000 && !env.app->images_loaded; i++) {
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    env.app->settings->preload_nearby_images = true;
+    game_ptr_array_t shown;
+    game_ptr_array_init(shown);
+    game_info_many_previews(&env, shown);
+    const bool last = game_info_preview_wait(&env, 1, 11, true);
+    game_ptr_array_clear(shown);
+    gui_env_free(&env);
+    CHECK(last);
+}
+
 static int32_t game_info_count_color(ImU32 col) {
     ImGuiContext* ctx = ImGui_GetCurrentContext();
     int32_t count = 0;

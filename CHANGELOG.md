@@ -50,6 +50,7 @@
 - A maximized window opens maximized again and goes back to its previous size when restored, instead of opening with a window as big as the screen (by @WillyJL)
 - With texture compression enabled, animated covers are only texture compressed when chosen in Settings > Images > Compress, and the Compress replace setting is renamed to Texture replace (by @WillyJL)
 - When choosing which executable to launch, they are colored like their play buttons, and Play in the right click menu of a single selected game is too (by @WillyJL)
+- Preview images in the More Info popup start loading once scrolled to, or near with Preload nearby enabled, instead of all at once (by @WillyJL)
 
 ### Fixed:
 - Invisible characters, like the variation selectors in emoji, are no longer drawn as `?` (by @WillyJL)

@@ -28,6 +28,8 @@ void gui_ui_game_tags(gui_t* gui, game_t* game);
 void gui_ui_game_tab(gui_t* gui, game_t* game);
 void gui_ui_game_last_launched(gui_t* gui, game_t* game);
 void gui_ui_game_last_updated(gui_t* gui, game_t* game);
+// Whether an image of size at the cursor is shown, or up to a screen away with preload nearby
+bool gui_ui_image_near(gui_t* gui, ImVec2 size);
 // Cover filling size, cropped to it unless fit images is on, like Python. Shows why if it's
 // missing. False when not drawn because it's offscreen.
 bool gui_ui_game_image(gui_t* gui, game_t* game, ImVec2 size, float32_t rounding, ImDrawFlags flags);

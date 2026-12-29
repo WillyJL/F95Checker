@@ -1199,15 +1199,13 @@ static void gui_images_burst_end(gui_t* gui) {
     images->burst = (typeof(images->burst)){};
 }
 
-// Previews are only kept while the game's are loaded, like Python
+// Previews are kept until the game's are unloaded, like Python
 static void gui_images_forget_previews(gui_t* gui) {
     gui_image_ptr_array_t forget;
     gui_image_ptr_array_init(forget);
     for each(const gui_image_dict_itref_t*, pair, gui_image_dict_t, gui->images->images) {
         gui_image_t* image = pair->value;
-        if(image->preview > 0 && !image->used &&
-           (gui->app->settings->unload_offscreen_images ||
-            app_game_previews(gui->app, image->id) == NULL)) {
+        if(image->preview > 0 && !image->used && app_game_previews(gui->app, image->id) == NULL) {
             gui_image_ptr_array_push_back(forget, image);
         }
     }
@@ -1220,11 +1218,13 @@ static void gui_images_forget_previews(gui_t* gui) {
 
 void gui_images_tick(gui_t* gui) {
     gui_images_forget_previews(gui);
+    // Previews scrolled away stay, so the gallery doesn't change size as they load again
     if(gui->app->settings->unload_offscreen_images) {
         for each(const gui_image_dict_itref_t*, pair, gui_image_dict_t, gui->images->images) {
             gui_image_t* image = pair->value;
-            if(!image->used && (gui_images_is_loaded(image) || image->status == GUI_IMAGE_READY ||
-                                image->previous != NULL)) {
+            if(!image->used && image->preview == 0 &&
+               (gui_images_is_loaded(image) || image->status == GUI_IMAGE_READY ||
+                image->previous != NULL)) {
                 gui_images_unload(gui, image);
                 if(image->status == GUI_IMAGE_READY) {
                     image->status = GUI_IMAGE_LOADING;
@@ -1249,6 +1249,7 @@ void gui_images_unload_all(gui_t* gui) {
     if(!gui->app->settings->unload_offscreen_images) return;
     for each(const gui_image_dict_itref_t*, pair, gui_image_dict_t, gui->images->images) {
         gui_image_t* image = pair->value;
+        if(image->preview > 0) continue;
         gui_images_unload(gui, image);
         if(image->status == GUI_IMAGE_READY) {
             image->status = GUI_IMAGE_LOADING;

@@ -1337,9 +1337,11 @@ static bool gui_ui_game_info_preview(
     if(error[0] != '\0') {
         status = GUI_IMAGE_ERROR;
     } else if(cover_loaded && !m_string_empty_p(item->file)) {
-        // Only once the cover started loading, so it comes first
-        status = gui_images_use_preview(gui, game->id, index, &error);
         texture = gui_images_texture_preview(gui, game->id, index, &image_size, &loaded);
+        // Only once the cover started loading, so it comes first, and once scrolled to
+        if(gui_ui_image_near(gui, (ImVec2){height * image_size.x / image_size.y, height})) {
+            status = gui_images_use_preview(gui, game->id, index, &error);
+        }
     }
     const ImVec2 size = {height * image_size.x / image_size.y, height};
     const ImVec2 pos = ImGui_GetCursorPos();
