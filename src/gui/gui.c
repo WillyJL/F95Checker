@@ -11,9 +11,9 @@
 
 #define PFX "Gui"
 
-// Frames taking longer than this, not counting the wait for the swapchain, are logged with how long
-// each part took
-#define GUI_SLOW_FRAME_MS 33
+// Frames taking longer than this many refreshes of the display, not counting the wait for the
+// swapchain, are logged with how long each part took
+#define GUI_SLOW_FRAME_REFRESHES 2
 
 typedef enum {
     GUI_FRAME_EVENTS,
@@ -51,9 +51,11 @@ static void gui_frame_part(gui_frame_t* frame, gui_frame_part_t part) {
     frame->last = now;
 }
 
-static void gui_frame_log(const gui_frame_t* frame, uint64_t start, uint64_t swapchain) {
+static void gui_frame_log(gui_t* gui, const gui_frame_t* frame, uint64_t start, uint64_t swapchain) {
     const uint64_t total = frame->last - start - swapchain;
-    if(total < GUI_SLOW_FRAME_MS * SDL_NS_PER_MS) return;
+    if(total < GUI_SLOW_FRAME_REFRESHES * gui_window_frame_ns(gui->window_state.refresh_rate)) {
+        return;
+    }
     char parts[256];
     size_t len = 0;
     for(size_t i = 0; i < _GUI_FRAME_MAX; i++) {
@@ -201,7 +203,7 @@ void gui_tick(gui_t* gui) {
     frame.parts[GUI_FRAME_RENDER] -= swapchain;
     gui_images_tick(gui);
     gui_frame_part(&frame, GUI_FRAME_IMAGES);
-    gui_frame_log(&frame, start, swapchain);
+    gui_frame_log(gui, &frame, start, swapchain);
 }
 
 void gui_free(gui_t* gui) {
