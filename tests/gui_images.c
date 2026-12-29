@@ -271,6 +271,23 @@ TEST(visible) {
     CHECK(!gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags, 0.25f));
 }
 
+// A share of each frame, so about as much is uploaded each second at any refresh rate
+TEST(upload_pace) {
+    const gui_images_pace_t hz60 = gui_images_upload_pace(60.0f);
+    const gui_images_pace_t hz144 = gui_images_upload_pace(144.0f);
+    CHECK_INT(hz60.budget_ns, 4166666);
+    CHECK_INT(hz144.budget_ns, 1736111);
+    CHECK_INT(hz60.budget_ns * 60 / 1000, hz144.budget_ns * 144 / 1000);
+    // Smaller bands for smaller budgets
+    CHECK_INT(hz60.band_size, 4369065);
+    CHECK_INT(hz144.band_size, 1820444);
+    CHECK_INT(gui_images_upload_pace(0.0f).budget_ns, hz60.budget_ns);
+    // Clamped at very high and low rates
+    CHECK_INT(gui_images_upload_pace(500.0f).budget_ns, 1000000);
+    CHECK_INT(gui_images_upload_pace(500.0f).band_size, 1024 * 1024);
+    CHECK_INT(gui_images_upload_pace(24.0f).budget_ns, 8000000);
+}
+
 static void images_env_draw_nothing(gui_env_t* env) {
     UNUSED(env);
 }

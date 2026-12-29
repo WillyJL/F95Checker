@@ -67,6 +67,8 @@ typedef struct gui_t {
         // Whether the latest wheel event was a fraction of a notch, like the stream of small ones
         // from touchpads
         bool wheel_fractional;
+        // Of the display it's on, 0 or less if unknown
+        float32_t refresh_rate;
     } window_state;
 
     ImGuiIO* io;

@@ -3,15 +3,20 @@
 #include "images/decode.h"
 #include "images/format.h"
 #include "images/layout.h"
+#include "window.h"
 
 #define PFX "Gui"
 
-// Spent uploading textures each frame, at least one is uploaded
-#define GUI_IMAGES_UPLOAD_BUDGET_MS 4
+// Of each frame spent uploading textures, so it's the same each second at any refresh rate. At
+// least one band is uploaded.
+#define GUI_IMAGES_UPLOAD_SHARE     0.25
+#define GUI_IMAGES_UPLOAD_MIN_NS    (1 * SDL_NS_PER_MS)
+#define GUI_IMAGES_UPLOAD_MAX_NS    (8 * SDL_NS_PER_MS)
+// Big frames are uploaded in bands of rows this big for each ms of the budget, small enough to be
+// copied in a fraction of it, so one doesn't take up a whole frame
+#define GUI_IMAGES_BAND_SIZE_PER_MS (1024 * 1024)
 // Shared by the textures uploaded in a frame, grown if a single row is bigger
 #define GUI_IMAGES_STAGING_SIZE     (16 * 1024 * 1024)
-// Big frames are uploaded in bands of rows up to this size, so one doesn't take up a whole frame
-#define GUI_IMAGES_BAND_SIZE        (4 * 1024 * 1024)
 // D3D12 copies from unaligned offsets through a temporary buffer
 #define GUI_IMAGES_STAGING_ALIGN    512
 // Animations decode up to this many seconds ahead of where they play, then wait for a GIF slot
@@ -792,6 +797,17 @@ gui_image_status_t gui_images_use_preview(
     return gui_images_use_key(gui, id, index + 1, error);
 }
 
+gui_images_pace_t gui_images_upload_pace(float32_t refresh_rate) {
+    const uint64_t budget_ns = CLAMP(
+        (uint64_t)((double)gui_window_frame_ns(refresh_rate) * GUI_IMAGES_UPLOAD_SHARE),
+        GUI_IMAGES_UPLOAD_MIN_NS,
+        GUI_IMAGES_UPLOAD_MAX_NS);
+    return (gui_images_pace_t){
+        .budget_ns = budget_ns,
+        .band_size = (uint32_t)(budget_ns * GUI_IMAGES_BAND_SIZE_PER_MS / SDL_NS_PER_MS),
+    };
+}
+
 // Pixel rows in each row of blocks, which the frames are made of
 static uint32_t gui_images_block_height(images_pixels_t pixels) {
     switch(pixels) {
@@ -901,7 +917,8 @@ typedef struct {
     // Mapped from the first frame staged, NULL before
     uint8_t* mapped;
     uint32_t offset;
-    plat_time_ms_t stop;
+    uint64_t stop;
+    uint32_t band_size;
     bool first;
 } gui_images_upload_t;
 
@@ -957,7 +974,7 @@ static gui_images_band_t gui_images_upload_band(
     const uint32_t block_height = gui_images_block_height(frames->pixels);
     const uint32_t total_rows = (frames->height + block_height - 1) / block_height;
     const uint32_t row_size = (uint32_t)(frames->frame_size / total_rows);
-    uint32_t count = MIN(total_rows - *rows, MAX(GUI_IMAGES_BAND_SIZE / row_size, 1));
+    uint32_t count = MIN(total_rows - *rows, MAX(upload->band_size / row_size, 1));
     if(upload->mapped != NULL) {
         count = MIN(count, (gui->images->staging_size - upload->offset) / row_size);
         if(count == 0) return GUI_IMAGES_BAND_FULL;
@@ -1044,7 +1061,7 @@ SDL_GPUTexture* gui_images_logo(gui_t* gui) {
         .frame_size = (size_t)surface->w * (size_t)surface->h * 4,
         .count = 1,
     };
-    gui_images_upload_t upload = {};
+    gui_images_upload_t upload = {.band_size = gui_images_upload_pace(0.0f).band_size};
     SDL_GPUTexture* texture = NULL;
     uint32_t rows = 0;
     gui_images_band_t band;
@@ -1070,7 +1087,7 @@ static bool gui_images_upload_image(
     gui_image_t* image,
     size_t frames) {
     const size_t until = MIN(image->frames.count, frames);
-    while(image->uploaded < until && (upload->first || plat_time_get_mono_ms() < upload->stop)) {
+    while(image->uploaded < until && (upload->first || SDL_GetTicksNS() < upload->stop)) {
         upload->first = false;
         const gui_images_band_t band = gui_images_upload_band(
             gui,
@@ -1112,13 +1129,15 @@ static bool gui_images_upload_image(
             image->frames.frames[i] = NULL;
         }
     }
-    return plat_time_get_mono_ms() < upload->stop;
+    return SDL_GetTicksNS() < upload->stop;
 }
 
 // First frames of all images before the rest of animated ones, so those don't hold back the others
 static void gui_images_upload(gui_t* gui) {
+    const gui_images_pace_t pace = gui_images_upload_pace(gui->window_state.refresh_rate);
     gui_images_upload_t upload = {
-        .stop = plat_time_get_mono_ms() + GUI_IMAGES_UPLOAD_BUDGET_MS,
+        .stop = SDL_GetTicksNS() + pace.budget_ns,
+        .band_size = pace.band_size,
         .first = true,
     };
     bool more = true;

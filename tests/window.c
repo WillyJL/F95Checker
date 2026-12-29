@@ -247,3 +247,12 @@ TEST(reachable) {
 #undef REACHABLE
     CHECK(gui_window_is_reachable((SDL_Rect){0, 0, 800, 600}, NULL, 0));
 }
+
+TEST(frame_ns) {
+    CHECK_INT(gui_window_frame_ns(60.0f), 16666666);
+    CHECK_INT(gui_window_frame_ns(144.0f), 6944444);
+    // Unknown, and too slow to be real
+    CHECK_INT(gui_window_frame_ns(0.0f), 16666666);
+    CHECK_INT(gui_window_frame_ns(-1.0f), 16666666);
+    CHECK_INT(gui_window_frame_ns(1.0f), 41666666);
+}

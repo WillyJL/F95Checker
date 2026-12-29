@@ -59,6 +59,8 @@ bool gui_window_init(gui_t* gui) {
     gui_ini_get_int(ini, "Maximized", &maximized);
     gui->window_state.windowed_size = size;
     gui->window_state.maximized = maximized != 0;
+    // Logged once read, whatever it is
+    gui->window_state.refresh_rate = -1.0f;
 
     // TODO: check if other platforms flash before the first frame, it can't be drawn while hidden
     gui->window = SDL_CreateWindow(
@@ -104,6 +106,7 @@ bool gui_window_init(gui_t* gui) {
     }
     PLAT_LOG_D(PFX, "Created window, GPU driver '%s'", SDL_GetGPUDeviceDriver(gui->window_gpu));
     gui_window_set_vsync(gui, gui->app->settings->vsync);
+    gui_window_update_refresh_rate(gui);
 
     IMGUI_CHECKVERSION();
     ImGui_CreateContext(NULL);
@@ -181,6 +184,11 @@ void gui_window_process_event(gui_t* gui, SDL_Event* event) {
        event->window.windowID == SDL_GetWindowID(gui->window)) {
         gui_window_track(gui, &event->window, SDL_GetWindowFlags(gui->window));
     }
+    if((event->type == SDL_EVENT_WINDOW_DISPLAY_CHANGED &&
+        event->window.windowID == SDL_GetWindowID(gui->window)) ||
+       event->type == SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED) {
+        gui_window_update_refresh_rate(gui);
+    }
 
     if(event->type == SDL_EVENT_DROP_FILE &&
        event->drop.windowID == SDL_GetWindowID(gui->window) && event->drop.data != NULL) {
@@ -207,6 +215,25 @@ void gui_window_track(gui_t* gui, const SDL_WindowEvent* event, SDL_WindowFlags 
     } else if(event->type == SDL_EVENT_WINDOW_RESIZED) {
         gui->window_state.windowed_size = (SDL_Point){event->data1, event->data2};
     }
+}
+
+void gui_window_update_refresh_rate(gui_t* gui) {
+    const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(gui->window));
+    const float32_t refresh_rate = mode != NULL ? mode->refresh_rate : 0.0f;
+    if(refresh_rate == gui->window_state.refresh_rate) return;
+    if(refresh_rate > 0.0f) {
+        PLAT_LOG_D(PFX, "Refresh rate %.2f Hz", (double)refresh_rate);
+    } else {
+        PLAT_LOG_D(PFX, "Refresh rate unknown, pacing as 60 Hz");
+    }
+    gui->window_state.refresh_rate = refresh_rate;
+}
+
+uint64_t gui_window_frame_ns(float32_t refresh_rate) {
+    if(refresh_rate <= 0.0f) {
+        refresh_rate = 60.0f;
+    }
+    return (uint64_t)((double)SDL_NS_PER_SECOND / (double)CLAMP(refresh_rate, 24.0f, 1000.0f));
 }
 
 bool gui_window_should_draw(gui_t* gui) {
