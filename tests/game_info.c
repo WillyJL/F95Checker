@@ -340,6 +340,22 @@ TEST(previews) {
     CHECK(forgotten);
 }
 
+// Size of the preview once it's loaded from the current file at its index, or a while
+static ImVec2 game_info_preview_size(gui_env_t* env, game_id_t id, size_t index, ImVec2 want) {
+    ImVec2 size = {};
+    for(int32_t i = 0; i < 2000; i++) {
+        gui_env_frame(env);
+        gui_images_tick(&env->gui);
+        plat_run_tick();
+        if(gui_images_texture_preview(&env->gui, id, index, &size, NULL) != NULL &&
+           size.x == want.x && size.y == want.y) {
+            break;
+        }
+        plat_time_sleep_ms(1);
+    }
+    return size;
+}
+
 // Frames until the preview is loaded or not, or a while
 static bool game_info_preview_wait(gui_env_t* env, game_id_t id, size_t index, bool loaded) {
     for(int32_t i = 0; i < 2000; i++) {
@@ -439,6 +455,47 @@ TEST(previews_nearby) {
     game_ptr_array_clear(shown);
     gui_env_free(&env);
     CHECK(last);
+}
+
+// A refresh changing the urls while it's open loads them again, ones at another index too
+TEST(previews_refreshed) {
+    gui_env_t env;
+    gui_env_init(&env, game_info_draw);
+    for(int32_t i = 0; i < 5000 && !env.app->images_loaded; i++) {
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    env.app->settings->previews_enabled = true;
+    game_ptr_array_t shown;
+    game_ptr_array_init(shown);
+    game_t* game = game_info_game(&env, 1, "With previews");
+    const char* const samples[] = {"sample.png", "grey8.png"};
+    game_info_previews(&env, game, samples, ARRAY_LEN(samples));
+    game_ptr_array_push_back(shown, game);
+    gui_ui_game_info_open(&env.gui, game, shown);
+    const bool ready = game_info_previews_ready(&env, 1, ARRAY_LEN(samples));
+
+    m_string_swap(
+        *m_string_list_front(game->previews_urls),
+        *m_string_list_back(game->previews_urls));
+    const ImVec2 first = game_info_preview_size(&env, 1, 0, (ImVec2){256.0f, 1.0f});
+    const ImVec2 second = game_info_preview_size(&env, 1, 1, (ImVec2){23.0f, 42.0f});
+
+    // None left
+    m_string_list_reset(game->previews_urls);
+    for(int32_t i = 0; i < 2; i++) {
+        gui_env_frame(&env);
+        gui_images_tick(&env.gui);
+    }
+    const bool unloaded = app_game_previews(env.app, 1) == NULL &&
+                          !game_info_preview_loaded(&env, 1, 0);
+
+    game_ptr_array_clear(shown);
+    gui_env_free(&env);
+    CHECK(ready);
+    CHECK(first.x == 256.0f && first.y == 1.0f);
+    CHECK(second.x == 23.0f && second.y == 42.0f);
+    CHECK(unloaded);
 }
 
 static int32_t game_info_count_color(ImU32 col) {

@@ -293,6 +293,8 @@ struct app_previews_t {
     game_id_t id;
     // Empty until the files on disk are found
     app_preview_ptr_array_t items;
+    // Of the game when loaded, a refresh can change them
+    m_string_list_t urls;
     // Finding the files or downloading
     bool loading;
     job_t* scan;
@@ -302,7 +304,8 @@ struct app_previews_t {
 };
 
 // Finds the downloaded previews and downloads the rest, like Python when the info popup opens.
-// Nothing if they're loaded or the game has none.
+// Nothing if they're loaded, loaded again if the urls of the game changed since, unlike Python, and
+// unloaded if it has none.
 void app_previews_load(app_t* app, game_t* game);
 // Cancels downloads and forgets them, keeping the files
 void app_previews_unload(app_t* app, game_id_t id);

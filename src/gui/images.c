@@ -710,9 +710,13 @@ static void gui_images_start_queued(gui_t* gui) {
     }
 }
 
-// Previews don't change while shown, their files are named after their url
+// A refresh can change the urls of the previews while they're shown, moving others to their index
 static uint32_t gui_images_version(gui_t* gui, game_id_t id, size_t preview) {
-    return preview > 0 ? 0 : app_game_cover_version(gui->app, id);
+    if(preview == 0) return app_game_cover_version(gui->app, id);
+    const app_previews_t* previews = app_game_previews(gui->app, id);
+    if(previews == NULL || preview > app_preview_ptr_array_size(previews->items)) return 0;
+    const app_preview_t* item = *app_preview_ptr_array_cget(previews->items, preview - 1);
+    return (uint32_t)m_string_hash(item->url);
 }
 
 static gui_image_t* gui_images_get(gui_t* gui, game_id_t id, size_t preview) {

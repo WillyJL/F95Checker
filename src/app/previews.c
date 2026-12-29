@@ -26,6 +26,7 @@ static void app_previews_free_one(app_previews_t* previews) {
         free(*item);
     }
     app_preview_ptr_array_clear(previews->items);
+    m_string_list_clear(previews->urls);
     free(previews);
 }
 
@@ -121,13 +122,14 @@ static void app_previews_scan_done(void* ctx, bool cancelled) {
 }
 
 void app_previews_load(app_t* app, game_t* game) {
-    if(m_string_list_empty_p(game->previews_urls) ||
-       app_previews_dict_get(app->images_previews, game->id) != NULL) {
-        return;
-    }
+    app_previews_t** found = app_previews_dict_get(app->images_previews, game->id);
+    if(found != NULL && m_string_list_equal_p((*found)->urls, game->previews_urls)) return;
+    app_previews_unload(app, game->id);
+    if(m_string_list_empty_p(game->previews_urls)) return;
     app_previews_t* previews = malloc(sizeof(app_previews_t));
     previews->id = game->id;
     app_preview_ptr_array_init(previews->items);
+    m_string_list_init_set(previews->urls, game->previews_urls);
     previews->loading = true;
     previews->pending = 1;
     previews->unloaded = false;

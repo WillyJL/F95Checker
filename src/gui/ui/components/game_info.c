@@ -1400,8 +1400,10 @@ static bool gui_ui_game_info_preview(
 // Python's gallery under the cover, the index of the clicked one + 1, 0 if none
 static size_t gui_ui_game_info_previews(gui_t* gui, game_t* game) {
     app_t* app = gui->app;
-    if(!app->settings->previews_enabled || m_string_list_empty_p(game->previews_urls)) return 0;
+    if(!app->settings->previews_enabled) return 0;
+    // Also after a refresh changed them
     app_previews_load(app, game);
+    if(m_string_list_empty_p(game->previews_urls)) return 0;
     const app_previews_t* previews = app_game_previews(app, game->id);
     const size_t count = app_preview_ptr_array_size(previews->items);
 
