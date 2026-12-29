@@ -37,6 +37,8 @@ typedef struct {
     plat_time_ms_t queued;
     plat_time_ms_t started;
     plat_time_ms_t first_frame;
+    // When the first rows of a big one were shown, before the rest of its first frame
+    plat_time_ms_t first_rows;
     plat_time_ms_t shown;
     plat_time_ms_t decoded;
     plat_time_ms_t gif_wait;
@@ -435,6 +437,14 @@ static void gui_images_profile_log(gui_image_t* image) {
     } else {
         snprintf(what, sizeof(what), "Cover of game %d", image->id);
     }
+    char first_rows[32] = "";
+    if(profile->first_rows != 0) {
+        snprintf(
+            first_rows,
+            sizeof(first_rows),
+            ", first rows +%" PRId64 " ms",
+            (int64_t)(profile->first_rows - queued));
+    }
     char animation[160] = "";
     if(profile->animation) {
         char playing[32] = "not played yet";
@@ -457,7 +467,7 @@ static void gui_images_profile_log(gui_image_t* image) {
     PLAT_LOG_D(
         PFX,
         "%s loaded from %s, %s %" PRIu32 "x%" PRIu32 " %zu frames: started +%" PRId64
-        " ms, first frame +%" PRId64 " ms, shown +%" PRId64 " ms, decoded +%" PRId64
+        " ms, first frame +%" PRId64 " ms%s, shown +%" PRId64 " ms, decoded +%" PRId64
         " ms, uploaded +%" PRId64 " ms%s",
         what,
         profile->source,
@@ -467,6 +477,7 @@ static void gui_images_profile_log(gui_image_t* image) {
         image->frames.count,
         (int64_t)(profile->started - queued),
         (int64_t)(profile->first_frame - queued),
+        first_rows,
         (int64_t)(profile->shown - queued),
         (int64_t)(profile->decoded - queued),
         (int64_t)(plat_time_get_mono_ms() - queued),
@@ -781,19 +792,55 @@ gui_image_status_t gui_images_use_preview(
     return gui_images_use_key(gui, id, index + 1, error);
 }
 
+// Pixel rows in each row of blocks, which the frames are made of
+static uint32_t gui_images_block_height(images_pixels_t pixels) {
+    switch(pixels) {
+    case IMAGES_PIXELS_RGBA32:
+        break;
+    case IMAGES_PIXELS_BC7:
+        return 4;
+    case IMAGES_PIXELS_ASTC_6X6:
+        return 6;
+    }
+    return 1;
+}
+
+// The bands of the first frame uploaded so far, from the top like browsers show them
+static SDL_GPUTexture* gui_images_texture_partial(
+    gui_image_t* image,
+    ImVec2* size,
+    float32_t* loaded) {
+    if(loaded == NULL || image->status != GUI_IMAGE_LOADING || image->uploaded > 0 ||
+       image->partial == NULL || image->partial_rows == 0) {
+        return NULL;
+    }
+    const uint32_t height = image->frames.height;
+    const uint32_t rows = MIN(
+        image->partial_rows * gui_images_block_height(image->frames.pixels),
+        height);
+    *size = (ImVec2){(float32_t)image->frames.width, (float32_t)height};
+    // Half a row short, so filtering doesn't blend in the rows that aren't there yet
+    *loaded = ((float32_t)rows - 0.5f) / (float32_t)height;
+    return image->partial;
+}
+
 static SDL_GPUTexture* gui_images_texture_key(
     gui_t* gui,
     game_id_t id,
     size_t preview,
-    ImVec2* size) {
+    ImVec2* size,
+    float32_t* loaded) {
     gui_image_t** found = gui_image_dict_get(gui->images->images, gui_image_key(id, preview));
     if(found == NULL) return NULL;
     gui_image_t* image = *found;
+    if(loaded != NULL) {
+        *loaded = 1.0f;
+    }
     if(image->previous != NULL) {
         *size = image->previous_size;
         return image->previous[0];
     }
-    if(image->status != GUI_IMAGE_READY) return NULL;
+    if(image->status != GUI_IMAGE_READY) return gui_images_texture_partial(image, size, loaded);
     *size = (ImVec2){(float32_t)image->frames.width, (float32_t)image->frames.height};
 
     const settings_t* settings = gui->app->settings;
@@ -825,12 +872,17 @@ static SDL_GPUTexture* gui_images_texture_key(
     return image->textures[MIN(image->frame, image->uploaded - 1)];
 }
 
-SDL_GPUTexture* gui_images_texture(gui_t* gui, game_id_t id, ImVec2* size) {
-    return gui_images_texture_key(gui, id, 0, size);
+SDL_GPUTexture* gui_images_texture(gui_t* gui, game_id_t id, ImVec2* size, float32_t* loaded) {
+    return gui_images_texture_key(gui, id, 0, size, loaded);
 }
 
-SDL_GPUTexture* gui_images_texture_preview(gui_t* gui, game_id_t id, size_t index, ImVec2* size) {
-    return gui_images_texture_key(gui, id, index + 1, size);
+SDL_GPUTexture* gui_images_texture_preview(
+    gui_t* gui,
+    game_id_t id,
+    size_t index,
+    ImVec2* size,
+    float32_t* loaded) {
+    return gui_images_texture_key(gui, id, index + 1, size, loaded);
 }
 
 static SDL_GPUTextureFormat gui_images_texture_format(images_pixels_t pixels) {
@@ -879,19 +931,6 @@ static bool gui_images_staging_map(gui_t* gui, gui_images_upload_t* upload, uint
     }
     upload->offset = 0;
     return true;
-}
-
-// Pixel rows in each row of blocks, which the frames are made of
-static uint32_t gui_images_block_height(images_pixels_t pixels) {
-    switch(pixels) {
-    case IMAGES_PIXELS_RGBA32:
-        break;
-    case IMAGES_PIXELS_BC7:
-        return 4;
-    case IMAGES_PIXELS_ASTC_6X6:
-        return 6;
-    }
-    return 1;
 }
 
 typedef enum {
@@ -1041,7 +1080,12 @@ static bool gui_images_upload_image(
             &image->partial,
             &image->partial_rows);
         if(band == GUI_IMAGES_BAND_FULL) return false;
-        if(band == GUI_IMAGES_BAND_PART) continue;
+        if(band == GUI_IMAGES_BAND_PART) {
+            if(image->uploaded == 0 && image->profile.first_rows == 0) {
+                image->profile.first_rows = plat_time_get_mono_ms();
+            }
+            continue;
+        }
         if(band == GUI_IMAGES_BAND_ERROR) {
             gui_images_release_previous(gui, image);
             image->status = GUI_IMAGE_ERROR;

@@ -46,14 +46,16 @@ void gui_ui_image_crop(
     ImVec2* max,
     ImVec2* uv_min,
     ImVec2* uv_max);
-// Shrinks the rect and uvs to the part inside the image, keeping only the outer corners of the
-// rounded ones in flags. False if none of it is.
+// Shrinks the rect and uvs to the part inside the image and above loaded, its height that's
+// uploaded so far, keeping only the outer corners of the rounded ones in flags. False if none of
+// it is.
 bool gui_ui_image_visible(
     ImVec2* min,
     ImVec2* max,
     ImVec2* uv_min,
     ImVec2* uv_max,
-    ImDrawFlags* flags);
+    ImDrawFlags* flags,
+    float32_t loaded);
 // Shift and the wheel zooms the magnifier, alt and the wheel resizes it
 void gui_ui_image_zoom_wheel(gui_t* gui, float32_t wheel, bool shift, bool alt);
 // Colors the text like the executables and launch state, and says Starting or Playing instead of

@@ -70,7 +70,7 @@ TEST(load) {
     images_env_set_cover(&env, &t, "sample.png");
     const gui_image_status_t status = images_env_settle(&env, &t);
     ImVec2 size = {};
-    const bool texture = gui_images_texture(&env.gui, t.game->id, &size) != NULL;
+    const bool texture = gui_images_texture(&env.gui, t.game->id, &size, NULL) != NULL;
     gui_env_free(&env);
     CHECK_INT(status, GUI_IMAGE_READY);
     CHECK(texture);
@@ -103,7 +103,7 @@ TEST(python_cache) {
 
     const gui_image_status_t status = images_env_settle(&env, &t);
     ImVec2 size_px = {};
-    gui_images_texture(&env.gui, 1, &size_px);
+    gui_images_texture(&env.gui, 1, &size_px, NULL);
     gui_env_free(&env);
     CHECK_INT(status, GUI_IMAGE_READY);
     CHECK(size_px.x == 4.0f && size_px.y == 4.0f);
@@ -145,11 +145,11 @@ TEST(unload_offscreen) {
     gui_env_frame(&env);
     gui_images_tick(&env.gui);
     ImVec2 size;
-    const bool kept = gui_images_texture(&env.gui, t.game->id, &size) != NULL;
+    const bool kept = gui_images_texture(&env.gui, t.game->id, &size, NULL) != NULL;
     env.app->settings->unload_offscreen_images = true;
     gui_env_frame(&env);
     gui_images_tick(&env.gui);
-    const bool unloaded = gui_images_texture(&env.gui, t.game->id, &size) == NULL;
+    const bool unloaded = gui_images_texture(&env.gui, t.game->id, &size, NULL) == NULL;
 
     // Back when drawn again
     t.draw = true;
@@ -218,7 +218,7 @@ TEST(visible) {
     ImVec2 uv_min = {0.25f, 0.25f};
     ImVec2 uv_max = {0.75f, 0.75f};
     ImDrawFlags flags = ImDrawFlags_RoundCornersAll;
-    CHECK(gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags));
+    CHECK(gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags, 1.0f));
     CHECK(min.x == 0.0f && max.x == 100.0f && uv_min.x == 0.25f && uv_max.y == 0.75f);
     CHECK(flags == ImDrawFlags_RoundCornersAll);
 
@@ -228,7 +228,7 @@ TEST(visible) {
     uv_min = (ImVec2){-0.5f, -0.5f};
     uv_max = (ImVec2){0.5f, 0.5f};
     flags = ImDrawFlags_RoundCornersAll;
-    CHECK(gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags));
+    CHECK(gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags, 1.0f));
     CHECK(min.x == 50.0f && min.y == 50.0f && max.x == 100.0f && max.y == 100.0f);
     CHECK(uv_min.x == 0.0f && uv_min.y == 0.0f && uv_max.x == 0.5f && uv_max.y == 0.5f);
     CHECK(flags == ImDrawFlags_RoundCornersBottomRight);
@@ -239,7 +239,7 @@ TEST(visible) {
     uv_min = (ImVec2){-0.5f, -0.5f};
     uv_max = (ImVec2){1.5f, 1.5f};
     flags = ImDrawFlags_RoundCornersAll;
-    CHECK(gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags));
+    CHECK(gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags, 1.0f));
     CHECK(min.x == 25.0f && max.x == 75.0f && uv_min.x == 0.0f && uv_max.x == 1.0f);
     CHECK(flags == ImDrawFlags_RoundCornersNone);
 
@@ -249,7 +249,26 @@ TEST(visible) {
     uv_min = (ImVec2){1.5f, 0.0f};
     uv_max = (ImVec2){2.5f, 1.0f};
     flags = ImDrawFlags_RoundCornersAll;
-    CHECK(!gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags));
+    CHECK(!gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags, 1.0f));
+
+    // A quarter uploaded, only its top is drawn and the cut isn't rounded
+    min = (ImVec2){0.0f, 0.0f};
+    max = (ImVec2){100.0f, 100.0f};
+    uv_min = (ImVec2){0.0f, 0.0f};
+    uv_max = (ImVec2){1.0f, 1.0f};
+    flags = ImDrawFlags_RoundCornersAll;
+    CHECK(gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags, 0.25f));
+    CHECK(min.y == 0.0f && max.y == 25.0f && uv_min.y == 0.0f && uv_max.y == 0.25f);
+    CHECK(max.x == 100.0f && uv_max.x == 1.0f);
+    CHECK(flags == ImDrawFlags_RoundCornersTop);
+
+    // Cropped below what's uploaded
+    min = (ImVec2){0.0f, 0.0f};
+    max = (ImVec2){100.0f, 100.0f};
+    uv_min = (ImVec2){0.0f, 0.5f};
+    uv_max = (ImVec2){1.0f, 1.0f};
+    flags = ImDrawFlags_RoundCornersAll;
+    CHECK(!gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags, 0.25f));
 }
 
 static void images_env_draw_nothing(gui_env_t* env) {
@@ -310,7 +329,7 @@ TEST(compressed_reload) {
         plat_run_tick();
         ImVec2 size;
         always_shown &= gui_images_use(&env.gui, t.game->id, NULL) == GUI_IMAGE_READY &&
-                        gui_images_texture(&env.gui, t.game->id, &size) != NULL;
+                        gui_images_texture(&env.gui, t.game->id, &size, NULL) != NULL;
         reloaded = app_game_cover_version(env.app, t.game->id) != version &&
                    jobs_pending(env.app->jobs) == 0;
         plat_time_sleep_ms(1);
@@ -573,7 +592,7 @@ static bool images_env_write_bc7(plat_path_t* path, uint32_t width, uint32_t hei
 }
 
 // Several images share the staging buffer each frame, and ones bigger than it are uploaded in bands
-// without growing it
+// without growing it, shown from the top as they're uploaded
 TEST(upload_gpu) {
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
     SDL_GPUDevice* gpu = NULL;
@@ -669,20 +688,36 @@ TEST(upload_gpu) {
     }
     plat_run_tick();
     size_t ready = 0;
+    size_t partial_frames = 0;
+    bool partial_grows = true;
+    bool partial_hidden = true;
+    float32_t partial_last = 0.0f;
     for(int32_t i = 0; i < 100 && ready < count; i++) {
         gui_env_frame(&env);
         ready = 0;
         for(size_t j = 0; j < count; j++) {
             ready += gui_images_use(&env.gui, games[j]->id, NULL) == GUI_IMAGE_READY;
         }
+        ImVec2 size;
+        float32_t loaded;
+        if(gui_images_texture(&env.gui, games[4]->id, &size, &loaded) != NULL && loaded < 1.0f) {
+            partial_frames++;
+            partial_grows = partial_grows && loaded > partial_last && loaded > 0.0f;
+            partial_last = loaded;
+            partial_hidden = partial_hidden &&
+                             gui_images_texture(&env.gui, games[4]->id, &size, NULL) == NULL;
+        }
         gui_images_tick(&env.gui);
         plat_run_tick();
     }
+    ImVec2 big_size;
+    float32_t big_loaded = 0.0f;
+    gui_images_texture(&env.gui, games[4]->id, &big_size, &big_loaded);
     const uint32_t staging_size = gui_images_staging_size(&env.gui);
     bool matches[6] = {};
     for(size_t i = 0; i < count; i++) {
         ImVec2 size;
-        SDL_GPUTexture* texture = gui_images_texture(&env.gui, games[i]->id, &size);
+        SDL_GPUTexture* texture = gui_images_texture(&env.gui, games[i]->id, &size, NULL);
         matches[i] = texture != NULL && images_env_gpu_matches(gpu, texture, paths[i], i == 5);
     }
     gui_env_free(&env);
@@ -692,6 +727,10 @@ TEST(upload_gpu) {
     CHECK(cache_saved);
     CHECK_INT(ready, count);
     CHECK_INT(staging_size, 16 * 1024 * 1024);
+    CHECK(partial_frames > 0);
+    CHECK(partial_grows);
+    CHECK(partial_hidden);
+    CHECK(big_loaded == 1.0f);
     for(size_t i = 0; i < count; i++) {
         CHECK(matches[i]);
     }

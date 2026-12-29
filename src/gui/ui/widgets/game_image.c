@@ -6,11 +6,12 @@ bool gui_ui_image_visible(
     ImVec2* max,
     ImVec2* uv_min,
     ImVec2* uv_max,
-    ImDrawFlags* flags) {
+    ImDrawFlags* flags,
+    float32_t loaded) {
     const ImVec2 uv_size = {uv_max->x - uv_min->x, uv_max->y - uv_min->y};
     if(uv_size.x <= 0.0f || uv_size.y <= 0.0f) return false;
     const ImVec2 visible_min = {MAX(uv_min->x, 0.0f), MAX(uv_min->y, 0.0f)};
-    const ImVec2 visible_max = {MIN(uv_max->x, 1.0f), MIN(uv_max->y, 1.0f)};
+    const ImVec2 visible_max = {MIN(uv_max->x, 1.0f), MIN(uv_max->y, MIN(loaded, 1.0f))};
     if(visible_min.x >= visible_max.x || visible_min.y >= visible_max.y) return false;
 
     const bool left = visible_min.x == uv_min->x;
@@ -177,7 +178,8 @@ bool gui_ui_game_image(
         const char* error;
         const gui_image_status_t status = gui_images_use(gui, game->id, &error);
         ImVec2 image_size;
-        SDL_GPUTexture* texture = gui_images_texture(gui, game->id, &image_size);
+        float32_t loaded;
+        SDL_GPUTexture* texture = gui_images_texture(gui, game->id, &image_size, &loaded);
         if(texture != NULL) {
             ImVec2 min = ImGui_GetCursorScreenPos();
             ImVec2 max = {min.x + size.x, min.y + size.y};
@@ -191,16 +193,23 @@ bool gui_ui_game_image(
                 &max,
                 &uv_min,
                 &uv_max);
-            ImDrawList_AddImageRounded(
-                ImGui_GetWindowDrawList(),
-                (ImTextureRef){._TexID = (ImTextureID)(uintptr_t)texture},
-                min,
-                max,
-                uv_min,
-                uv_max,
-                IM_COL32_WHITE,
-                rounding,
-                flags);
+            // Filled in from the top while it's uploaded
+            if(loaded < 1.0f) {
+                gui_ui_image_placeholder(size, rounding, flags);
+            }
+            ImDrawFlags image_flags = flags;
+            if(gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &image_flags, loaded)) {
+                ImDrawList_AddImageRounded(
+                    ImGui_GetWindowDrawList(),
+                    (ImTextureRef){._TexID = (ImTextureID)(uintptr_t)texture},
+                    min,
+                    max,
+                    uv_min,
+                    uv_max,
+                    IM_COL32_WHITE,
+                    rounding,
+                    image_flags);
+            }
         } else if(status == GUI_IMAGE_MISSING || status == GUI_IMAGE_ERROR) {
             gui_ui_game_image_error(gui, game, status, error, size);
         } else {
@@ -213,5 +222,5 @@ bool gui_ui_game_image(
 
 bool gui_ui_game_image_size(gui_t* gui, game_t* game, ImVec2* size) {
     if(gui_images_use(gui, game->id, NULL) != GUI_IMAGE_READY) return false;
-    return gui_images_texture(gui, game->id, size) != NULL;
+    return gui_images_texture(gui, game->id, size, NULL) != NULL;
 }

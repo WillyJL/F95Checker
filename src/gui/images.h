@@ -21,15 +21,22 @@ void gui_images_free(gui_t* gui);
 // GUI_IMAGE_ERROR and valid until the next frame.
 gui_image_status_t gui_images_use(gui_t* gui, game_id_t id, const char** error);
 
-// Texture of the current frame and its size, NULL unless ready. Animates once per frame.
-SDL_GPUTexture* gui_images_texture(gui_t* gui, game_id_t id, ImVec2* size);
+// Texture of the current frame and its size, NULL unless ready. Animates once per frame. With
+// loaded, a big first frame is also returned while it's uploaded, and only the top part of its
+// height in loaded is filled, 1 once it's all there.
+SDL_GPUTexture* gui_images_texture(gui_t* gui, game_id_t id, ImVec2* size, float32_t* loaded);
 // Same for the previews of the game while they're loaded, only use the downloaded ones
 gui_image_status_t gui_images_use_preview(
     gui_t* gui,
     game_id_t id,
     size_t index,
     const char** error);
-SDL_GPUTexture* gui_images_texture_preview(gui_t* gui, game_id_t id, size_t index, ImVec2* size);
+SDL_GPUTexture* gui_images_texture_preview(
+    gui_t* gui,
+    game_id_t id,
+    size_t index,
+    ImVec2* size,
+    float32_t* loaded);
 
 // The app's square logo, uploaded when first used. NULL if that failed.
 SDL_GPUTexture* gui_images_logo(gui_t* gui);

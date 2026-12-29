@@ -248,7 +248,7 @@ static bool game_info_previews_ready(gui_env_t* env, game_id_t id, size_t count)
         size_t ready = 0;
         for(size_t j = 0; j < count; j++) {
             ImVec2 size;
-            ready += gui_images_texture_preview(&env->gui, id, j, &size) != NULL;
+            ready += gui_images_texture_preview(&env->gui, id, j, &size, NULL) != NULL;
         }
         if(ready == count) return true;
         plat_time_sleep_ms(1);
@@ -328,7 +328,7 @@ TEST(previews) {
     }
     const bool unloaded = app_game_previews(env.app, 1) == NULL;
     ImVec2 size;
-    const bool forgotten = gui_images_texture_preview(&env.gui, 1, 0, &size) == NULL;
+    const bool forgotten = gui_images_texture_preview(&env.gui, 1, 0, &size, NULL) == NULL;
 
     game_ptr_array_clear(shown);
     gui_env_free(&env);

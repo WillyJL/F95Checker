@@ -1213,7 +1213,8 @@ static void gui_ui_game_info_image_zoom(
         gui_ui_image_zoom_wheel(gui, wheel, gui->io->KeyShift, gui->io->KeyAlt);
     }
     ImVec2 image_size;
-    SDL_GPUTexture* texture = gui_images_texture(gui, game->id, &image_size);
+    float32_t loaded;
+    SDL_GPUTexture* texture = gui_images_texture(gui, game->id, &image_size, &loaded);
     if(texture == NULL) return;
     const ImVec2 display = gui->io->DisplaySize;
     const float32_t out_size = MIN(display.x, display.y) * (float32_t)settings->zoom_area / 100.0f;
@@ -1232,7 +1233,7 @@ static void gui_ui_game_info_image_zoom(
     ImVec2 uv_min = {x - off_x, y - off_y};
     ImVec2 uv_max = {x + off_x, y + off_y};
     ImDrawFlags flags = ImDrawFlags_RoundCornersAll;
-    if(gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags)) {
+    if(gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags, loaded)) {
         ImDrawList_AddImageRounded(
             draw_list,
             (ImTextureRef){._TexID = (ImTextureID)(uintptr_t)texture},
@@ -1332,34 +1333,43 @@ static bool gui_ui_game_info_preview(
     SDL_GPUTexture* texture = NULL;
     // Most are 16:9, so until it's loaded
     ImVec2 image_size = {16.0f, 9.0f};
+    float32_t loaded = 1.0f;
     if(error[0] != '\0') {
         status = GUI_IMAGE_ERROR;
     } else if(cover_loaded && !m_string_empty_p(item->file)) {
         // Only once the cover started loading, so it comes first
         status = gui_images_use_preview(gui, game->id, index, &error);
-        texture = gui_images_texture_preview(gui, game->id, index, &image_size);
+        texture = gui_images_texture_preview(gui, game->id, index, &image_size, &loaded);
     }
     const ImVec2 size = {height * image_size.x / image_size.y, height};
     const ImVec2 pos = ImGui_GetCursorPos();
+    const float32_t rounding = gui_ui_size(gui, gui->app->settings->style_corner_radius);
     if(texture != NULL) {
-        const ImVec2 min = ImGui_GetCursorScreenPos();
-        ImDrawList_AddImageRounded(
-            ImGui_GetWindowDrawList(),
-            (ImTextureRef){._TexID = (ImTextureID)(uintptr_t)texture},
-            min,
-            (ImVec2){min.x + size.x, min.y + size.y},
-            (ImVec2){0.0f, 0.0f},
-            (ImVec2){1.0f, 1.0f},
-            IM_COL32_WHITE,
-            gui_ui_size(gui, gui->app->settings->style_corner_radius),
-            ImDrawFlags_RoundCornersAll);
+        // Filled in from the top while it's uploaded
+        if(loaded < 1.0f) {
+            gui_ui_image_placeholder(size, rounding, ImDrawFlags_RoundCornersAll);
+        }
+        ImVec2 min = ImGui_GetCursorScreenPos();
+        ImVec2 max = {min.x + size.x, min.y + size.y};
+        ImVec2 uv_min = {0.0f, 0.0f};
+        ImVec2 uv_max = {1.0f, 1.0f};
+        ImDrawFlags flags = ImDrawFlags_RoundCornersAll;
+        if(gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags, loaded)) {
+            ImDrawList_AddImageRounded(
+                ImGui_GetWindowDrawList(),
+                (ImTextureRef){._TexID = (ImTextureID)(uintptr_t)texture},
+                min,
+                max,
+                uv_min,
+                uv_max,
+                IM_COL32_WHITE,
+                rounding,
+                flags);
+        }
     } else if(status == GUI_IMAGE_ERROR || status == GUI_IMAGE_MISSING) {
         gui_ui_image_error(gui, "Image error!", error[0] != '\0' ? error : "Unknown error", size);
     } else {
-        gui_ui_image_placeholder(
-            size,
-            gui_ui_size(gui, gui->app->settings->style_corner_radius),
-            ImDrawFlags_RoundCornersAll);
+        gui_ui_image_placeholder(size, rounding, ImDrawFlags_RoundCornersAll);
     }
     ImGui_SetCursorPos(pos);
     ImGui_PushIDInt((int32_t)index);
@@ -1476,7 +1486,11 @@ static void gui_ui_game_info_viewer_wheel(gui_t* gui, size_t count) {
 }
 
 // Fitted to the screen and zoomed towards the mouse like Python, past the image's edges it's empty
-static void gui_ui_game_info_viewer_image(gui_t* gui, SDL_GPUTexture* texture, ImVec2 image_size) {
+static void gui_ui_game_info_viewer_image(
+    gui_t* gui,
+    SDL_GPUTexture* texture,
+    ImVec2 image_size,
+    float32_t loaded) {
     const ImVec2 size = gui->io->DisplaySize;
     const float32_t ratio = size.x / size.y;
     const float32_t image_ratio = image_size.x / image_size.y;
@@ -1500,7 +1514,7 @@ static void gui_ui_game_info_viewer_image(gui_t* gui, SDL_GPUTexture* texture, I
     ImVec2 min = {0.0f, 0.0f};
     ImVec2 max = size;
     ImDrawFlags flags = ImDrawFlags_RoundCornersNone;
-    if(gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags)) {
+    if(gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags, loaded)) {
         ImDrawList_AddImageEx(
             ImGui_GetWindowDrawList(),
             (ImTextureRef){._TexID = (ImTextureID)(uintptr_t)texture},
@@ -1518,15 +1532,15 @@ static void gui_ui_game_info_viewer_current(gui_t* gui, game_t* game) {
     const ImVec2 size = gui->io->DisplaySize;
     const size_t index = gui->ui_state.viewer_index;
     ImVec2 image_size;
+    float32_t loaded = 1.0f;
     SDL_GPUTexture* texture = NULL;
     if(index == 0) {
-        if(gui_images_use(gui, game->id, NULL) != GUI_IMAGE_LOADING) {
-            texture = gui_images_texture(gui, game->id, &image_size);
-            if(texture == NULL) {
-                // Says why it's missing
-                gui_ui_game_image(gui, game, size, 0.0f, ImDrawFlags_RoundCornersNone);
-                return;
-            }
+        const gui_image_status_t status = gui_images_use(gui, game->id, NULL);
+        texture = gui_images_texture(gui, game->id, &image_size, &loaded);
+        if(texture == NULL && status != GUI_IMAGE_LOADING) {
+            // Says why it's missing
+            gui_ui_game_image(gui, game, size, 0.0f, ImDrawFlags_RoundCornersNone);
+            return;
         }
     } else {
         const app_preview_t* item = *app_preview_ptr_array_cget(
@@ -1535,14 +1549,14 @@ static void gui_ui_game_info_viewer_current(gui_t* gui, game_t* game) {
         const char* error = m_string_get_cstr(item->error);
         if(error[0] == '\0' && !m_string_empty_p(item->file)) {
             gui_images_use_preview(gui, game->id, index - 1, &error);
-            texture = gui_images_texture_preview(gui, game->id, index - 1, &image_size);
+            texture = gui_images_texture_preview(gui, game->id, index - 1, &image_size, &loaded);
         }
         if(texture == NULL && error[0] != '\0') {
             gui_ui_image_error(gui, "Image error!", error, size);
         }
     }
     if(texture != NULL) {
-        gui_ui_game_info_viewer_image(gui, texture, image_size);
+        gui_ui_game_info_viewer_image(gui, texture, image_size, loaded);
     } else {
         ImGui_Dummy(size);
     }
