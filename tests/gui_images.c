@@ -608,6 +608,51 @@ static bool images_env_write_bc7(plat_path_t* path, uint32_t width, uint32_t hei
     return saved;
 }
 
+// Takes a while to decode
+static bool images_env_write_big(plat_path_t* path) {
+    SDL_Surface* surface = SDL_CreateSurface(2400, 2400, SDL_PIXELFORMAT_RGBA32);
+    for(int32_t y = 0; y < surface->h; y++) {
+        uint8_t* row = (uint8_t*)surface->pixels + (size_t)y * (size_t)surface->pitch;
+        for(int32_t x = 0; x < surface->w; x++) {
+            row[x * 4 + 0] = (uint8_t)x;
+            row[x * 4 + 1] = (uint8_t)y;
+            row[x * 4 + 2] = (uint8_t)(x ^ y);
+            row[x * 4 + 3] = 255;
+        }
+    }
+    const bool saved = IMG_SavePNG(surface, plat_path_cstr(path));
+    SDL_DestroySurface(surface);
+    return saved;
+}
+
+// The job of an unloaded image can still be running when the gui is freed, and is told it's gone
+TEST(free_while_unloading) {
+    gui_env_t env;
+    images_env_t t;
+    images_env_init(&env, &t);
+    env.app->settings->unload_offscreen_images = true;
+    plat_path_t* big = plat_path_dup(env.dir);
+    plat_path_join(big, "big.png");
+    const bool saved = images_env_write_big(big);
+    m_bstring_t data;
+    m_bstring_init(data);
+    plat_path_read_bytes(big, data);
+    app_game_set_cover(
+        env.app,
+        t.game,
+        m_bstring_view(data, 0, m_bstring_size(data)),
+        m_bstring_size(data));
+    m_bstring_clear(data);
+    plat_path_free(big);
+
+    gui_images_use(&env.gui, t.game->id, NULL);
+    gui_images_tick(&env.gui);
+    // Not used this frame, its job is cancelled while it's decoding
+    gui_images_tick(&env.gui);
+    gui_env_free(&env);
+    CHECK(saved);
+}
+
 // Several images share the staging buffer each frame, and ones bigger than it are uploaded in bands
 // without growing it, shown from the top as they're uploaded
 TEST(upload_gpu) {
@@ -633,18 +678,7 @@ TEST(upload_gpu) {
 
     plat_path_t* big = plat_path_dup(env.dir);
     plat_path_join(big, "big.png");
-    SDL_Surface* surface = SDL_CreateSurface(2400, 2400, SDL_PIXELFORMAT_RGBA32);
-    for(int32_t y = 0; y < surface->h; y++) {
-        uint8_t* row = (uint8_t*)surface->pixels + (size_t)y * (size_t)surface->pitch;
-        for(int32_t x = 0; x < surface->w; x++) {
-            row[x * 4 + 0] = (uint8_t)x;
-            row[x * 4 + 1] = (uint8_t)y;
-            row[x * 4 + 2] = (uint8_t)(x ^ y);
-            row[x * 4 + 3] = 255;
-        }
-    }
-    const bool saved = IMG_SavePNG(surface, plat_path_cstr(big));
-    SDL_DestroySurface(surface);
+    const bool saved = images_env_write_big(big);
 
     // Not a multiple of the block size, so the last band is cut short
     const bool bc7 = SDL_GPUTextureSupportsFormat(

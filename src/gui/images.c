@@ -91,6 +91,9 @@ M_DICT_DEF2(gui_image_dict, gui_image_key_t, M_BASIC_OPLIST, gui_image_t*, M_PTR
 M_ARRAY_DEF(gui_image_ptr_array, gui_image_t*, M_PTR_OPLIST)
 #define M_OPL_gui_image_ptr_array_t() M_ARRAY_OPLIST(gui_image_ptr_array, M_PTR_OPLIST)
 
+M_ARRAY_DEF(gui_image_load_ptr_array, gui_image_load_t*, M_PTR_OPLIST)
+#define M_OPL_gui_image_load_ptr_array_t() M_ARRAY_OPLIST(gui_image_load_ptr_array, M_PTR_OPLIST)
+
 typedef struct {
     SDL_GPUTexture* texture;
     uint32_t offset;
@@ -114,6 +117,8 @@ struct gui_images_t {
     size_t gifs_decoding;
     // Counted as decoding, for tests
     size_t gifs_held;
+    // Of unloaded images, their jobs are still running and are told when the gui is gone
+    gui_image_load_ptr_array_t cancelled;
     images_gpu_formats_t gpu;
     // Kept between frames while loading
     SDL_GPUTransferBuffer* staging;
@@ -181,6 +186,7 @@ void gui_images_init(gui_t* gui) {
     gui->images->staging_size = 0;
     gui->images->burst = (typeof(gui->images->burst)){};
     gui_image_ptr_array_init(gui->images->gifs_queued);
+    gui_image_load_ptr_array_init(gui->images->cancelled);
     gui_images_staged_array_init(gui->images->staged);
     gui->images->gifs_decoding = 0;
     gui->images->gifs_held = 0;
@@ -251,6 +257,7 @@ static void gui_images_unload(gui_t* gui, gui_image_t* image) {
     if(image->load != NULL && image->load->job != NULL) {
         image->load->image = NULL;
         job_cancel(image->load->job);
+        gui_image_load_ptr_array_push_back(gui->images->cancelled, image->load);
     } else if(image->load != NULL) {
         gui_images_load_free(image->load);
     }
@@ -288,6 +295,10 @@ void gui_images_free(gui_t* gui) {
         gui_image_free(gui, pair->value);
     }
     gui_image_dict_clear(gui->images->images);
+    for each(gui_image_load_t**, load, gui_image_load_ptr_array_t, gui->images->cancelled) {
+        (*load)->gui = NULL;
+    }
+    gui_image_load_ptr_array_clear(gui->images->cancelled);
     gui_image_ptr_array_clear(gui->images->queued);
     gui_image_ptr_array_clear(gui->images->gifs_queued);
     if(gui->images->logo != NULL && gui->window_gpu != NULL) {
@@ -522,6 +533,14 @@ static void gui_images_load_done(void* ctx, bool cancelled) {
     if(gui == NULL) {
         gui_images_load_free(load);
         return;
+    }
+    if(load->image == NULL) {
+        for(size_t i = 0; i < gui_image_load_ptr_array_size(gui->images->cancelled); i++) {
+            if(*gui_image_load_ptr_array_get(gui->images->cancelled, i) == load) {
+                gui_image_load_ptr_array_erase(gui->images->cancelled, i);
+                break;
+            }
+        }
     }
     gui->images->decoding--;
     if(load->gif_slot) {
