@@ -53,8 +53,8 @@
     COLUMN(__, notifs_show_update_banner, .type = "INTEGER", .def = "1")                        \
     COLUMN(__, play_gifs, .type = "INTEGER", .def = "1")                                        \
     COLUMN(__, play_gifs_unfocused, .type = "INTEGER", .def = "0")                              \
-    COLUMN(__, preload_nearby_images, .type = "INTEGER", .def = "0")                            \
-    COLUMN(__, previews_enabled, .type = "INTEGER", .def = "0")                                 \
+    COLUMN(__, preload_nearby_images, .type = "INTEGER", .def = "1")                            \
+    COLUMN(__, previews_enabled, .type = "INTEGER", .def = "1")                                 \
     COLUMN(__, previews_height, .type = "INTEGER", .def = "200")                                \
     COLUMN(__, proxy_type, .type = "INTEGER", .def = "1") /* PROXY_TYPE_DISABLED */             \
     COLUMN(__, proxy_host, .type = "TEXT", .def = "''")                                         \
