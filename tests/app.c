@@ -15,7 +15,7 @@ typedef struct {
 
 static void fixture_init(fixture_t* f) {
     f->dir = test_temp_dir_init();
-    f->app = app_init(f->dir);
+    f->app = app_init(f->dir, NULL);
     plat_assert(f->app != NULL);
     f->app->open_util = "true";
     // Never the real integrated browser
@@ -29,7 +29,7 @@ static void fixture_init(fixture_t* f) {
 // Everything checked after this came back from the db
 static void fixture_reopen(fixture_t* f) {
     app_free(f->app);
-    f->app = app_init(f->dir);
+    f->app = app_init(f->dir, NULL);
     plat_assert(f->app != NULL);
 }
 
@@ -476,7 +476,7 @@ TEST(game_images) {
     plat_path_join(python_cover, "5.png");
     plat_path_write_raw(python_cover, "png", 3);
     plat_path_free(python_cover);
-    f.app = app_init(f.dir);
+    f.app = app_init(f.dir, NULL);
     fixture_wait_jobs(&f);
     CHECK(f.app->images_loaded);
     CHECK(fixture_image_exists(&f, "5/5.png"));
@@ -846,7 +846,7 @@ TEST(python_cache_convert) {
     plat_path_join(python_cache, "7.bc7.ktx.zst");
     fixture_python_cache(python_cache);
     plat_path_free(python_cache);
-    f.app = app_init(f.dir);
+    f.app = app_init(f.dir, NULL);
     fixture_wait_jobs(&f);
     plat_path_t* cover = app_game_cover_path(f.app, 7);
     const bool moved = cover != NULL && strcmp(plat_path_name(cover), "7.bc7.ktx.zst") == 0 &&
@@ -963,7 +963,7 @@ TEST(save_burst) {
 
 TEST(msgbox_queue) {
     plat_path_t* dir = test_temp_dir_init();
-    app_t* app = app_init(dir);
+    app_t* app = app_init(dir, NULL);
     app_msgbox_push(app, msgbox_init(MSGBOX_LEVEL_INFO, "First", ""));
     app_msgbox_push(app, msgbox_init(MSGBOX_LEVEL_ERROR, "Second", ""));
     app_msgbox_push(app, msgbox_init(MSGBOX_LEVEL_WARN, "Never shown", ""));

@@ -227,8 +227,8 @@ plat_path_t* app_default_downloads_dir();
 
 // Only one instance can use the data dir at a time, NULL if another one is
 plat_path_lock_t* app_lock(plat_path_t* data_dir);
-// NULL if the app can't start
-app_t* app_init(plat_path_t* data_dir);
+// NULL if the app can't start, with why in error for the user if it's not NULL
+app_t* app_init(plat_path_t* data_dir, m_string_ptr error);
 void app_free(app_t* app);
 
 // Takes ownership of msgbox

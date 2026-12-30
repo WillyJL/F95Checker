@@ -123,7 +123,7 @@ TEST(color_hex_round_trip) {
 
 TEST(game_round_trip) {
     plat_path_t* dir = test_temp_dir_init();
-    app_t* app = app_init(dir);
+    app_t* app = app_init(dir, NULL);
     CHECK(app != NULL);
 
     tab_ptr tab = app_tab_create(app);
@@ -197,7 +197,7 @@ TEST(game_round_trip) {
     }
     app_free(app);
 
-    app = app_init(dir);
+    app = app_init(dir, NULL);
     CHECK(app != NULL);
     game = app_find_game(app, 1234);
     CHECK(game != NULL);
@@ -266,7 +266,7 @@ TEST(game_round_trip) {
 
 TEST(settings_round_trip) {
     plat_path_t* dir = test_temp_dir_init();
-    app_t* app = app_init(dir);
+    app_t* app = app_init(dir, NULL);
     CHECK(app != NULL);
 
     // Defaults of a fresh db
@@ -334,7 +334,7 @@ TEST(settings_round_trip) {
     app_setting_changed(app, DB_SETTINGS_COLUMN_hidden_timeline_events);
     app_free(app);
 
-    app = app_init(dir);
+    app = app_init(dir, NULL);
     CHECK(app != NULL);
     settings = app->settings;
     CHECK(settings->display_tab == app_find_tab(app, tab_id));
@@ -378,7 +378,7 @@ TEST(settings_round_trip) {
 
 TEST(timeline_events) {
     plat_path_t* dir = test_temp_dir_init();
-    app_t* app = app_init(dir);
+    app_t* app = app_init(dir, NULL);
     CHECK(app != NULL);
 
     game_t* game = app_game_create(app, 5);
@@ -391,7 +391,7 @@ TEST(timeline_events) {
     CHECK_INT(game_timeline_event_list_size(game->timeline_events), 1);
     app_free(app);
 
-    app = app_init(dir);
+    app = app_init(dir, NULL);
     CHECK(app != NULL);
     game = app_find_game(app, 5);
     CHECK(game != NULL);
@@ -525,7 +525,7 @@ TEST(migrate_python_db) {
     db_exec_raw(conn, db_python_fixture);
     sqlite3_close(conn);
 
-    app_t* app = app_init(dir);
+    app_t* app = app_init(dir, NULL);
     CHECK(app != NULL);
 
     CHECK_INT(tab_list_size(app->tabs), 2);
@@ -654,7 +654,7 @@ TEST(migrate_python_db) {
     CHECK_INT(dir_count_prefixed(dir, DB_FILE_NAME "_v"), 1);
 
     // Nothing left to migrate the second time, and settings changed since stay
-    app = app_init(dir);
+    app = app_init(dir, NULL);
     CHECK(app != NULL);
     CHECK(!app->settings->vsync);
     app_free(app);
@@ -677,7 +677,7 @@ TEST(migrate_columns) {
         "INSERT INTO games (id, played, finished, last_played) VALUES (1, 'old', 'new', 42);");
     sqlite3_close(conn);
 
-    app_t* app = app_init(dir);
+    app_t* app = app_init(dir, NULL);
     CHECK(app != NULL);
     CHECK_INT(label_list_size(app->labels), 1);
     label_ptr label = *label_list_front(app->labels);
@@ -706,7 +706,7 @@ TEST(migrate_columns) {
 // Starts at the latest version without migrating or backing up, and a newer one is left alone
 TEST(version_new) {
     plat_path_t* dir = test_temp_dir_init();
-    app_t* app = app_init(dir);
+    app_t* app = app_init(dir, NULL);
     CHECK(app != NULL);
     app->settings->vsync = false;
     app_setting_changed(app, DB_SETTINGS_COLUMN_vsync);
@@ -718,16 +718,24 @@ TEST(version_new) {
     db_exec_raw(conn, newer_sql);
     sqlite3_close(conn);
 
-    app = app_init(dir);
-    CHECK(app != NULL);
-    const bool kept = !app->settings->vsync;
-    app_free(app);
+    // Refused before anything is changed, columns it doesn't know would be dropped
+    m_string_t error;
+    m_string_init(error);
+    app = app_init(dir, error);
+    CHECK(app == NULL);
+    CHECK(strstr(m_string_get_cstr(error), "newer version") != NULL);
+    m_string_clear(error);
     conn = db_open_raw(dir);
     const int32_t newer = db_user_version(conn);
+    sqlite3_stmt* stmt;
+    sqlite3_prepare_v2(conn, "SELECT vsync FROM settings", -1, &stmt, NULL);
+    CHECK_INT(sqlite3_step(stmt), SQLITE_ROW);
+    const int32_t vsync = sqlite3_column_int(stmt, 0);
+    sqlite3_finalize(stmt);
     sqlite3_close(conn);
     CHECK_INT(version, APP_DB_VERSION);
-    CHECK(kept);
     CHECK_INT(newer, APP_DB_VERSION + 1);
+    CHECK_INT(vsync, 0);
     CHECK_INT(dir_count_prefixed(dir, DB_FILE_NAME "_v"), 0);
     test_temp_dir_free(dir);
 }
@@ -748,7 +756,7 @@ TEST(migrate_legacy_values) {
         "INSERT INTO games (id, version, played) VALUES (1, 'v9', 1), (2, 'v9', 0);");
     sqlite3_close(conn);
 
-    app_t* app = app_init(dir);
+    app_t* app = app_init(dir, NULL);
     CHECK(app != NULL);
     CHECK_STR(plat_path_cstr(app->settings->default_exe_dir[PLAT_OS]), "/plain/dir");
     CHECK_STR(plat_path_cstr(app->settings->downloads_dir[PLAT_OS]), "/empty/key");

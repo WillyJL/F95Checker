@@ -72,14 +72,20 @@ static void app_db_upgrade(db_t* db) {
     db_set_version(db, APP_DB_VERSION);
 }
 
-app_t* app_init(plat_path_t* data_dir) {
+app_t* app_init(plat_path_t* data_dir, m_string_ptr error) {
     PLAT_LOG_D(PFX, "Initializing...");
     app_t* app = malloc(sizeof(app_t));
 
     browser_list_init(app->browsers);
     browser_discover_installed(app->browsers);
 
-    app->db = db_init(data_dir, APP_DB_VERSION);
+    m_string_t db_error;
+    m_string_init(db_error);
+    app->db = db_init(data_dir, APP_DB_VERSION, db_error);
+    if(error != NULL) {
+        m_string_set(error, db_error);
+    }
+    m_string_clear(db_error);
     if(app->db == NULL) {
         browser_list_clear(app->browsers);
         free(app);

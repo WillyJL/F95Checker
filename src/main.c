@@ -109,12 +109,28 @@ int main(int argc, char** argv) {
         plat_path_free(data_dir);
         return 0;
     }
-    app_t* app = app_init(data_dir);
+    m_string_t error;
+    m_string_init(error);
+    app_t* app = app_init(data_dir, error);
     plat_path_free(data_dir);
     if(app == NULL) {
+        // Without a window yet, so it's seen on all platforms
+        if(!m_string_empty_p(error) && !SDL_ShowSimpleMessageBox(
+                                           SDL_MESSAGEBOX_ERROR,
+                                           PLAT_APP_NAME " can't start",
+                                           m_string_get_cstr(error),
+                                           NULL)) {
+            PLAT_LOG_E(
+                PFX,
+                "SDL_ShowSimpleMessageBox(): %s: %s",
+                SDL_GetError(),
+                m_string_get_cstr(error));
+        }
+        m_string_clear(error);
         plat_path_unlock(lock);
         return 1;
     }
+    m_string_clear(error);
 
     gui_t* gui = gui_init(app);
     if(gui == NULL) {

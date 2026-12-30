@@ -124,7 +124,7 @@ static void env_init(env_t* env, api_mode_t mode) {
         plat_path_free(parent);
         plat_path_free(path);
     }
-    env->app = app_init(env->dir);
+    env->app = app_init(env->dir, NULL);
     for(int32_t i = 0; i < 5000 && !env->app->images_loaded; i++) {
         plat_run_tick();
         plat_time_sleep_ms(1);

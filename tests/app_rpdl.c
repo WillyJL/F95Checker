@@ -75,7 +75,7 @@ static plat_path_t* fixture_path(fixture_t* f, const char* name) {
 
 static void fixture_init(fixture_t* f) {
     f->dir = test_temp_dir_init();
-    f->app = app_init(f->dir);
+    f->app = app_init(f->dir, NULL);
     plat_assert(f->app != NULL);
     f->app->rpc_port = 0;
     f->app->notify_bus = "";

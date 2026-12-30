@@ -40,7 +40,7 @@ static void fonts_env_context_free(fonts_env_t* env) {
 
 static void fonts_env_init(fonts_env_t* env, const sysfont_fallbacks_t* fallbacks) {
     env->dir = test_temp_dir_init();
-    env->app = app_init(env->dir);
+    env->app = app_init(env->dir, NULL);
     env->app->open_util = "true";
     // Never the real integrated browser
     env->app->webview_exe = "true";

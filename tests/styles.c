@@ -5,7 +5,7 @@
 
 TEST(interface_scaling) {
     plat_path_t* dir = test_temp_dir_init();
-    app_t* app = app_init(dir);
+    app_t* app = app_init(dir, NULL);
     gui_t gui = {.app = app};
     ImGui_CreateContext(NULL);
     gui.io = ImGui_GetIO();

@@ -163,7 +163,7 @@ static void fixture_write(fixture_t* f, const char* name, const char* text) {
 // stays open if there is a hold file
 static void fixture_init(fixture_t* f, server_mode_t mode, int32_t count) {
     f->dir = test_temp_dir_init();
-    f->app = app_init(f->dir);
+    f->app = app_init(f->dir, NULL);
     plat_assert(f->app != NULL);
     f->server = (server_t){.mode = mode, .count = count};
     http_server_init(&f->http, server_handler, &f->server);

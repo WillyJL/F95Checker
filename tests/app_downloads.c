@@ -102,7 +102,7 @@ static int32_t server_handler(void* ctx, const char* path, m_string_ptr body) {
 
 static void fixture_init(fixture_t* f) {
     f->dir = test_temp_dir_init();
-    f->app = app_init(f->dir);
+    f->app = app_init(f->dir, NULL);
     plat_assert(f->app != NULL);
     f->app->rpc_port = 0;
     f->app->notify_bus = "";

@@ -268,7 +268,7 @@ typedef struct {
 
 static void app_fixture_init(app_fixture_t* f) {
     f->dir = test_temp_dir_init();
-    f->app = app_init(f->dir);
+    f->app = app_init(f->dir, NULL);
     plat_assert(f->app != NULL);
     f->app->rpc_port = 0;
     app_rpc_update(f->app);

@@ -41,7 +41,7 @@ static void fixture_init(fixture_t* f) {
     // Only what the launch sets should be recorded
     unsetenv("XDG_SESSION_TYPE");
     f->dir = test_temp_dir_init();
-    f->app = app_init(f->dir);
+    f->app = app_init(f->dir, NULL);
     plat_assert(f->app != NULL);
     f->game = app_game_create(f->app, 1);
     m_string_set(f->game->version, "1.0");
@@ -172,7 +172,7 @@ TEST(quit_saves_playtime) {
     const bool starting = WAIT_FOR(app_game_launch_state(f.app, 1) == APP_LAUNCH_STARTING);
     plat_time_sleep_ms(500);
     app_free(f.app);
-    f.app = app_init(f.dir);
+    f.app = app_init(f.dir, NULL);
     game_ptr* game = game_ptr_dict_get(f.app->games, 1);
     const float64_t playtime = game != NULL ? (*game)->playtime : 0.0;
     plat_path_free(exe);

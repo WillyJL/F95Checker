@@ -39,7 +39,7 @@ static bool db_is_empty(db_t* db) {
     return empty;
 }
 
-db_t* db_init(plat_path_t* data_dir, uint32_t version) {
+db_t* db_init(plat_path_t* data_dir, uint32_t version, m_string_ptr error) {
     db_t* db = malloc(sizeof(db_t));
     int32_t res;
 
@@ -57,6 +57,11 @@ db_t* db_init(plat_path_t* data_dir, uint32_t version) {
 
     if(res != SQLITE_OK) {
         PLAT_LOG_E(PFX, "sqlite3_open(): %s", sqlite3_errmsg(db->conn));
+        m_string_printf(
+            error,
+            "Can't open the database at %s: %s",
+            plat_path_cstr(db->path),
+            sqlite3_errmsg(db->conn));
         sqlite3_close(db->conn);
         plat_path_free(db->path);
         free(db);
@@ -64,6 +69,22 @@ db_t* db_init(plat_path_t* data_dir, uint32_t version) {
     }
 
     PLAT_LOG_D(PFX, "Opened '%s'", plat_path_cstr(db->path));
+    // Before anything is changed in it
+    const bool empty = db_is_empty(db);
+    const uint32_t found = empty ? version : db_read_version(db);
+    if(found > version) {
+        PLAT_LOG_E(PFX, "Data version %" PRIu32 " is newer than %" PRIu32, found, version);
+        m_string_printf(
+            error,
+            "The database at %s was used by a newer version of " PLAT_APP_NAME
+            ", which this one (v" PLAT_APP_VERSION ") could lose data from. Update " PLAT_APP_NAME
+            " to keep using it.",
+            plat_path_cstr(db->path));
+        sqlite3_close(db->conn);
+        plat_path_free(db->path);
+        free(db);
+        return NULL;
+    }
     db->name = strdup(sqlite3_db_name(db->conn, 0));
 
     // Use WAL mode for more efficient writes
@@ -76,10 +97,10 @@ db_t* db_init(plat_path_t* data_dir, uint32_t version) {
 
     db->did_migration_backup = false;
     // Created with the current defaults, there is nothing to upgrade
-    if(db_is_empty(db)) {
+    if(empty) {
         db_write_version(db, version);
     }
-    db->version = db_read_version(db);
+    db->version = found;
     PLAT_LOG_D(PFX, "Data version %" PRIu32, db->version);
     db_message_queue_init(db->queue, 100);
     db->thread = plat_thread_start("db", db_thread, db, DB_THREAD_STACK);

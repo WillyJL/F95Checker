@@ -14,8 +14,10 @@
 
 typedef struct db_t db_t;
 
-// A new db starts at version, the latest the app upgrades older ones to
-db_t* db_init(plat_path_t* data_dir, uint32_t version);
+// A new db starts at version, the latest the app upgrades older ones to. NULL with why in error if
+// it can't be opened, also if a newer version wrote it, as columns this one doesn't know would be
+// dropped.
+db_t* db_init(plat_path_t* data_dir, uint32_t version, m_string_ptr error);
 // Of the data, for upgrades that columns alone can't tell. Kept in the file header, as Python drops
 // columns it doesn't know but leaves that alone, so it's 0 for all dbs written by Python.
 uint32_t db_version(db_t* db);
