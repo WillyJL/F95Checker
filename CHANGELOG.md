@@ -52,6 +52,7 @@
 - When choosing which executable to launch, they are colored like their play buttons, and Play in the right click menu of a single selected game is too (by @WillyJL)
 - Preview images in the More Info popup start loading once scrolled to, or near with Preload nearby enabled, instead of all at once (by @WillyJL)
 - Preview images in the More Info popup update when a refresh changes them while it's open (by @WillyJL)
+- With Preload nearby enabled, the fullscreen image viewer also loads the images before and after the one shown, so they show right away when going to them (by @WillyJL)
 
 ### Fixed:
 - Invisible characters, like the variation selectors in emoji, are no longer drawn as `?` (by @WillyJL)

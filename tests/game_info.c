@@ -457,6 +457,52 @@ TEST(previews_nearby) {
     CHECK(last);
 }
 
+// The viewer loads the ones before and after it with preload nearby, even when the gallery doesn't
+TEST(viewer_preload) {
+    gui_env_t env;
+    gui_env_init(&env, game_info_draw);
+    for(int32_t i = 0; i < 5000 && !env.app->images_loaded; i++) {
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    env.app->settings->previews_enabled = true;
+    env.app->settings->preload_nearby_images = true;
+    game_ptr_array_t shown;
+    game_ptr_array_init(shown);
+    game_t* game = game_info_game(&env, 1, "With previews");
+    // More than a screen past the gallery
+    const char* samples[40];
+    for(size_t i = 0; i < ARRAY_LEN(samples); i++) {
+        samples[i] = "sample.jpg";
+    }
+    const size_t last = ARRAY_LEN(samples) - 1;
+    game_info_previews(&env, game, samples, ARRAY_LEN(samples));
+    game_ptr_array_push_back(shown, game);
+    gui_ui_game_info_open(&env.gui, game, shown);
+    const bool first = game_info_preview_wait(&env, 1, 0, true);
+    for(int32_t i = 0; i < 200; i++) {
+        gui_env_frame(&env);
+        gui_images_tick(&env.gui);
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    const bool last_waits = !game_info_preview_loaded(&env, 1, last);
+
+    // On the cover, the last preview is before it
+    const ImVec2 center = {env.gui.io->DisplaySize.x / 2.0f, env.gui.io->DisplaySize.y / 2.0f};
+    ImGuiIO_AddMousePosEvent(env.gui.io, center.x, center.y);
+    gui_env_key(&env, ImGuiKey_Space);
+    const bool opened = env.gui.ui_state.viewer_open && env.gui.ui_state.viewer_index == 0;
+    const bool last_preloaded = game_info_preview_wait(&env, 1, last, true);
+
+    game_ptr_array_clear(shown);
+    gui_env_free(&env);
+    CHECK(first);
+    CHECK(last_waits);
+    CHECK(opened);
+    CHECK(last_preloaded);
+}
+
 // A refresh changing the urls while it's open loads them again, ones at another index too
 TEST(previews_refreshed) {
     gui_env_t env;

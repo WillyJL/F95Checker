@@ -1566,6 +1566,25 @@ static void gui_ui_game_info_viewer_current(gui_t* gui, game_t* game) {
     }
 }
 
+// The ones before and after with preload nearby, so they show right away when cycled to
+static void gui_ui_game_info_viewer_preload(gui_t* gui, game_t* game, size_t count) {
+    if(!gui->app->settings->preload_nearby_images || count < 2) return;
+    const size_t index = gui->ui_state.viewer_index;
+    const size_t nearby[] = {(index + 1) % count, (index + count - 1) % count};
+    for(size_t i = 0; i < ARRAY_LEN(nearby); i++) {
+        if(nearby[i] == 0) {
+            gui_images_use(gui, game->id, NULL);
+            continue;
+        }
+        const app_preview_t* item = *app_preview_ptr_array_cget(
+            app_game_previews(gui->app, game->id)->items,
+            nearby[i] - 1);
+        if(m_string_empty_p(item->error) && !m_string_empty_p(item->file)) {
+            gui_images_use_preview(gui, game->id, nearby[i] - 1, NULL);
+        }
+    }
+}
+
 // Clickable arrows on the sides and the counter at the bottom, like Python. True if an arrow was
 // clicked.
 static bool gui_ui_game_info_viewer_nav(gui_t* gui, size_t count) {
@@ -1676,6 +1695,7 @@ static void gui_ui_game_info_viewer(gui_t* gui, game_t* game, size_t open) {
         ImGui_SetCursorScreenPos((ImVec2){0.0f, 0.0f});
         gui_ui_game_info_viewer_current(gui, game);
         const bool image_clicked = ImGui_IsItemClicked();
+        gui_ui_game_info_viewer_preload(gui, game, count);
         const bool nav_clicked = count > 1 && gui_ui_game_info_viewer_nav(gui, count);
         if(close || (image_clicked && !nav_clicked)) {
             ImGui_CloseCurrentPopup();
