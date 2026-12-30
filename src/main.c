@@ -37,7 +37,7 @@ static void main_crash_handler(const char* message) {
 static void main_show_error(m_string_ptr error) {
     if(!SDL_ShowSimpleMessageBox(
            SDL_MESSAGEBOX_ERROR,
-           PLAT_APP_NAME " can't start",
+           PLAT_APP_NAME " couldn't start",
            m_string_get_cstr(error),
            NULL)) {
         PLAT_LOG_E(
