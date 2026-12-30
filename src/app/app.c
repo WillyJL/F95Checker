@@ -34,12 +34,24 @@ plat_path_t* app_default_downloads_dir() {
     return path;
 }
 
-plat_path_lock_t* app_lock(plat_path_t* data_dir) {
-    plat_path_mkdir(data_dir, true);
+plat_path_lock_t* app_lock(plat_path_t* data_dir, m_string_ptr error) {
+    if(!plat_path_mkdir(data_dir, true)) {
+        m_string_printf(
+            error,
+            "Can't create the data folder at %s, check that it can be written to.",
+            plat_path_cstr(data_dir));
+        return NULL;
+    }
     plat_path_t* path = plat_path_dup(data_dir);
     plat_path_join(path, APP_LOCK_NAME);
     bool held;
     plat_path_lock_t* lock = plat_path_lock(path, &held);
+    if(lock == NULL && !held) {
+        m_string_printf(
+            error,
+            "Can't lock %s, check that the data folder can be written to.",
+            plat_path_cstr(path));
+    }
     plat_path_free(path);
     return lock;
 }

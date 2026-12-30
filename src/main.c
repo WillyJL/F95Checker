@@ -33,6 +33,21 @@ static void main_crash_handler(const char* message) {
     }
 }
 
+// Without a window, so it's seen on all platforms and also when the window is what failed
+static void main_show_error(m_string_ptr error) {
+    if(!SDL_ShowSimpleMessageBox(
+           SDL_MESSAGEBOX_ERROR,
+           PLAT_APP_NAME " can't start",
+           m_string_get_cstr(error),
+           NULL)) {
+        PLAT_LOG_E(
+            PFX,
+            "SDL_ShowSimpleMessageBox(): %s: %s",
+            SDL_GetError(),
+            m_string_get_cstr(error));
+    }
+}
+
 static void main_print_usage(FILE* stream, void** argtable, const char* argv0) {
     fprintf(stream, "Usage: %s", argv0);
     arg_print_syntax(stream, argtable, "\n");
@@ -118,31 +133,28 @@ int main(int argc, char** argv) {
     PLAT_LOG_I(PFX, "v" PLAT_APP_VERSION " starting...");
     const plat_time_ms_t init_start = plat_time_get_mono_ms();
 
+    m_string_t error;
+    m_string_init(error);
     plat_path_t* data_dir = app_default_data_dir();
-    plat_path_lock_t* lock = app_lock(data_dir);
+    plat_path_lock_t* lock = app_lock(data_dir, error);
     if(lock == NULL) {
+        plat_path_free(data_dir);
+        if(!m_string_empty_p(error)) {
+            main_show_error(error);
+            m_string_clear(error);
+            return 1;
+        }
+        m_string_clear(error);
         // Like Python, it may have RPC disabled or not be done starting
         const bool shown = rpc_port != 0 && rpc_post_local(rpc_port, "/window/show");
         PLAT_LOG_I(PFX, "Already running%s", shown ? ", showed its window" : "");
-        plat_path_free(data_dir);
         return 0;
     }
-    m_string_t error;
-    m_string_init(error);
     app_t* app = app_init(data_dir, error);
     plat_path_free(data_dir);
     if(app == NULL) {
-        // Without a window yet, so it's seen on all platforms
-        if(!m_string_empty_p(error) && !SDL_ShowSimpleMessageBox(
-                                           SDL_MESSAGEBOX_ERROR,
-                                           PLAT_APP_NAME " can't start",
-                                           m_string_get_cstr(error),
-                                           NULL)) {
-            PLAT_LOG_E(
-                PFX,
-                "SDL_ShowSimpleMessageBox(): %s: %s",
-                SDL_GetError(),
-                m_string_get_cstr(error));
+        if(!m_string_empty_p(error)) {
+            main_show_error(error);
         }
         m_string_clear(error);
         plat_path_unlock(lock);

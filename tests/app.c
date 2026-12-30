@@ -1261,17 +1261,59 @@ TEST(lock) {
     plat_path_t* dir = test_temp_dir_init();
     plat_path_t* data_dir = plat_path_dup(dir);
     plat_path_join(data_dir, "data");
-    plat_path_lock_t* lock = app_lock(data_dir);
-    // Locks are per process
+    m_string_t error;
+    m_string_init(error);
+    plat_path_lock_t* lock = app_lock(data_dir, error);
+    const bool first_error = !m_string_empty_p(error);
+    // Locks are per process, exits 0 if locked, 1 if held without an error
     const pid_t pid = fork();
-    if(pid == 0) _exit(app_lock(data_dir) != NULL ? 0 : 1);
+    if(pid == 0) _exit(app_lock(data_dir, error) != NULL ? 0 : m_string_empty_p(error) ? 1 : 2);
     int status = 0;
     waitpid(pid, &status, 0);
-    const bool second = WIFEXITED(status) && WEXITSTATUS(status) == 0;
     if(lock != NULL) plat_path_unlock(lock);
+    m_string_clear(error);
     plat_path_free(data_dir);
     test_temp_dir_free(dir);
     CHECK(lock != NULL);
-    CHECK(!second);
+    CHECK(!first_error);
+    CHECK(WIFEXITED(status));
+    CHECK_INT(WEXITSTATUS(status), 1);
+}
+
+TEST(lock_error) {
+    plat_path_t* dir = test_temp_dir_init();
+    // Under a file, so the data dir can't be created
+    plat_path_t* file = plat_path_dup(dir);
+    plat_path_join(file, "file");
+    plat_path_write_raw(file, "", 0);
+    plat_path_t* data_dir = plat_path_dup(file);
+    plat_path_join(data_dir, "data");
+    m_string_t error;
+    m_string_init(error);
+    plat_path_lock_t* lock = app_lock(data_dir, error);
+    const bool mentions_dir = strstr(m_string_get_cstr(error), plat_path_cstr(data_dir)) != NULL;
+    m_string_clear(error);
+    plat_path_free(data_dir);
+    plat_path_free(file);
+    test_temp_dir_free(dir);
+    CHECK(lock == NULL);
+    CHECK(mentions_dir);
+}
+
+TEST(lock_error_file) {
+    plat_path_t* dir = test_temp_dir_init();
+    // A folder where the lock file should be, so it can't be opened
+    plat_path_t* lock_path = plat_path_dup(dir);
+    plat_path_join(lock_path, APP_LOCK_NAME);
+    plat_path_mkdir(lock_path, false);
+    m_string_t error;
+    m_string_init(error);
+    plat_path_lock_t* lock = app_lock(dir, error);
+    const bool mentions_lock = strstr(m_string_get_cstr(error), plat_path_cstr(lock_path)) != NULL;
+    m_string_clear(error);
+    plat_path_free(lock_path);
+    test_temp_dir_free(dir);
+    CHECK(lock == NULL);
+    CHECK(mentions_lock);
 }
 #endif
