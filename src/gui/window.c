@@ -45,7 +45,7 @@ static void gui_window_restore_pos(gui_t* gui, SDL_Point pos) {
     SDL_free(ids);
 }
 
-bool gui_window_init(gui_t* gui) {
+bool gui_window_init(gui_t* gui, m_string_ptr error) {
     m_string_t ini;
     m_string_init(ini);
     gui_ini_read(gui, ini);
@@ -71,6 +71,7 @@ bool gui_window_init(gui_t* gui) {
             (gui->window_state.maximized ? SDL_WINDOW_MAXIMIZED : 0));
     if(gui->window == NULL) {
         gui_perror("SDL_CreateWindow()");
+        m_string_printf(error, "Can't create the window: %s", SDL_GetError());
         m_string_clear(ini);
         return false;
     }
@@ -92,6 +93,11 @@ bool gui_window_init(gui_t* gui) {
         NULL);
     if(gui->window_gpu == NULL) {
         gui_perror("SDL_CreateGPUDevice()");
+        m_string_printf(
+            error,
+            "No supported graphics driver was found, " PLAT_APP_NAME
+            " needs Vulkan, Direct3D 12 or Metal: %s",
+            SDL_GetError());
         m_string_clear(ini);
         SDL_DestroyWindow(gui->window);
         return false;
@@ -99,6 +105,7 @@ bool gui_window_init(gui_t* gui) {
 
     if(!SDL_ClaimWindowForGPUDevice(gui->window_gpu, gui->window)) {
         gui_perror("SDL_ClaimWindowForGPUDevice()");
+        m_string_printf(error, "Can't draw to the window with the GPU: %s", SDL_GetError());
         m_string_clear(ini);
         SDL_DestroyGPUDevice(gui->window_gpu);
         SDL_DestroyWindow(gui->window);

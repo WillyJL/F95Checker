@@ -2,7 +2,8 @@
 
 #include "gui.h"
 
-bool gui_backend_init(gui_t* gui);
+// False with why in error
+bool gui_backend_init(gui_t* gui, m_string_ptr error);
 
 // Sets how long SDL took to gather them from the system, and how many there were
 void gui_backend_process_events(gui_t* gui, uint64_t* pump_ns, uint32_t* count);

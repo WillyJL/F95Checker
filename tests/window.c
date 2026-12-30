@@ -1,6 +1,7 @@
 #define TEST_SUITE "window"
 #include "test.h"
 
+#include "gui/backend.h"
 #include "gui/fonts.h"
 #include "gui/ini.h"
 #include "gui/window.h"
@@ -285,4 +286,19 @@ TEST(hide_needs_tray) {
     CHECK(created);
     CHECK(!hidden_without);
     CHECK(hidden_with);
+}
+
+// Why the gui can't start is shown to the user
+TEST(backend_error) {
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "nonexistent");
+    gui_t gui = {0};
+    m_string_t error;
+    m_string_init(error);
+    const bool ok = gui_backend_init(&gui, error);
+    const bool explained = strstr(m_string_get_cstr(error), "Can't connect to the display") !=
+                           NULL;
+    m_string_clear(error);
+    SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
+    CHECK(!ok);
+    CHECK(explained);
 }

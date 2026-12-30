@@ -170,7 +170,8 @@ typedef struct gui_t {
     bool background_mode;
 } gui_t;
 
-gui_t* gui_init(app_t* app);
+// NULL if the gui can't start, with why in error
+gui_t* gui_init(app_t* app, m_string_ptr error);
 
 bool gui_should_close(gui_t* gui);
 void gui_tick(gui_t* gui);

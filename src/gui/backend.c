@@ -13,7 +13,7 @@ static void gui_backend_wakeup(void* ctx) {
     SDL_PushEvent(&event);
 }
 
-bool gui_backend_init(gui_t* gui) {
+bool gui_backend_init(gui_t* gui, m_string_ptr error) {
     // From 2.0.18: Enable native IME.
 #ifdef SDL_HINT_IME_SHOW_UI
     SDL_SetHint(SDL_HINT_IME_SHOW_UI, "1");
@@ -30,9 +30,11 @@ bool gui_backend_init(gui_t* gui) {
             SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
             if(!SDL_Init(SDL_INIT_VIDEO)) {
                 gui_perror("SDL_Init()");
+                m_string_printf(error, "Can't connect to the display: %s", SDL_GetError());
                 return false;
             }
         } else {
+            m_string_printf(error, "Can't connect to the display: %s", SDL_GetError());
             return false;
         }
     }
@@ -49,6 +51,7 @@ bool gui_backend_init(gui_t* gui) {
     gui->wakeup_event = SDL_RegisterEvents(1);
     if(gui->wakeup_event == 0) {
         gui_perror("SDL_RegisterEvents()");
+        m_string_printf(error, "Can't register events: %s", SDL_GetError());
         SDL_Quit();
         return false;
     }

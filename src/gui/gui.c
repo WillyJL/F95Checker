@@ -116,7 +116,7 @@ static void gui_window_requests(gui_t* gui) {
     }
 }
 
-gui_t* gui_init(app_t* app) {
+gui_t* gui_init(app_t* app, m_string_ptr error) {
     PLAT_LOG_D(PFX, "Initializing...");
     gui_t* gui = malloc(sizeof(gui_t));
     gui->app = app;
@@ -128,7 +128,7 @@ gui_t* gui_init(app_t* app) {
     gui->notify = NULL;
     gui->notify_unavailable = false;
 
-    if(!gui_backend_init(gui)) {
+    if(!gui_backend_init(gui, error)) {
         free(gui);
         return NULL;
     }
@@ -140,7 +140,7 @@ gui_t* gui_init(app_t* app) {
         gui->background_mode = false;
     }
 
-    if(!gui_window_init(gui)) {
+    if(!gui_window_init(gui, error)) {
         gui_tray_free(gui);
         gui_icons_free(gui);
         gui_backend_free(gui);

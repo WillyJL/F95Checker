@@ -160,14 +160,16 @@ int main(int argc, char** argv) {
         plat_path_unlock(lock);
         return 1;
     }
-    m_string_clear(error);
 
-    gui_t* gui = gui_init(app);
+    gui_t* gui = gui_init(app, error);
     if(gui == NULL) {
+        main_show_error(error);
+        m_string_clear(error);
         app_free(app);
         plat_path_unlock(lock);
         return 1;
     }
+    m_string_clear(error);
     app->rpc_port = rpc_port;
     app_rpc_update(app);
 

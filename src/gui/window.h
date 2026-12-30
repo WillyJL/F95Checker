@@ -2,7 +2,8 @@
 
 #include "gui.h"
 
-bool gui_window_init(gui_t* gui);
+// False with why in error
+bool gui_window_init(gui_t* gui, m_string_ptr error);
 
 // Whether the window can be seen and moved with its title bar at this position
 bool gui_window_is_reachable(SDL_Rect window, const SDL_Rect* displays, size_t displays_count);
