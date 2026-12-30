@@ -12,6 +12,9 @@
 typedef enum : uint8_t {
     DB_MESSAGE_TYPE_QUIT,
     DB_MESSAGE_TYPE_BACKUP,
+    DB_MESSAGE_TYPE_SET_VERSION,
+
+    DB_MESSAGE_TYPE_RESET_SETTINGS,
 
     DB_MESSAGE_TYPE_SAVE_COLUMN,
 
@@ -114,6 +117,11 @@ typedef struct {
             game_id_t old_id;
             game_id_t new_id;
         } change_game_id;
+        uint32_t version;
+        struct {
+            const db_settings_column_t* columns;
+            size_t count;
+        } reset_settings;
     };
 } db_message_t;
 #define M_OPL_db_message_t() M_POD_OPLIST
@@ -129,6 +137,7 @@ struct db_t {
     plat_thread_t* thread;
     db_message_queue_t queue;
     bool did_migration_backup;
+    uint32_t version;
 };
 
 #define db_assert(db, res, exp, s)                                              \
@@ -139,6 +148,8 @@ struct db_t {
     } while(0)
 
 void db_create_table(db_t* db, const db_table_t* table);
+// Backs up the db before its first migration, then logs this one
+PLAT_PRINTF(2) void db_migration_prelude(db_t* db, const char* format, ...);
 void db_save_column(
     db_t* db,
     const db_table_t* table,
@@ -192,6 +203,7 @@ void db_do_load_labels(db_t* db, label_list_ptr labels);
 void db_do_create_label(db_t* db, label_ptr label);
 void db_do_delete_label(db_t* db, label_id_t id);
 
+void db_do_reset_settings(db_t* db, const db_settings_column_t* columns, size_t count);
 void db_do_load_settings(
     db_t* db,
     settings_t* settings,

@@ -43,6 +43,35 @@ plat_path_lock_t* app_lock(plat_path_t* data_dir) {
     return lock;
 }
 
+// Changes to the data from older versions, before it's loaded. Columns are added and removed by the
+// db itself, as Python drops the ones it doesn't know if it opens the db again.
+static void app_db_upgrade(db_t* db) {
+    const uint32_t version = db_version(db);
+    if(version >= APP_DB_VERSION) return;
+    PLAT_LOG_I(PFX, "Upgrading DB data from version %" PRIu32 " to %d", version, APP_DB_VERSION);
+    if(version < 1) {
+        // Images load very differently and rendering is much faster than in Python, so the
+        // settings tuned for it are reset to the new defaults
+        static const db_settings_column_t columns[] = {
+            DB_SETTINGS_COLUMN_vsync,
+            DB_SETTINGS_COLUMN_previews_enabled,
+            DB_SETTINGS_COLUMN_unload_offscreen_images,
+            DB_SETTINGS_COLUMN_preload_nearby_images,
+            DB_SETTINGS_COLUMN_tex_compress,
+            DB_SETTINGS_COLUMN_tex_compress_covers,
+            DB_SETTINGS_COLUMN_tex_compress_previews,
+            DB_SETTINGS_COLUMN_tex_compress_replace,
+            DB_SETTINGS_COLUMN_anim_compress_covers,
+            DB_SETTINGS_COLUMN_anim_compress_previews,
+            DB_SETTINGS_COLUMN_image_io_threads,
+            DB_SETTINGS_COLUMN_image_decode_threads,
+            DB_SETTINGS_COLUMN_image_decode_gif_max,
+        };
+        db_reset_settings(db, columns, ARRAY_LEN(columns));
+    }
+    db_set_version(db, APP_DB_VERSION);
+}
+
 app_t* app_init(plat_path_t* data_dir) {
     PLAT_LOG_D(PFX, "Initializing...");
     app_t* app = malloc(sizeof(app_t));
@@ -50,12 +79,13 @@ app_t* app_init(plat_path_t* data_dir) {
     browser_list_init(app->browsers);
     browser_discover_installed(app->browsers);
 
-    app->db = db_init(data_dir);
+    app->db = db_init(data_dir, APP_DB_VERSION);
     if(app->db == NULL) {
         browser_list_clear(app->browsers);
         free(app);
         return NULL;
     }
+    app_db_upgrade(app->db);
     app->data_dir = plat_path_dup(data_dir);
 
     tab_list_init(app->tabs);

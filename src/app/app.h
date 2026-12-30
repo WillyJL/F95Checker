@@ -23,6 +23,9 @@
 // Python locks /tmp/Singleton-F95Checker.lock, which would keep this from running next to it while
 // it has its own db. TODO: use Python's lock when the db and images get their final names.
 #define APP_LOCK_NAME       "temp.lock"
+// Of the data in the db, older ones are upgraded by the steps in app_db_upgrade(). 1 is the first
+// one of the C version, Python ones are all 0.
+#define APP_DB_VERSION      1
 
 // Bumped when a game's cover changes, for reloading it
 M_DICT_DEF2(app_image_versions, game_id_t, M_OPL_game_id_t(), uint32_t, M_BASIC_OPLIST)

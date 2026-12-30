@@ -237,6 +237,23 @@ static void db_parse_settings(
     settings->zoom_times = sqlite3_column_float(stmt, col++);
 }
 
+void db_do_reset_settings(db_t* db, const db_settings_column_t* columns, size_t count) {
+    // Columns added for the C version need to exist first
+    db_create_table(db, &db_settings_table);
+    db_migration_prelude(db, "Resetting %zu settings to their defaults", count);
+    m_string_t sql;
+    m_string_init_printf(sql, "UPDATE %s SET ", db_settings_table.name);
+    for(size_t i = 0; i < count; i++) {
+        const db_column_t* column = &db_settings_table.columns[columns[i]];
+        plat_assert(column->def != NULL);
+        m_string_cat_printf(sql, "%s = %s,", column->name, column->def);
+    }
+    m_string_strim(sql, ",");
+    const int32_t res = sqlite3_exec(db->conn, m_string_get_cstr(sql), NULL, NULL, NULL);
+    db_assert(db, res, SQLITE_OK, "sqlite3_exec()");
+    m_string_clear(sql);
+}
+
 void db_do_load_settings(
     db_t* db,
     settings_t* settings,

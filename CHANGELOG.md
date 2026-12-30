@@ -12,6 +12,7 @@
 ### Updated:
 - Full rewrite in C, replacing the Python version (by @WillyJL):
   - Opens databases from any previous version without losing data
+  - When opening a database from a previous version, VSync, preview images, unloading and preloading images, image compression and image thread counts are reset to their new defaults once, as images load very differently and much faster than before
   - Behaves and looks the same, but with many improvements
   - Fonts are rendered on demand at the size they are drawn with, so text stays sharp and interface scaling is now unbounded and applies instantly
   - Interface scaling scales the whole interface so it doesn't look cramped and behaves the same as scaling the desktop

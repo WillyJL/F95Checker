@@ -7,7 +7,39 @@
 static plat_thread_result_t db_thread(void* ctx);
 static bool db_handle_message(db_t* db, db_message_t* message);
 
-db_t* db_init(plat_path_t* data_dir) {
+static uint32_t db_read_version(db_t* db) {
+    sqlite3_stmt* stmt;
+    int32_t res = sqlite3_prepare_v2(db->conn, "PRAGMA user_version", -1, &stmt, NULL);
+    db_assert(db, res, SQLITE_OK, "sqlite3_prepare_v2()");
+    res = sqlite3_step(stmt);
+    db_assert(db, res, SQLITE_ROW, "sqlite3_step()");
+    const uint32_t version = (uint32_t)sqlite3_column_int64(stmt, 0);
+    res = sqlite3_finalize(stmt);
+    db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
+    return version;
+}
+
+static void db_write_version(db_t* db, uint32_t version) {
+    char sql[64];
+    snprintf(sql, sizeof(sql), "PRAGMA user_version = %" PRIu32, version);
+    const int32_t res = sqlite3_exec(db->conn, sql, NULL, NULL, NULL);
+    db_assert(db, res, SQLITE_OK, "sqlite3_exec()");
+}
+
+static bool db_is_empty(db_t* db) {
+    sqlite3_stmt* stmt;
+    int32_t
+        res = sqlite3_prepare_v2(db->conn, "SELECT COUNT(*) FROM sqlite_master", -1, &stmt, NULL);
+    db_assert(db, res, SQLITE_OK, "sqlite3_prepare_v2()");
+    res = sqlite3_step(stmt);
+    db_assert(db, res, SQLITE_ROW, "sqlite3_step()");
+    const bool empty = sqlite3_column_int(stmt, 0) == 0;
+    res = sqlite3_finalize(stmt);
+    db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
+    return empty;
+}
+
+db_t* db_init(plat_path_t* data_dir, uint32_t version) {
     db_t* db = malloc(sizeof(db_t));
     int32_t res;
 
@@ -43,6 +75,12 @@ db_t* db_init(plat_path_t* data_dir) {
     db_assert(db, res, SQLITE_OK, "sqlite3_wal_autocheckpoint()");
 
     db->did_migration_backup = false;
+    // Created with the current defaults, there is nothing to upgrade
+    if(db_is_empty(db)) {
+        db_write_version(db, version);
+    }
+    db->version = db_read_version(db);
+    PLAT_LOG_D(PFX, "Data version %" PRIu32, db->version);
     db_message_queue_init(db->queue, 100);
     db->thread = plat_thread_start("db", db_thread, db, DB_THREAD_STACK);
 
@@ -97,6 +135,27 @@ void db_backup(db_t* db) {
     db_send_message_blocking(db, message);
 }
 
+uint32_t db_version(db_t* db) {
+    return db->version;
+}
+
+void db_set_version(db_t* db, uint32_t version) {
+    db->version = version;
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_SET_VERSION,
+        .version = version,
+    };
+    db_send_message_async(db, message);
+}
+
+void db_reset_settings(db_t* db, const db_settings_column_t* columns, size_t count) {
+    const db_message_t message = {
+        .type = DB_MESSAGE_TYPE_RESET_SETTINGS,
+        .reset_settings = {.columns = columns, .count = count},
+    };
+    db_send_message_blocking(db, message);
+}
+
 static void db_do_backup(db_t* db) {
     int32_t res;
 
@@ -147,15 +206,14 @@ static void db_append_column_spec(m_string_ptr sql, const db_column_t* column) {
     }
 }
 
-static void db_migration_prelude(db_t* db, const char* format, ...)
-    PLAT_PRINTF(2) static void db_migration_prelude(db_t* db, const char* format, ...) {
+void db_migration_prelude(db_t* db, const char* format, ...) {
     if(!db->did_migration_backup) {
-        PLAT_LOG_I(PFX, "Saving DB backup before schema migration...");
+        PLAT_LOG_I(PFX, "Saving DB backup before migration...");
         db_do_backup(db);
         db->did_migration_backup = true;
     }
     m_string_t message;
-    m_string_init_set(message, "DB schema migration: ");
+    m_string_init_set(message, "DB migration: ");
     va_list args;
     va_start(args, format);
     m_string_cat_vprintf(message, format, args);
@@ -681,6 +739,13 @@ static bool db_handle_message(db_t* db, db_message_t* message) {
     case DB_MESSAGE_TYPE_BACKUP:
         db_do_backup(db);
         break;
+    case DB_MESSAGE_TYPE_SET_VERSION:
+        db_write_version(db, message->version);
+        break;
+
+    case DB_MESSAGE_TYPE_RESET_SETTINGS:
+        db_do_reset_settings(db, message->reset_settings.columns, message->reset_settings.count);
+        break;
 
     case DB_MESSAGE_TYPE_SAVE_COLUMN:
         db_do_save_column(
@@ -768,9 +833,11 @@ static bool db_message_can_batch(const db_message_t* message) {
     case DB_MESSAGE_TYPE_CREATE_LABEL:
     case DB_MESSAGE_TYPE_DELETE_LABEL:
     case DB_MESSAGE_TYPE_SAVE_COOKIES:
+    case DB_MESSAGE_TYPE_SET_VERSION:
         return true;
     case DB_MESSAGE_TYPE_QUIT:
     case DB_MESSAGE_TYPE_BACKUP:
+    case DB_MESSAGE_TYPE_RESET_SETTINGS:
     case DB_MESSAGE_TYPE_LOAD_SETTINGS:
     case DB_MESSAGE_TYPE_LOAD_GAMES:
     case DB_MESSAGE_TYPE_LOAD_TABS:

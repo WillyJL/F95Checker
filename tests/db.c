@@ -37,6 +37,17 @@ static const char* db_column_type(sqlite3* conn, const char* table, const char* 
     return type;
 }
 
+static int32_t db_user_version(sqlite3* conn) {
+    sqlite3_stmt* stmt;
+    int32_t version = -1;
+    if(sqlite3_prepare_v2(conn, "PRAGMA user_version", -1, &stmt, NULL) == SQLITE_OK &&
+       sqlite3_step(stmt) == SQLITE_ROW) {
+        version = sqlite3_column_int(stmt, 0);
+    }
+    sqlite3_finalize(stmt);
+    return version;
+}
+
 static size_t dir_count_prefixed(plat_path_t* dir, const char* prefix) {
     size_t count = 0;
     DIR* d = opendir(plat_path_cstr(dir));
@@ -484,10 +495,12 @@ static const char db_python_fixture[] =
 
     "INSERT INTO settings (_, display_tab, manual_sort_list, style_accent, default_exe_dir,"
     "tags_highlights, hidden_timeline_events, bg_refresh_interval, github_token,"
-    "default_launch_wrapper, wine_extra_runners_dirs, wine_prefixes_dir, vsync_ratio, display_mode)"
+    "default_launch_wrapper, wine_extra_runners_dirs, wine_prefixes_dir, vsync_ratio, display_mode,"
+    "previews_enabled, unload_offscreen_images, preload_nearby_images, tex_compress,"
+    "tex_compress_replace, image_io_threads, image_decode_threads, image_decode_gif_max)"
     "VALUES (0, 2, '[20, 999, 10]', '#00ff00', '{\"1\": \"C:\\\\Games\", \"2\": \"/games\"}',"
     "'{\"3\": 2, \"4\": 9}', '[2]', 45, 'tok', '{\"2\": {\"14\": \"wrap\"}}', '{\"2\": [\"/r1\"]}',"
-    "'{\"2\": \"/wine\"}', 0, 9);"
+    "'{\"2\": \"/wine\"}', 0, 9, 0, 0, 0, 3, 1, 9, 7, 5);"
     "INSERT INTO tabs (id, name, color, position) VALUES (1, '', NULL, 5), (2, 'Second', "
     "'#123456', 3);"
     "INSERT INTO labels (id, name, color, position) VALUES (1, 'Label', '#abcdef', 1),"
@@ -556,8 +569,18 @@ TEST(migrate_python_db) {
     CHECK_MSTR(settings->default_launch_wrapper[PLAT_OS_LINUX][GAME_TYPE_RENPY], "wrap");
     CHECK_INT(m_string_list_size(settings->wine_extra_runners_dirs[PLAT_OS_LINUX]), 1);
     CHECK_STR(plat_path_cstr(settings->wine_prefixes_dir[PLAT_OS_LINUX]), "/wine");
-    // Renamed from vsync_ratio
-    CHECK(!settings->vsync);
+    // Image and rendering ones tuned for Python are reset to the defaults once
+    CHECK(settings->vsync);
+    CHECK(settings->previews_enabled);
+    CHECK(settings->unload_offscreen_images);
+    CHECK(settings->preload_nearby_images);
+    CHECK_INT(settings->tex_compress, TEX_COMPRESS_DISABLED);
+    CHECK(!settings->tex_compress_replace);
+    CHECK_INT(settings->image_io_threads, 4);
+    CHECK_INT(settings->image_decode_threads, 3);
+    CHECK_INT(settings->image_decode_gif_max, 2);
+    settings->vsync = false;
+    app_setting_changed(app, DB_SETTINGS_COLUMN_vsync);
     CHECK_INT(settings->display_mode, DISPLAY_MODE_LIST);
     // Not in Python
     CHECK_INT(settings->anim_compress_covers, ANIM_COMPRESS_AV1);
@@ -624,14 +647,16 @@ TEST(migrate_python_db) {
     CHECK(sqlite3_step(stmt) == SQLITE_ROW);
     CHECK_INT(sqlite3_column_int(stmt, 0), 2);
     sqlite3_finalize(stmt);
+    CHECK_INT(db_user_version(conn), APP_DB_VERSION);
     sqlite3_close(conn);
 
     // One backup before the first migration step only
     CHECK_INT(dir_count_prefixed(dir, DB_FILE_NAME "_v"), 1);
 
-    // Nothing left to migrate the second time
+    // Nothing left to migrate the second time, and settings changed since stay
     app = app_init(dir);
     CHECK(app != NULL);
+    CHECK(!app->settings->vsync);
     app_free(app);
     CHECK_INT(dir_count_prefixed(dir, DB_FILE_NAME "_v"), 1);
 
@@ -678,10 +703,41 @@ TEST(migrate_columns) {
     test_temp_dir_free(dir);
 }
 
+// Starts at the latest version without migrating or backing up, and a newer one is left alone
+TEST(version_new) {
+    plat_path_t* dir = test_temp_dir_init();
+    app_t* app = app_init(dir);
+    CHECK(app != NULL);
+    app->settings->vsync = false;
+    app_setting_changed(app, DB_SETTINGS_COLUMN_vsync);
+    app_free(app);
+    sqlite3* conn = db_open_raw(dir);
+    const int32_t version = db_user_version(conn);
+    char newer_sql[64];
+    snprintf(newer_sql, sizeof(newer_sql), "PRAGMA user_version = %d", APP_DB_VERSION + 1);
+    db_exec_raw(conn, newer_sql);
+    sqlite3_close(conn);
+
+    app = app_init(dir);
+    CHECK(app != NULL);
+    const bool kept = !app->settings->vsync;
+    app_free(app);
+    conn = db_open_raw(dir);
+    const int32_t newer = db_user_version(conn);
+    sqlite3_close(conn);
+    CHECK_INT(version, APP_DB_VERSION);
+    CHECK(kept);
+    CHECK_INT(newer, APP_DB_VERSION + 1);
+    CHECK_INT(dir_count_prefixed(dir, DB_FILE_NAME "_v"), 0);
+    test_temp_dir_free(dir);
+}
+
 // Values from before Python's own migrations, which the C version has to handle at load instead
 TEST(migrate_legacy_values) {
     plat_path_t* dir = test_temp_dir_init();
     sqlite3* conn = db_open_raw(dir);
+    // Already upgraded, so the settings aren't reset
+    db_exec_raw(conn, "PRAGMA user_version = " XSTR(APP_DB_VERSION));
     db_exec_raw(
         conn,
         "CREATE TABLE settings (_ INTEGER PRIMARY KEY CHECK (_=0), default_exe_dir TEXT,"

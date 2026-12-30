@@ -14,7 +14,14 @@
 
 typedef struct db_t db_t;
 
-db_t* db_init(plat_path_t* data_dir);
+// A new db starts at version, the latest the app upgrades older ones to
+db_t* db_init(plat_path_t* data_dir, uint32_t version);
+// Of the data, for upgrades that columns alone can't tell. Kept in the file header, as Python drops
+// columns it doesn't know but leaves that alone, so it's 0 for all dbs written by Python.
+uint32_t db_version(db_t* db);
+void db_set_version(db_t* db, uint32_t version);
+// To their defaults, backed up first like schema migrations
+void db_reset_settings(db_t* db, const db_settings_column_t* columns, size_t count);
 
 void db_backup(db_t* db);
 
