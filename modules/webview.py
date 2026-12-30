@@ -90,6 +90,12 @@ def config_qt_flags(debug: bool, software: bool):
     # helped out and might also prevent problems on other platforms
     os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = " ".join((
         "--no-sandbox",
+        # Opening a Qt menu fires OS accessibility events, which can cause Chromium
+        # to turn on web accessibility in the page. On pages with a constantly 
+        # animating element (f95zone's spinning footer icon) the accessibility tree
+        # then desyncs and Chromium kills the renderer, leaving a blank white page.
+        # Downside is that screenreaders no longer work on the integrated browser.
+        "--disable-renderer-accessibility",
         *(("--disable-gpu",) if software else ()),
         *((
             "--enable-logging",
@@ -283,21 +289,53 @@ def create(
         app.window.webview.channel.registerObject('rpcproxy', app.window.webview.rpcproxy)
         app.window.webview.page.setWebChannel(app.window.webview.channel)
         app.window.webview.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.CustomContextMenu)
+        def fetch_tabs():
+            try:
+                res = app.window.webview.rpcproxy.handle("GET", "/tabs", None)
+                if res.get("status") != 200:
+                    raise ValueError
+                return json.loads(base64.b64decode(res["body"]))
+            except Exception:
+                return None
+        def add_tab_actions(menu: QtWidgets.QMenu, tabs: list[dict], url: str):
+            font = menu.font()
+            font.setFamilies([icon_font, font.family()])  # Tab icons are MDI glyphs, fall back to the normal font for text
+            menu.setFont(font)
+            for tab in tabs:
+                action = QtGui.QAction(f"{tab['icon']}  {tab['name']}", menu)
+                action.triggered.connect(lambda _, tab_id=tab["id"]: app.window.webview.page.runJavaScript(f"addGame({url!r}, {tab_id});"))
+                menu.addAction(action)
+        def add_entry(menu: QtWidgets.QMenu, label: str, url: str):
+            # Submenu with the F95Checker tabs, or a plain entry if F95Checker can't be reached
+            if tabs := fetch_tabs():
+                add_tab_actions(menu.addMenu(icon, label), tabs, url)
+            else:
+                add = QtGui.QAction(icon, label, menu)
+                add.triggered.connect(lambda _: app.window.webview.page.runJavaScript(f"addGame({url!r});"))
+                menu.addAction(add)
         def custom_context_menu_requested(pos: QtCore.QPoint):
             menu = app.window.webview.createStandardContextMenu()
             data = app.window.webview.lastContextMenuRequest()
             if (url := data.linkUrl().url()):
                 if "f95zone.to/threads/" in url:
-                    add = QtGui.QAction(icon, "Add this link to F95Checker", menu)
-                    add.triggered.connect(lambda _: app.window.webview.page.runJavaScript(f"addGame({url!r});"))
-                    menu.addAction(add)
+                    add_entry(menu, "Add this link to F95Checker", url)
             elif "f95zone.to/threads/" in (url := app.window.webview.url().url()):
-                add = QtGui.QAction(icon, "Add this page to F95Checker", menu)
-                add.triggered.connect(lambda _: app.window.webview.page.runJavaScript(f"addGame({url!r});"))
-                menu.addAction(add)
+                add_entry(menu, "Add this page to F95Checker", url)
             menu.exec(app.window.webview.mapToGlobal(pos))
         app.window.webview.customContextMenuRequested.connect(custom_context_menu_requested)
-        app.window.controls.buttons.extension.clicked.connect(lambda _: app.window.webview.page.runJavaScript(f"addGame({app.window.webview.url().url()!r});"))
+        def show_tab_menu(_=None):
+            url = app.window.webview.url().url()
+            if "f95zone.to/threads/" not in url:
+                app.window.webview.page.runJavaScript("alert('This page is not an F95zone thread.');")
+                return
+            if not (tabs := fetch_tabs()):
+                app.window.webview.page.runJavaScript("alert('Could not connect to F95Checker!\\nIs it open and updated? Is RPC enabled?');")
+                return
+            menu = QtWidgets.QMenu(app.window)
+            add_tab_actions(menu, tabs, url)
+            button = app.window.controls.buttons.extension
+            menu.exec(button.mapToGlobal(QtCore.QPoint(0, button.height())))
+        app.window.controls.buttons.extension.clicked.connect(show_tab_menu)
     else:
         app.window.controls.buttons.extension.setVisible(False)
 
