@@ -497,17 +497,31 @@ static void gui_ui_side_bar_search(gui_t* gui) {
     }
 }
 
+#if PLAT_OS == PLAT_OS_LINUX
+#define SIDE_BAR_NO_TRAY_HINT                                                                   \
+    " It needs libayatana-appindicator or libappindicator to be installed, and a desktop that " \
+    "shows tray icons."
+#else
+#define SIDE_BAR_NO_TRAY_HINT ""
+#endif
+
 static void gui_ui_side_bar_background_switch(gui_t* gui) {
     ImGui_Spacing();
+    // Only the tray could show the window again
+    const bool tray = gui->tray != NULL;
+    ImGui_BeginDisabled(!tray);
     if(ImGui_ButtonEx(mdi_tray_arrow_down " Switch to background mode", (ImVec2){-FLT_MIN, 0.0f})) {
         gui_window_hide(gui);
     }
+    ImGui_EndDisabled();
     gui_ui_hover_text(
         gui,
-        "When in background mode, F95Checker hides the main window and only keeps the icon in the "
-        "system tray. The main feature of background mode is periodic refreshing: your list will "
-        "be automatically refreshed at regular intervals and you will receive a desktop "
-        "notification if some updates / notifications have been found.",
+        tray ? "When in background mode, F95Checker hides the main window and only keeps the icon "
+               "in the system tray. The main feature of background mode is periodic refreshing: "
+               "your list will be automatically refreshed at regular intervals and you will "
+               "receive a desktop notification if some updates / notifications have been found." :
+               "Background mode is unavailable, as the system tray icon couldn't be "
+               "created." SIDE_BAR_NO_TRAY_HINT,
         NULL,
         false);
 }

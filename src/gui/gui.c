@@ -135,11 +135,9 @@ gui_t* gui_init(app_t* app) {
 
     gui_icons_init(gui);
 
-    if(!gui_tray_init(gui)) {
-        gui_icons_free(gui);
-        gui_backend_free(gui);
-        free(gui);
-        return NULL;
+    if(!gui_tray_init(gui) && gui->background_mode) {
+        PLAT_LOG_W(PFX, "Not starting in background mode without a tray");
+        gui->background_mode = false;
     }
 
     if(!gui_window_init(gui)) {

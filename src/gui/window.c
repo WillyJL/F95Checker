@@ -146,6 +146,11 @@ void gui_window_show(gui_t* gui) {
 }
 
 void gui_window_hide(gui_t* gui) {
+    // Only the tray could show it again
+    if(gui->tray == NULL) {
+        PLAT_LOG_D(PFX, "Not hiding the window without a tray");
+        return;
+    }
     SDL_HideWindow(gui->window);
 }
 

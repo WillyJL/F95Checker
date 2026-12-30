@@ -80,9 +80,9 @@ void gui_backend_process_events(gui_t* gui, uint64_t* pump_ns, uint32_t* count) 
         if(event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
            event.window.windowID == SDL_GetWindowID(gui->window)) {
             // Window was closed, respect background mode settings
-            if(gui->app->settings->background_on_close) {
+            if(gui->app->settings->background_on_close && gui->tray != NULL) {
                 PLAT_LOG_D(PFX, "Window closed, moving to background");
-                SDL_HideWindow(gui->window);
+                gui_window_hide(gui);
             } else {
                 PLAT_LOG_D(PFX, "Window closed, quitting");
                 gui->should_close = true;

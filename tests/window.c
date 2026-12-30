@@ -256,3 +256,33 @@ TEST(frame_ns) {
     CHECK_INT(gui_window_frame_ns(-1.0f), 16666666);
     CHECK_INT(gui_window_frame_ns(1.0f), 41666666);
 }
+
+// Only the tray could show it again, so it's never hidden without one
+TEST(hide_needs_tray) {
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
+    if(!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
+        PLAT_LOG_W("Test", "No video, skipping: %s", SDL_GetError());
+        return;
+    }
+    window_env_t env;
+    window_env_init(&env);
+    env.gui.window = SDL_CreateWindow("test", 64, 64, 0);
+    const bool created = env.gui.window != NULL;
+    bool hidden_without = false;
+    bool hidden_with = false;
+    if(created) {
+        gui_window_hide(&env.gui);
+        hidden_without = SDL_GetWindowFlags(env.gui.window) & SDL_WINDOW_HIDDEN;
+        // Only checked against NULL, never used by hiding
+        env.gui.tray = (SDL_Tray*)1;
+        gui_window_hide(&env.gui);
+        hidden_with = SDL_GetWindowFlags(env.gui.window) & SDL_WINDOW_HIDDEN;
+        env.gui.tray = NULL;
+        SDL_DestroyWindow(env.gui.window);
+    }
+    window_env_free(&env);
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    CHECK(created);
+    CHECK(!hidden_without);
+    CHECK(hidden_with);
+}

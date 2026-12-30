@@ -86,9 +86,10 @@ static void gui_tray_add_background_entries(gui_t* gui) {
 }
 
 bool gui_tray_init(gui_t* gui) {
+    m_string_init_set(gui->tray_state.next_refresh_str, "Next Refresh: N/A");
     gui->tray = SDL_CreateTray(gui->icons.logo, PLAT_APP_NAME " WIP C Rewrite");
     if(gui->tray == NULL) {
-        gui_perror("SDL_CreateTray()");
+        PLAT_LOG_W(PFX, "SDL_CreateTray(): %s, running without a tray", SDL_GetError());
         return false;
     }
     PLAT_LOG_D(PFX, "Created tray");
@@ -119,7 +120,6 @@ bool gui_tray_init(gui_t* gui) {
     gui->tray_items.quit = SDL_InsertTrayEntryAt(gui->tray_menu, -1, "Quit", SDL_TRAYENTRY_BUTTON);
     SDL_SetTrayEntryCallback(gui->tray_items.quit, gui_tray_callback_quit, gui);
 
-    m_string_init_set(gui->tray_state.next_refresh_str, "Next Refresh: N/A");
     gui->tray_items.next_refresh = NULL;
     gui->tray_items.toggle_pause = NULL;
     if(gui->background_mode) {
@@ -166,6 +166,9 @@ static void gui_tray_update_next_refresh(gui_t* gui) {
 
 // Cheap when nothing changed, called every tick
 void gui_tray_update(gui_t* gui) {
+    if(gui->tray == NULL) {
+        return;
+    }
     const bool refreshing = gui->app->refresh.active;
     const bool paused = gui->bg_state.paused;
     bool next_refresh_changed = false;
@@ -223,7 +226,9 @@ void gui_tray_update(gui_t* gui) {
 
 void gui_tray_free(gui_t* gui) {
     // Menu and entries tied to the tray are destroyed automatically
-    SDL_DestroyTray(gui->tray);
+    if(gui->tray != NULL) {
+        SDL_DestroyTray(gui->tray);
+    }
 
     m_string_clear(gui->tray_state.next_refresh_str);
 }
