@@ -53,7 +53,7 @@ add_custom_command(
 set(imgui_freetype_sources "${IMGUI_DIR}/misc/freetype/imgui_freetype.cpp" "${IMGUI_DIR}/misc/freetype/imgui_freetype.h")
 # Add sources
 file(GLOB imgui_sources CONFIGURE_DEPENDS "${IMGUI_DIR}/*.cpp" "${IMGUI_DIR}/*.h")
-set(sources "${dcimgui_sources}" "${dcimgui_internal_sources}" "${dcimgui_freetype_sources}" "${imgui_sources}" "${imgui_freetype_sources}" "${CMAKE_CURRENT_SOURCE_DIR}/dcimgui_log.c")
+set(sources "${dcimgui_sources}" "${dcimgui_internal_sources}" "${dcimgui_freetype_sources}" "${imgui_sources}" "${imgui_freetype_sources}" "${CMAKE_CURRENT_SOURCE_DIR}/dcimgui_log.c" "${CMAKE_CURRENT_SOURCE_DIR}/dcimgui_assert.c")
 
 # Backends
 foreach(backend IN ITEMS ${DCIMGUI_BACKENDS})
@@ -86,9 +86,9 @@ target_compile_definitions(dcimgui PUBLIC IMGUI_USER_CONFIG="dcimgui/dcimconfig.
 
 add_custom_target(
     dcimgui-format
-    COMMAND clang-format -i -- "${CMAKE_CURRENT_SOURCE_DIR}/dcimconfig.h" "${CMAKE_CURRENT_SOURCE_DIR}/dcimgui_log.c"
+    COMMAND clang-format -i -- "${CMAKE_CURRENT_SOURCE_DIR}/dcimconfig.h" "${CMAKE_CURRENT_SOURCE_DIR}/dcimgui_log.c" "${CMAKE_CURRENT_SOURCE_DIR}/dcimgui_assert.c"
 )
 add_custom_target(
     dcimgui-lint
-    COMMAND clang-format -n -Werror -- "${CMAKE_CURRENT_SOURCE_DIR}/dcimconfig.h" "${CMAKE_CURRENT_SOURCE_DIR}/dcimgui_log.c"
+    COMMAND clang-format -n -Werror -- "${CMAKE_CURRENT_SOURCE_DIR}/dcimconfig.h" "${CMAKE_CURRENT_SOURCE_DIR}/dcimgui_log.c" "${CMAKE_CURRENT_SOURCE_DIR}/dcimgui_assert.c"
 )

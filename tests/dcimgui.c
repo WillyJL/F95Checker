@@ -5,8 +5,12 @@
 #include <dcimgui/dcimgui_internal.h>
 
 #if PLAT_OS != PLAT_OS_WINDOWS
+#include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#if PLAT_OS == PLAT_OS_LINUX
+#include <sys/prctl.h>
+#endif
 
 // Runs func in a child with stdout in output, returns its wait status
 static int dcimgui_in_child(void (*func)(), char* output, size_t size) {
@@ -20,6 +24,10 @@ static int dcimgui_in_child(void (*func)(), char* output, size_t size) {
         return -1;
     }
     if(pid == 0) {
+#if PLAT_OS == PLAT_OS_LINUX
+        // No core dump when crashing on purpose
+        prctl(PR_SET_DUMPABLE, 0);
+#endif
         dup2(fds[1], STDOUT_FILENO);
         plat_log_set_level(PLAT_LOG_LEVEL_TRACE);
         func();
@@ -79,4 +87,21 @@ TEST(log) {
     CHECK(strstr(output, "[00000]") == NULL);
     CHECK(strstr(output, "plain line\n\n") == NULL);
 }
+
+#ifndef NDEBUG
+static void dcimgui_assert_no_context() {
+    ImGui_SetCurrentContext(NULL);
+    ImGui_GetStyle();
+}
+
+// Crash with our message and box instead of a plain assert() abort
+TEST(assert) {
+    char output[4096];
+    const int status = dcimgui_in_child(dcimgui_assert_no_context, output, sizeof(output));
+    CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGTRAP);
+    CHECK(
+        dcimgui_line_has(output, "[E][Crash]", "IM_ASSERT(GImGui != NULL && \"No current context"));
+    CHECK(dcimgui_line_has(output, "imgui.cpp:", "in GetStyle()"));
+}
+#endif
 #endif

@@ -8,10 +8,23 @@ extern "C" {
 #endif
 // Debug log lines in our log instead of printed as they are, in dcimgui_log.c
 void dcimgui_log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+#ifndef NDEBUG
+// Crashes like M_ASSERT() and plat_assert(), in dcimgui_assert.c. Compiled out in release builds,
+// where recoverable errors are only logged.
+__attribute__((noreturn)) void dcimgui_assert_fail(
+    const char* expr,
+    const char* file,
+    int line,
+    const char* func);
+#endif
 #ifdef __cplusplus
 }
 #endif
 #define IMGUI_DEBUG_PRINTF(_FMT, ...) dcimgui_log(_FMT, __VA_ARGS__)
+#ifndef NDEBUG
+#define IM_ASSERT(_EXPR) \
+    ((_EXPR) ? (void)0 : dcimgui_assert_fail(#_EXPR, __FILE__, __LINE__, __func__))
+#endif
 
 // 32-bit characters for drawing
 #define IMGUI_USE_WCHAR32 (1)
