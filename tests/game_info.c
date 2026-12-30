@@ -401,6 +401,7 @@ TEST(previews_shown) {
         plat_time_sleep_ms(1);
     }
     env.app->settings->unload_offscreen_images = true;
+    env.app->settings->preload_nearby_images = false;
     game_ptr_array_t shown;
     game_ptr_array_init(shown);
     game_info_many_previews(&env, shown);
