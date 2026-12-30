@@ -6,6 +6,7 @@
 - Filter/add bar and settings search have a button to clear them (by @WillyJL)
 - A spinner next to the status text in the corner and next to preview images downloading in the More Info popup shows when something is in progress (by @WillyJL)
 - Status text in the corner shows when notifications are being checked (by @WillyJL)
+- Crashes show a message box with the error, instead of the app silently closing (by @WillyJL)
 - Animated covers and preview images are converted to AVIF with AV1 by default, which takes several times less disk space (about 8x less for a sample of 100 GIFs) and loads a little faster than GIFs (by @WillyJL)
 - Settings > Images > Compress chooses how covers and preview images are compressed, separately for still and animated ones: kept as they are, animations converted to AV1, or texture compressed (by @WillyJL)
 

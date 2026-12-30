@@ -2,6 +2,9 @@
 #include "gui/gui.h"
 
 #include <argtable3.h>
+#if PLAT_OS == PLAT_OS_MACOS
+#include <pthread.h>
+#endif
 
 #define PFX PLAT_APP_NAME
 
@@ -15,6 +18,20 @@ static const char* const main_log_level_names[_PLAT_LOG_LEVEL_MAX] = {
     [PLAT_LOG_LEVEL_DEBUG] = "debug",
     [PLAT_LOG_LEVEL_TRACE] = "trace",
 };
+
+static void main_crash_handler(const char* message) {
+#if PLAT_OS == PLAT_OS_MACOS
+    // Cocoa waits for the main thread to show it, which may never come back to its run loop
+    if(!pthread_main_np()) {
+        return;
+    }
+#endif
+    char text[1024];
+    snprintf(text, sizeof(text), PLAT_APP_NAME " crashed, please report this:\n%s", message);
+    if(!SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, PLAT_APP_NAME " crashed", text, NULL)) {
+        PLAT_LOG_E(PFX, "SDL_ShowSimpleMessageBox(): %s", SDL_GetError());
+    }
+}
 
 static void main_print_usage(FILE* stream, void** argtable, const char* argv0) {
     fprintf(stream, "Usage: %s", argv0);
@@ -97,6 +114,7 @@ int main(int argc, char** argv) {
     }
 
     plat_init();
+    plat_crash_set_handler(main_crash_handler);
     PLAT_LOG_I(PFX, "v" PLAT_APP_VERSION " starting...");
     const plat_time_ms_t init_start = plat_time_get_mono_ms();
 
