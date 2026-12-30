@@ -135,7 +135,12 @@ int main(int argc, char** argv) {
 
     m_string_t error;
     m_string_init(error);
-    plat_path_t* data_dir = app_default_data_dir();
+    plat_path_t* data_dir = app_default_data_dir(error);
+    if(data_dir == NULL) {
+        main_show_error(error);
+        m_string_clear(error);
+        return 1;
+    }
     plat_path_lock_t* lock = app_lock(data_dir, error);
     if(lock == NULL) {
         plat_path_free(data_dir);

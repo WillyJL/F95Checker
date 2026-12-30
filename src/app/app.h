@@ -221,7 +221,8 @@ typedef struct app_t {
     uint32_t games_generation;
 } app_t;
 
-plat_path_t* app_default_data_dir();
+// NULL with why in error if there is no home dir to put it in
+plat_path_t* app_default_data_dir(m_string_ptr error);
 // Used when the downloads dir setting is unset
 plat_path_t* app_default_downloads_dir();
 

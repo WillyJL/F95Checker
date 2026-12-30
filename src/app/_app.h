@@ -106,8 +106,10 @@ void app_launches_game_move(app_t* app, game_id_t old_id, game_id_t new_id);
 // it fails.
 bool app_open_default(app_t* app, const char* what, const char* cwd, m_string_ptr error);
 
-// Like Python's Path.home()
+// Like Python's Path.home(), empty if there is none
 plat_path_t* app_home_dir();
+// NULL with why in error if home is empty, as the data dir would be relative to wherever it started
+plat_path_t* app_data_dir_in(plat_path_t* home, m_string_ptr error);
 
 // Discovery of Wine runners with what it needs copied from the main thread
 typedef struct app_wine_scan_t app_wine_scan_t;

@@ -1,7 +1,7 @@
 #define TEST_SUITE "app"
 #include "test.h"
 
-#include "app/app.h"
+#include "app/_app.h"
 #include "game/exe.h"
 #include "images/decode.h"
 #include "images/layout.h"
@@ -1254,8 +1254,38 @@ TEST(start_with_system) {
 #endif
 
 #if PLAT_OS != PLAT_OS_WINDOWS
+#include <pwd.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+// Empty or unset falls back to the user's like Python, so the data dir is never relative
+TEST(home_dir) {
+    const char* home = getenv("HOME");
+    m_string_t old_home;
+    m_string_init_set_cstr(old_home, home != NULL ? home : "");
+    setenv("HOME", "/test/home", 1);
+    plat_path_t* set = app_home_dir();
+    setenv("HOME", "", 1);
+    plat_path_t* empty = app_home_dir();
+    unsetenv("HOME");
+    plat_path_t* unset = app_home_dir();
+    if(home != NULL) {
+        setenv("HOME", m_string_get_cstr(old_home), 1);
+    }
+    m_string_clear(old_home);
+    const struct passwd* pw = getpwuid(getuid());
+    const char* user_home = pw != NULL && pw->pw_dir != NULL ? pw->pw_dir : "";
+    const bool set_ok = strcmp(plat_path_cstr(set), "/test/home") == 0;
+    const bool empty_ok = strcmp(plat_path_cstr(empty), user_home) == 0;
+    const bool unset_ok = strcmp(plat_path_cstr(unset), user_home) == 0;
+    plat_path_free(set);
+    plat_path_free(empty);
+    plat_path_free(unset);
+    CHECK(user_home[0] != '\0');
+    CHECK(set_ok);
+    CHECK(empty_ok);
+    CHECK(unset_ok);
+}
 
 TEST(lock) {
     plat_path_t* dir = test_temp_dir_init();
@@ -1317,3 +1347,21 @@ TEST(lock_error_file) {
     CHECK(mentions_lock);
 }
 #endif
+
+TEST(data_dir_without_home) {
+    m_string_t error;
+    m_string_init(error);
+    plat_path_t* none = app_data_dir_in(plat_path_init(""), error);
+    const bool explained = strstr(m_string_get_cstr(error), "home folder") != NULL;
+    m_string_reset(error);
+    plat_path_t* dir = app_data_dir_in(plat_path_init("/test/home"), error);
+    const bool no_error = m_string_empty_p(error);
+    const bool in_home = dir != NULL && strncmp(plat_path_cstr(dir), "/test/home", 10) == 0 &&
+                         strlen(plat_path_cstr(dir)) > 10;
+    m_string_clear(error);
+    if(dir != NULL) plat_path_free(dir);
+    CHECK(none == NULL);
+    CHECK(explained);
+    CHECK(no_error);
+    CHECK(in_home);
+}

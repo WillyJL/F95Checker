@@ -1,23 +1,67 @@
 #include "_app.h"
 
+#if PLAT_OS != PLAT_OS_WINDOWS
+#include <pwd.h>
+#include <unistd.h>
+#endif
+
 #define PFX "App"
+
+#if PLAT_OS == PLAT_OS_WINDOWS
+#define APP_NO_HOME_WHY "USERPROFILE isn't set."
+#else
+#define APP_NO_HOME_WHY "HOME isn't set and the user has none."
+#endif
 
 // More are started while busy, image loads and long DDL jobs alike start right away
 #define APP_JOBS_THREADS_MIN (2)
 #define APP_JOBS_THREADS_MAX (64)
 #define APP_JOBS_IDLE_MS     (30 * 1000)
 
+// Unlike Python, an empty variable counts as unset instead of meaning the current dir
 plat_path_t* app_home_dir() {
 #if PLAT_OS == PLAT_OS_WINDOWS
     const char* home = getenv("USERPROFILE");
+    if(home != NULL && home[0] != '\0') {
+        return plat_path_init(home);
+    }
+    const char* drive = getenv("HOMEDRIVE");
+    const char* path = getenv("HOMEPATH");
+    if(path == NULL || path[0] == '\0') {
+        return plat_path_init("");
+    }
+    plat_path_t* joined = plat_path_init(drive != NULL ? drive : "");
+    plat_path_join(joined, path);
+    return joined;
 #else
     const char* home = getenv("HOME");
+    if(home != NULL && home[0] != '\0') {
+        return plat_path_init(home);
+    }
+    struct passwd pw;
+    struct passwd* found = NULL;
+    char buf[4096];
+    if(getpwuid_r(getuid(), &pw, buf, sizeof(buf), &found) == 0 && found != NULL &&
+       found->pw_dir != NULL) {
+        return plat_path_init(found->pw_dir);
+    }
+    return plat_path_init("");
 #endif
-    return plat_path_init(home != NULL ? home : "");
 }
 
-plat_path_t* app_default_data_dir() {
-    plat_path_t* path = app_home_dir();
+plat_path_t* app_default_data_dir(m_string_ptr error) {
+    return app_data_dir_in(app_home_dir(), error);
+}
+
+plat_path_t* app_data_dir_in(plat_path_t* home, m_string_ptr error) {
+    if(plat_path_cstr(home)[0] == '\0') {
+        m_string_set_cstr(
+            error,
+            "Can't find the home folder to keep the data in, " APP_NO_HOME_WHY);
+        plat_path_free(home);
+        return NULL;
+    }
+    plat_path_t* path = home;
 #if PLAT_OS == PLAT_OS_WINDOWS
     plat_path_join(path, "AppData/Roaming/f95checker");
 #elif PLAT_OS == PLAT_OS_LINUX
