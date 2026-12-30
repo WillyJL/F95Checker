@@ -26,7 +26,7 @@ static void main_crash_handler(const char* message) {
         return;
     }
 #endif
-    char text[1024];
+    char text[4096];
     snprintf(text, sizeof(text), PLAT_APP_NAME " crashed, please report this:\n%s", message);
     if(!SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, PLAT_APP_NAME " crashed", text, NULL)) {
         PLAT_LOG_E(PFX, "SDL_ShowSimpleMessageBox(): %s", SDL_GetError());
