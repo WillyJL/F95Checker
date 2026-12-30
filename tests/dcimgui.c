@@ -74,6 +74,7 @@ static void dcimgui_log_lines() {
     ImGui_CreateContext(NULL);
     ImGui_DebugLog("plain line\n");
     ImGui_DebugLog("[imgui-error] broken thing\n");
+    ImGui_DebugLog("[focus] moved\n");
     ImGui_DestroyContext(NULL);
 }
 
@@ -82,9 +83,11 @@ TEST(log) {
     const int status = dcimgui_in_child(dcimgui_log_lines, output, sizeof(output));
     CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
     CHECK(dcimgui_line_has(output, "[D][ImGui]", "plain line"));
-    CHECK(dcimgui_line_has(output, "[E][ImGui]", "[imgui-error] broken thing"));
-    // Frame count and newlines are left out
+    CHECK(dcimgui_line_has(output, "[E][ImGui]", "broken thing"));
+    CHECK(dcimgui_line_has(output, "[D][ImGui]", "[focus] moved"));
+    // Frame count, error kind and newlines are left out
     CHECK(strstr(output, "[00000]") == NULL);
+    CHECK(strstr(output, "[imgui-error]") == NULL);
     CHECK(strstr(output, "plain line\n\n") == NULL);
 }
 

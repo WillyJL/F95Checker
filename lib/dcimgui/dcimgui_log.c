@@ -8,8 +8,25 @@
 
 #define PFX "ImGui"
 
+#define DCIMGUI_LOG_ERROR "[imgui-error] "
+
+// After a leading "[0123] " frame count, or str if it has none
+static const char* dcimgui_log_skip_frame(const char* str) {
+    if(str[0] != '[') {
+        return str;
+    }
+    const char* end = str + 1;
+    while(isdigit((unsigned char)*end)) {
+        end++;
+    }
+    if(end > str + 1 && end[0] == ']' && end[1] == ' ') {
+        return end + 2;
+    }
+    return str;
+}
+
 void dcimgui_log(const char* fmt, ...) {
-    char text[1024];
+    char text[4096];
     va_list args;
     va_start(args, fmt);
     vsnprintf(text, sizeof(text), fmt, args);
@@ -21,18 +38,11 @@ void dcimgui_log(const char* fmt, ...) {
         text[--len] = '\0';
     }
     // Frame count prefix like "[00123] ", our log has its own time
-    const char* msg = text;
-    if(msg[0] == '[') {
-        const char* end = msg + 1;
-        while(isdigit((unsigned char)*end)) {
-            end++;
-        }
-        if(end > msg + 1 && end[0] == ']' && end[1] == ' ') {
-            msg = end + 2;
-        }
+    const char* msg = dcimgui_log_skip_frame(text);
+    // Errors are told apart by the level, other kinds like "[focus] " are kept
+    const bool error = strncmp(msg, DCIMGUI_LOG_ERROR, strlen(DCIMGUI_LOG_ERROR)) == 0;
+    if(error) {
+        msg += strlen(DCIMGUI_LOG_ERROR);
     }
-    // Only recoverable errors are logged unless more is enabled from the debug log window
-    const plat_log_level_t level = strstr(msg, "[imgui-error]") != NULL ? PLAT_LOG_LEVEL_ERROR :
-                                                                          PLAT_LOG_LEVEL_DEBUG;
-    plat_log_printf(level, PFX, "%s", msg);
+    plat_log_printf(error ? PLAT_LOG_LEVEL_ERROR : PLAT_LOG_LEVEL_DEBUG, PFX, "%s", msg);
 }
