@@ -3,6 +3,16 @@
 #undef IM_ALLOC
 #undef IM_FREE
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+// Debug log lines in our log instead of printed as they are, in dcimgui_log.c
+void dcimgui_log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+#ifdef __cplusplus
+}
+#endif
+#define IMGUI_DEBUG_PRINTF(_FMT, ...) dcimgui_log(_FMT, __VA_ARGS__)
+
 // 32-bit characters for drawing
 #define IMGUI_USE_WCHAR32 (1)
 

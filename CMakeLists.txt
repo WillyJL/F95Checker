@@ -189,7 +189,7 @@ unset(SKIP_INSTALL_ALL)
 
 # dcimgui (ImGui via dear_bindings)
 add_subdirectory(lib/dcimgui EXCLUDE_FROM_ALL)
-target_link_libraries(dcimgui freetype)
+target_link_libraries(dcimgui freetype plat)
 target_link_libraries(${CORE} dcimgui)
 
 # Fonts (generate embedded C sources)
