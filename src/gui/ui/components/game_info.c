@@ -1319,6 +1319,11 @@ static void gui_ui_game_info_previews_resize(gui_t* gui, float32_t height) {
 }
 
 // One in the gallery, true when clicked without dragging
+// Wider ones are capped to 16:9 so they don't take a whole screen
+static ImVec2 gui_ui_game_info_preview_size(ImVec2 image_size, float32_t height) {
+    return (ImVec2){height * MIN(image_size.x / image_size.y, 16.0f / 9.0f), height};
+}
+
 static bool gui_ui_game_info_preview(
     gui_t* gui,
     game_t* game,
@@ -1339,22 +1344,28 @@ static bool gui_ui_game_info_preview(
     } else if(cover_loaded && !m_string_empty_p(item->file)) {
         texture = gui_images_texture_preview(gui, game->id, index, &image_size, &loaded);
         // Only once the cover started loading, so it comes first, and once scrolled to
-        if(gui_ui_image_near(gui, (ImVec2){height * image_size.x / image_size.y, height})) {
+        if(gui_ui_image_near(gui, gui_ui_game_info_preview_size(image_size, height))) {
             status = gui_images_use_preview(gui, game->id, index, &error);
         }
     }
-    const ImVec2 size = {height * image_size.x / image_size.y, height};
+    const ImVec2 size = gui_ui_game_info_preview_size(image_size, height);
     const ImVec2 pos = ImGui_GetCursorPos();
     const float32_t rounding = gui_ui_size(gui, gui->app->settings->style_corner_radius);
     if(texture != NULL) {
-        // Filled in from the top while it's uploaded
-        if(loaded < 1.0f) {
-            gui_ui_image_placeholder(size, rounding, ImDrawFlags_RoundCornersAll);
-        }
         ImVec2 min = ImGui_GetCursorScreenPos();
         ImVec2 max = {min.x + size.x, min.y + size.y};
-        ImVec2 uv_min = {0.0f, 0.0f};
-        ImVec2 uv_max = {1.0f, 1.0f};
+        ImVec2 uv_min;
+        ImVec2 uv_max;
+        // Wider than 16:9 is centered vertically
+        gui_ui_image_crop(image_size, size, true, &min, &max, &uv_min, &uv_max);
+        // Filled in from the top while it's uploaded
+        if(loaded < 1.0f) {
+            ImGui_SetCursorScreenPos(min);
+            gui_ui_image_placeholder(
+                (ImVec2){max.x - min.x, max.y - min.y},
+                rounding,
+                ImDrawFlags_RoundCornersAll);
+        }
         ImDrawFlags flags = ImDrawFlags_RoundCornersAll;
         if(gui_ui_image_visible(&min, &max, &uv_min, &uv_max, &flags, loaded)) {
             ImDrawList_AddImageRounded(

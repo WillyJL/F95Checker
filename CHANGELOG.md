@@ -57,6 +57,7 @@
 - Preview images in the More Info popup start loading once scrolled to, or near with Preload nearby enabled, instead of all at once (by @WillyJL)
 - Preview images in the More Info popup update when a refresh changes them while it's open (by @WillyJL)
 - With Preload nearby enabled, the fullscreen image viewer also loads the images before and after the one shown, so they show right away when going to them (by @WillyJL)
+- Preview images wider than 16:9 in the More Info popup take the width of a 16:9 one and are centered vertically, so very wide ones don't take up the whole gallery (by @WillyJL)
 
 ### Fixed:
 - Invisible characters, like the variation selectors in emoji, are no longer drawn as `?` (by @WillyJL)

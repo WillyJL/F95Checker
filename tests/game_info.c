@@ -2,6 +2,7 @@
 #include "gui_env.h"
 
 #include <dcimgui/dcimgui_internal.h>
+#include <SDL3_image/SDL_image.h>
 
 static void game_info_draw(gui_env_t* env) {
     gui_ui_popups(&env->gui);
@@ -438,6 +439,71 @@ TEST(previews_shown) {
     CHECK(last_shown);
     CHECK(first_kept);
     CHECK(closed);
+}
+
+// A preview of a size, saved like a downloaded one
+static bool game_info_preview_sized(gui_env_t* env, game_t* game, int32_t w, int32_t h) {
+    char url[64];
+    snprintf(
+        url,
+        sizeof(url),
+        "https://example.com/%d/%zu.png",
+        game->id,
+        m_string_list_size(game->previews_urls));
+    m_string_list_push_back_new(game->previews_urls);
+    m_string_set_cstr(*m_string_list_back(game->previews_urls), url);
+    plat_path_t* path = plat_path_dup(env->dir);
+    plat_path_join(path, "sized.png");
+    SDL_Surface* surface = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBA32);
+    SDL_FillSurfaceRect(surface, NULL, 0xFF808080);
+    bool saved = IMG_SavePNG(surface, plat_path_cstr(path));
+    SDL_DestroySurface(surface);
+    m_bstring_t data;
+    m_bstring_init(data);
+    saved = saved && plat_path_read_bytes(path, data);
+    images_preview_save(
+        env->app->images_dir,
+        game->id,
+        url,
+        m_bstring_view(data, 0, m_bstring_size(data)),
+        m_bstring_size(data),
+        NULL);
+    m_bstring_clear(data);
+    plat_path_free(path);
+    return saved;
+}
+
+// Wider than 16:9 takes the width of 16:9, narrower ones keep theirs
+TEST(previews_wide_capped) {
+    gui_env_t env;
+    gui_env_init(&env, game_info_draw);
+    for(int32_t i = 0; i < 5000 && !env.app->images_loaded; i++) {
+        plat_run_tick();
+        plat_time_sleep_ms(1);
+    }
+    env.app->settings->previews_enabled = true;
+    game_t* game = game_info_game(&env, 1, "Wide");
+    const bool saved = game_info_preview_sized(&env, game, 320, 90) &&
+                       game_info_preview_sized(&env, game, 90, 160);
+    game_ptr_array_t shown;
+    game_ptr_array_init(shown);
+    game_ptr_array_push_back(shown, game);
+    gui_ui_game_info_open(&env.gui, game, shown);
+    const bool loaded = game_info_preview_wait(&env, 1, 0, true) &&
+                        game_info_preview_wait(&env, 1, 1, true);
+    gui_env_frames(&env, 2);
+    ImGuiWindow* gallery = game_info_gallery();
+    const float32_t height = env.app->settings->previews_height *
+                             env.app->settings->interface_scaling;
+    const float32_t expected = height * 16.0f / 9.0f + env.gui.style->ItemSpacing.x +
+                               height * 90.0f / 160.0f;
+    const float32_t width = gallery != NULL ? gallery->ContentSize.x : 0.0f;
+    game_ptr_array_clear(shown);
+    gui_env_free(&env);
+    CHECK(saved);
+    CHECK(loaded);
+    CHECK(gallery != NULL);
+    CHECK(fabsf(width - expected) < 1.0f);
 }
 
 // Up to a screen away with preload nearby, like covers
