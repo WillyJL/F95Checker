@@ -8,15 +8,12 @@ extern "C" {
 #endif
 // Debug log lines in our log instead of printed as they are, in dcimgui_log.c
 void dcimgui_log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
-#ifndef NDEBUG
-// Crashes like M_ASSERT() and plat_assert(), in dcimgui_assert.c. Compiled out in release builds,
-// where recoverable errors are only logged.
+// Crashes like M_ASSERT() and plat_assert(), in dcimgui_assert.c
 __attribute__((noreturn)) void dcimgui_assert_fail(
     const char* expr,
     const char* file,
     int line,
     const char* func);
-#endif
 #ifdef __cplusplus
 }
 #endif
@@ -24,6 +21,35 @@ __attribute__((noreturn)) void dcimgui_assert_fail(
 #ifndef NDEBUG
 #define IM_ASSERT(_EXPR) \
     ((_EXPR) ? (void)0 : dcimgui_assert_fail(#_EXPR, __FILE__, __LINE__, __func__))
+#else
+// Asserts are compiled out, but user errors are always checked to recover from them, so crashing on
+// them instead costs nothing. Same as the defaults with IM_ASSERT(), only used in imgui's own C++.
+#define DCIMGUI_USER_ERROR(_EXPR, _MSG)                                                  \
+    do {                                                                                 \
+        if(ImGui::ErrorLog(_MSG)) {                                                      \
+            dcimgui_assert_fail("(" #_EXPR ") && " #_MSG, __FILE__, __LINE__, __func__); \
+        }                                                                                \
+    } while(0)
+#define IM_ASSERT_USER_ERROR(_EXPR, _MSG)    \
+    do {                                     \
+        if(!(_EXPR)) {                       \
+            DCIMGUI_USER_ERROR(_EXPR, _MSG); \
+        }                                    \
+    } while(0)
+#define IM_ASSERT_USER_ERROR_RET(_EXPR, _MSG) \
+    do {                                      \
+        if(!(_EXPR)) {                        \
+            DCIMGUI_USER_ERROR(_EXPR, _MSG);  \
+            return;                           \
+        }                                     \
+    } while(0)
+#define IM_ASSERT_USER_ERROR_RETV(_EXPR, _RETV, _MSG) \
+    do {                                              \
+        if(!(_EXPR)) {                                \
+            DCIMGUI_USER_ERROR(_EXPR, _MSG);          \
+            return _RETV;                             \
+        }                                             \
+    } while(0)
 #endif
 
 // 32-bit characters for drawing

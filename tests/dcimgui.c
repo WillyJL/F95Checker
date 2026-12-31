@@ -91,6 +91,28 @@ TEST(log) {
     CHECK(strstr(output, "plain line\n\n") == NULL);
 }
 
+static void dcimgui_missing_end() {
+    ImGui_CreateContext(NULL);
+    ImGuiIO* io = ImGui_GetIO();
+    io->IniFilename = NULL;
+    io->DisplaySize = (ImVec2){640.0f, 480.0f};
+    io->DeltaTime = 1.0f / 60.0f;
+    io->BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+    ImGui_NewFrame();
+    ImGui_Begin("Unended", NULL, ImGuiWindowFlags_None);
+    ImGui_EndFrame();
+}
+
+// Recoverable errors crash in release builds too, with the message and where imgui found it
+TEST(user_error) {
+    char output[4096];
+    const int status = dcimgui_in_child(dcimgui_missing_end, output, sizeof(output));
+    CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGTRAP);
+    CHECK(dcimgui_line_has(output, "[E][ImGui]", "In window 'Unended': Missing End()"));
+    CHECK(dcimgui_line_has(output, "imgui.cpp:", "in ErrorRecoveryTryToRecoverState():"));
+    CHECK(dcimgui_line_has(output, "[E][Crash]", "IM_ASSERT((0) && \"Missing End()\")"));
+}
+
 #ifndef NDEBUG
 static void dcimgui_assert_no_context() {
     ImGui_SetCurrentContext(NULL);
