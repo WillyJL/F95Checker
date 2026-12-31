@@ -1,5 +1,6 @@
 /build/
 /.clangd
+/tools/.toolchain
 
 # Remove when rewrite is complete
 .idea/

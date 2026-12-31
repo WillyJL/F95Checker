@@ -24,6 +24,8 @@ tools/build.sh linux release [targets...]             # same in the toolchain co
 The container (`tools/toolchain/linux.Containerfile`, Ubuntu 22.04) sets the oldest glibc releases
 support, so code must build there too: no functions newer than glibc 2.35 like `strlcpy()`,
 `_GNU_SOURCE` for GNU extensions like `memmem()`, no Python 3.11+ syntax in build scripts.
+`tools/setup.sh linux` (or `host`) picks the toolchain `tools/exec.sh <command>` runs with, the Zed
+tasks and clangd go through it. Presets build in `build/linux-<preset>` in the container.
 
 Running the app or anything that touches the data dir must be sandboxed, a real instance with real
 user data may be running on the same machine:
