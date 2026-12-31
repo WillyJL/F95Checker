@@ -16,17 +16,7 @@ shift
 toolchain=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$toolchain/../.." && pwd)
 
-engine=${CONTAINER_ENGINE:-}
-if [[ -z $engine ]]; then
-    if command -v podman > /dev/null; then
-        engine=podman
-    elif command -v docker > /dev/null; then
-        engine=docker
-    else
-        echo "Install podman or docker" >&2
-        exit 1
-    fi
-fi
+engine=$("$toolchain/engine.sh")
 
 image=$("$toolchain/image.sh" "$os")
 
