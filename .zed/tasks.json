@@ -1,31 +1,31 @@
-// Run with the toolchain picked by tools/setup.sh, configure the preset first
+// Run with the toolchain picked by tools/setup.sh, see tools/build.sh
 [
     {
         "label": "Build (debug)",
-        "command": "tools/exec.sh cmake --build --preset debug -t F95Checker"
+        "command": "tools/build.sh debug F95Checker"
     },
     {
         "label": "Build (release)",
-        "command": "tools/exec.sh cmake --build --preset release -t F95Checker"
+        "command": "tools/build.sh release F95Checker"
     },
     {
         "label": "Run (debug)",
-        "command": "tools/exec.sh cmake --build --preset debug -t F95Checker && build/current/F95Checker"
+        "command": "tools/build.sh debug F95Checker && build/current/F95Checker"
     },
     {
         "label": "Run (release)",
-        "command": "tools/exec.sh cmake --build --preset release -t F95Checker && build/current/F95Checker"
+        "command": "tools/build.sh release F95Checker && build/current/F95Checker"
     },
     {
         "label": "Test",
-        "command": "tools/exec.sh cmake --build --preset debug -t test"
+        "command": "tools/build.sh debug test"
     },
     {
         "label": "Format",
-        "command": "tools/exec.sh cmake --build --preset debug -t format"
+        "command": "tools/build.sh debug format"
     },
     {
         "label": "Lint",
-        "command": "tools/exec.sh cmake --build --preset debug -t lint"
+        "command": "tools/build.sh debug lint"
     }
 ]
