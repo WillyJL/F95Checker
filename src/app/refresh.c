@@ -3,6 +3,8 @@
 #include "f95indexer/f95indexer.h"
 #include "game/check.h"
 
+#include <plat/_plat_app.h>
+
 #define PFX "Refresh"
 
 // Python waits up to 10 minutes for fast checks, the API answers them once it has checked them all

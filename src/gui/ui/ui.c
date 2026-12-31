@@ -3,6 +3,7 @@
 #include "_ui.h"
 
 #include <dcimgui/dcimgui_internal.h>
+#include <plat/_plat_app.h>
 
 void gui_ui_init(gui_t* gui) {
     gui->ui_state.current_tab = NULL;

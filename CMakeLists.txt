@@ -85,7 +85,28 @@ set(Python_EXECUTABLE "${CMAKE_CURRENT_BINARY_DIR}/venv/bin/python")
 
 # plat
 add_subdirectory(lib/plat EXCLUDE_FROM_ALL)
-target_compile_definitions(plat PUBLIC PLAT_APP_NAME="${PROJECT_NAME}" PLAT_APP_VERSION="${CMAKE_PROJECT_VERSION}")
+# dev and managed (distro packages) builds never update themselves, CI sets beta or release
+set(PLAT_APP_CHANNEL "dev" CACHE STRING "Release channel of the build")
+set_property(CACHE PLAT_APP_CHANNEL PROPERTY STRINGS dev managed beta release)
+if(NOT PLAT_APP_CHANNEL MATCHES "^(dev|managed|beta|release)$")
+    message(FATAL_ERROR "PLAT_APP_CHANNEL must be dev, managed, beta or release, not \"${PLAT_APP_CHANNEL}\"")
+endif()
+# CI uses git rev-list --count HEAD, which orders betas and releases built from dev
+set(PLAT_APP_BUILD "0" CACHE STRING "Build number")
+if(NOT PLAT_APP_BUILD MATCHES "^(0|[1-9][0-9]*)$")
+    message(FATAL_ERROR "PLAT_APP_BUILD must be a number, not \"${PLAT_APP_BUILD}\"")
+endif()
+if(PLAT_APP_CHANNEL MATCHES "^(beta|release)$" AND PLAT_APP_BUILD EQUAL 0)
+    message(FATAL_ERROR "PLAT_APP_BUILD is needed for ${PLAT_APP_CHANNEL} builds")
+endif()
+target_compile_definitions(
+    plat
+    PUBLIC
+        PLAT_APP_NAME="${PROJECT_NAME}"
+        PLAT_APP_VERSION="${CMAKE_PROJECT_VERSION}"
+        PLAT_APP_CHANNEL="${PLAT_APP_CHANNEL}"
+        PLAT_APP_BUILD=${PLAT_APP_BUILD}
+)
 target_link_libraries(${CORE} plat)
 
 # argtable3

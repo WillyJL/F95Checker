@@ -1,5 +1,6 @@
 #include "_notify.h"
 
+#include <plat/_plat_app.h>
 #include <SDL3/SDL_loadso.h>
 #include <stdatomic.h>
 

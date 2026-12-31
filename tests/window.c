@@ -6,6 +6,8 @@
 #include "gui/ini.h"
 #include "gui/window.h"
 
+#include <plat/_plat_app.h>
+
 // ImGui without a window or renderer
 typedef struct {
     plat_path_t* dir;

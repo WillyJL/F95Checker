@@ -2,6 +2,8 @@
 
 #include "html/html.h"
 
+#include <plat/_plat_app.h>
+
 static const char* const f95zone_forum_error_marker = "<body data-template=\"error\">";
 
 static const char* const f95zone_rate_limit_markers[] = {

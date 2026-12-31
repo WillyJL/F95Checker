@@ -2,6 +2,7 @@
 #include "gui/gui.h"
 
 #include <argtable3.h>
+#include <plat/_plat_app.h>
 #if PLAT_OS == PLAT_OS_MACOS
 #include <pthread.h>
 #endif
@@ -9,6 +10,8 @@
 #define PFX PLAT_APP_NAME
 
 #define MAIN_DEF_LOG_LEVEL (PLAT_LOG_LEVEL_INFO)
+
+#define MAIN_VERSION_INFO PLAT_APP_VERSION " (" PLAT_APP_BUILD_INFO ", " PLAT_OS_NAME ")"
 
 static const char* const main_log_level_names[_PLAT_LOG_LEVEL_MAX] = {
     [PLAT_LOG_LEVEL_NONE] = "none",
@@ -130,7 +133,7 @@ int main(int argc, char** argv) {
 
     plat_init();
     plat_crash_set_handler(main_crash_handler);
-    PLAT_LOG_I(PFX, "v" PLAT_APP_VERSION " starting...");
+    PLAT_LOG_I(PFX, MAIN_VERSION_INFO " starting...");
     const plat_time_ms_t init_start = plat_time_get_mono_ms();
 
     m_string_t error;
@@ -186,7 +189,7 @@ int main(int argc, char** argv) {
 
     PLAT_LOG_I(
         PFX,
-        "v" PLAT_APP_VERSION " started in %lld ms",
+        MAIN_VERSION_INFO " started in %lld ms",
         (long long)(plat_time_get_mono_ms() - init_start));
 
     while(!gui_should_close(gui)) {

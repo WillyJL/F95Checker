@@ -3,6 +3,8 @@
 #include "background.h"
 #include "window.h"
 
+#include <plat/_plat_app.h>
+
 #define PFX "Gui"
 
 #define TRAY_NEXT_REFRESH_INDEX 1

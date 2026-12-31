@@ -5,6 +5,7 @@
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <plat/_plat_app.h>
 #include <signal.h>
 #include <stdatomic.h>
 #include <sys/socket.h>

@@ -1,5 +1,6 @@
 #include "_net.h"
 
+#include <plat/_plat_app.h>
 #include <stdatomic.h>
 
 #define NET_THREAD_STACK (1024 * 1024)

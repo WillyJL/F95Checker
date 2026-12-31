@@ -5,6 +5,8 @@
 
 #include "app/app.h"
 
+#include <plat/_plat_app.h>
+
 typedef enum {
     API_OK,
     API_BAD_FAST,

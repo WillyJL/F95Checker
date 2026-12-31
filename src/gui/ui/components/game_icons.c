@@ -1,5 +1,7 @@
 #include "../_ui.h"
 
+#include <plat/_plat_app.h>
+
 void gui_ui_game_archived_icon(gui_t* gui, game_t* game) {
     ImGui_TextDisabled(mdi_archive);
     if(ImGui_IsItemClickedEx(ImGuiMouseButton_Middle) ||

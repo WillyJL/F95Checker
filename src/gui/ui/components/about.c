@@ -3,6 +3,7 @@
 #include "gui/images.h"
 
 #if PLAT_OS != PLAT_OS_WINDOWS
+#include <plat/_plat_app.h>
 #include <sys/utsname.h>
 #endif
 
@@ -138,7 +139,7 @@ static bool gui_ui_about_content(gui_t* gui, void* ctx) {
     ImGui_PushFont(gui->fonts.big);
     ImGui_TextUnformatted("F95Checker");
     ImGui_PopFont();
-    ImGui_TextUnformatted("Version " PLAT_APP_VERSION);
+    ImGui_TextUnformatted("Version " PLAT_APP_VERSION " (" PLAT_APP_BUILD_INFO ")");
     ImGui_TextUnformatted("Made with <3 by WillyJL");
     ImGui_TextUnformatted("");
     gui_ui_about_versions(gui);

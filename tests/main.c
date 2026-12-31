@@ -5,6 +5,7 @@
 #include "test.h"
 
 #include <argtable3.h>
+#include <plat/_plat_app.h>
 
 #define PFX "Tests"
 

@@ -1,5 +1,7 @@
 #include "ini.h"
 
+#include <plat/_plat_app.h>
+
 #define PFX "Gui"
 
 #define GUI_INI_MAIN_WINDOW "[Window][" PLAT_APP_NAME "]\n"

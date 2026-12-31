@@ -2,6 +2,8 @@
 
 #include "_db.h"
 
+#include <plat/_plat_app.h>
+
 #define DB_THREAD_STACK (1024 * 1024)
 
 static plat_thread_result_t db_thread(void* ctx);

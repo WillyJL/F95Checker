@@ -6,6 +6,7 @@
 
 #include <dcimgui/backends/dcimgui_impl_sdl3.h>
 #include <dcimgui/backends/dcimgui_impl_sdlgpu3.h>
+#include <plat/_plat_app.h>
 
 #define PFX "Gui"
 
