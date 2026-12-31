@@ -9,6 +9,13 @@
 
 #define PFX "Gui"
 
+// Validation layers and extra checks, slower and only useful to us
+#ifdef NDEBUG
+#define GUI_WINDOW_GPU_DEBUG (false)
+#else
+#define GUI_WINDOW_GPU_DEBUG (true)
+#endif
+
 #define GUI_WINDOW_DEF_SIZE (SDL_Point){1280, 720}
 #define GUI_WINDOW_MIN_SIZE (SDL_Point){720, 400}
 
@@ -89,7 +96,7 @@ bool gui_window_init(gui_t* gui, m_string_ptr error) {
 
     gui->window_gpu = SDL_CreateGPUDevice(
         SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_METALLIB,
-        true, // FIXME: should this be disabled in release builds?
+        GUI_WINDOW_GPU_DEBUG,
         NULL);
     if(gui->window_gpu == NULL) {
         gui_perror("SDL_CreateGPUDevice()");
