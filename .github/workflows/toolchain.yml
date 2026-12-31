@@ -1,0 +1,62 @@
+name: "Toolchain"
+
+# Publishes the build toolchain images that tools/build.sh and CI pull, tagged by a hash of their
+# Containerfile (see tools/toolchain/image.sh)
+on:
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: "Rebuild and push even if the image is already published"
+        type: "boolean"
+        default: false
+  push:
+    branches:
+      - "dev"
+    paths:
+      - "tools/toolchain/**"
+      - ".github/workflows/toolchain.yml"
+
+permissions:
+  contents: "read"
+  packages: "write"
+
+jobs:
+
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - "linux"
+    runs-on: "ubuntu-24.04"
+    env:
+      OS: "${{ matrix.os }}"
+    steps:
+
+      - name: "Checkout"
+        uses: "actions/checkout@v6"
+
+      - name: "Name the image"
+        run: |
+          # GHCR names must be lowercase, forks publish to their own
+          export TOOLCHAIN_IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/f95checker-toolchain"
+          echo "IMAGE=$(tools/toolchain/image.sh "$OS")" >> "$GITHUB_ENV"
+
+      - name: "Log in to GHCR"
+        env:
+          TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: "Check if published"
+        id: "published"
+        run: |
+          if docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
+            echo "$IMAGE is already published"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: "Build and push"
+        if: "steps.published.outputs.exists != 'true' || inputs.rebuild"
+        run: |
+          docker build -f "tools/toolchain/$OS.Containerfile" -t "$IMAGE" tools/toolchain
+          docker push "$IMAGE"

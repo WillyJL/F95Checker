@@ -18,7 +18,12 @@ cmake --build --preset debug -t test                  # build and run all tests,
 ./build/debug/lib/plat/plat-tests [suite[.test] ...]  # same for plat
 cmake --build --preset debug -t format                # clang-format, -t lint to only check
 ./build/debug/F95Checker --log-level=debug            # also: -t run
+tools/build.sh linux release [targets...]             # same in the toolchain container (podman or docker)
 ```
+
+The container (`tools/toolchain/linux.Containerfile`, Ubuntu 22.04) sets the oldest glibc releases
+support, so code must build there too: no functions newer than glibc 2.35 like `strlcpy()`,
+`_GNU_SOURCE` for GNU extensions like `memmem()`, no Python 3.11+ syntax in build scripts.
 
 Running the app or anything that touches the data dir must be sandboxed, a real instance with real
 user data may be running on the same machine:
