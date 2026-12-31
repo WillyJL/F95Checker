@@ -1,3 +1,5 @@
+// For memmem()
+#define _GNU_SOURCE
 #include "rpdl.h"
 
 static const char* const rpdl_downtime_markers[] = {

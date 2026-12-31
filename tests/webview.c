@@ -1,3 +1,5 @@
+// For strcasestr()
+#define _GNU_SOURCE
 #define TEST_SUITE "webview"
 #include "test.h"
 

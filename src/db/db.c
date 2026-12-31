@@ -519,7 +519,7 @@ db_value_t db_value_imcolor4(ImColor4 im_color) {
             (uint8_t)(im_color.w * 255));
     }
     if(res != 7 && res != 9) {
-        strlcpy(hex_color, "#ffffff", sizeof(hex_color));
+        snprintf(hex_color, sizeof(hex_color), "%s", "#ffffff");
     }
     return (db_value_t){.type = DB_VALUE_TYPE_TEXT, .text = strdup(hex_color)};
 }

@@ -33,7 +33,7 @@ static const char* db_column_type(sqlite3* conn, const char* table, const char* 
     static char type[32];
     const char* decl_type = NULL;
     sqlite3_table_column_metadata(conn, NULL, table, column, &decl_type, NULL, NULL, NULL, NULL);
-    strlcpy(type, decl_type != NULL ? decl_type : "", sizeof(type));
+    snprintf(type, sizeof(type), "%s", decl_type != NULL ? decl_type : "");
     return type;
 }
 
