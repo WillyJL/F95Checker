@@ -27,6 +27,7 @@ def icon_generate_source(
             for i in range(0, len(pixel_array), line_length)
         ]
 
+        pixels = "\n    ".join(pixel_lines)
         source = (
             f"// File: {repr(str(icon_path))} ({icon_path.stat().st_size} bytes)\n"
             f"// Exported using icon.py {shlex.join(sys.argv[1:])}\n"
@@ -34,7 +35,7 @@ def icon_generate_source(
             f"const unsigned int {symbol_name}_height = {icon.height};\n"
             f"const unsigned char {symbol_name}_pixels[{len(pixel_bytes)}] =\n"
             "{\n"
-            f"    {'\n    '.join(pixel_lines)}"
+            f"    {pixels}"
             "};\n\n"
         )
 
