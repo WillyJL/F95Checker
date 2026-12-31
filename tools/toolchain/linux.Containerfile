@@ -27,15 +27,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libvulkan1 mesa-vulkan-drivers dbus \
     && rm -rf /var/lib/apt/lists/*
 
-# Same clang as developers use, so formatting and warnings match
+# Same clang as developers use, so formatting and warnings match, clangd for editors
 RUN curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /usr/share/keyrings/llvm.gpg \
     && echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] http://apt.llvm.org/jammy/ llvm-toolchain-jammy-${LLVM_VERSION} main" \
         > /etc/apt/sources.list.d/llvm.list \
     && apt-get update && apt-get install -y --no-install-recommends \
         clang-${LLVM_VERSION} lld-${LLVM_VERSION} llvm-${LLVM_VERSION} clang-format-${LLVM_VERSION} \
+        clangd-${LLVM_VERSION} \
         libclang-rt-${LLVM_VERSION}-dev \
     && rm -rf /var/lib/apt/lists/* \
-    && for tool in clang clang++ clang-format ld.lld lld llvm-ar llvm-ranlib llvm-nm llvm-symbolizer; do \
+    && for tool in clang clang++ clang-format clangd ld.lld lld llvm-ar llvm-ranlib llvm-nm llvm-symbolizer; do \
         ln -s "/usr/bin/${tool}-${LLVM_VERSION}" "/usr/local/bin/${tool}"; \
     done
 
