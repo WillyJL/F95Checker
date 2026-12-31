@@ -1,3 +1,12 @@
 {
-    "format_on_save": "on"
+    "format_on_save": "on",
+    "lsp": {
+        "clangd": {
+            "binary": {
+                // Must be absolute, the shell starts in the project root, see tools/setup.sh
+                "path": "/bin/sh",
+                "arguments": ["-c", "exec tools/exec.sh clangd"]
+            }
+        }
+    }
 }
