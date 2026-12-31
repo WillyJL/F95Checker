@@ -1,7 +1,7 @@
 # Code style
 
 Applies to the C rewrite in `src/` and `tests/`, and to `lib/plat`. Formatting is enforced by
-`.clang-format`; run `cmake --build --preset Debug -t format` before committing, `-t lint` checks it.
+`.clang-format`; run `cmake --build --preset debug -t format` before committing, `-t lint` checks it.
 
 ## Language and types
 

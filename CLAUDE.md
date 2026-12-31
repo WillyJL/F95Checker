@@ -11,20 +11,20 @@ Code style lives in [CODE_STYLE.md](CODE_STYLE.md), follow it and the style of s
 ## Build and test
 
 ```sh
-cmake --preset Debug                                  # configure (Release preset also exists)
-cmake --build -j $(nproc) --preset Debug -t F95Checker
-cmake --build --preset Debug -t test                  # build and run all tests, plat ones too
-./build/Debug/F95Checker-tests [suite[.test] ...]     # -l lists, -v shows trace logs
-./build/Debug/lib/plat/plat-tests [suite[.test] ...]  # same for plat
-cmake --build --preset Debug -t format                # clang-format, -t lint to only check
-./build/Debug/F95Checker --log-level=debug            # also: -t run
+cmake --preset debug                                  # configure (release preset also exists)
+cmake --build -j $(nproc) --preset debug -t F95Checker
+cmake --build --preset debug -t test                  # build and run all tests, plat ones too
+./build/debug/F95Checker-tests [suite[.test] ...]     # -l lists, -v shows trace logs
+./build/debug/lib/plat/plat-tests [suite[.test] ...]  # same for plat
+cmake --build --preset debug -t format                # clang-format, -t lint to only check
+./build/debug/F95Checker --log-level=debug            # also: -t run
 ```
 
 Running the app or anything that touches the data dir must be sandboxed, a real instance with real
 user data may be running on the same machine:
 
 ```sh
-HOME=$(mktemp -d /tmp/f95test.XXXX) SDL_VIDEO_DRIVER=offscreen timeout 5 ./build/Debug/F95Checker
+HOME=$(mktemp -d /tmp/f95test.XXXX) SDL_VIDEO_DRIVER=offscreen timeout 5 ./build/debug/F95Checker
 ```
 
 Set `HOME` inline per command, don't export it in a shell you also use for git.
