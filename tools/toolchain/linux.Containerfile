@@ -6,7 +6,8 @@ ARG LLVM_VERSION=23
 ARG QT_VERSION=6.12.1
 ARG CMAKE_VERSION=4.5.2
 ARG MESON_VERSION=1.13.1
-ARG AQT_VERSION=3.3.0
+# aqtinstall from git, 3.3.0 can't install Qt WebEngine since it moved to the extensions repository
+ARG AQT_COMMIT=4c759852b1108cc801d8e24979136b895b5155d4
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -41,13 +42,11 @@ RUN curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /us
 # Newer CMake and meson than Ubuntu has, in their own venv so CMake still finds the system Python
 RUN python3 -m venv /opt/tools \
     && /opt/tools/bin/pip install --no-cache-dir \
-        "cmake==${CMAKE_VERSION}" "meson==${MESON_VERSION}" "aqtinstall==${AQT_VERSION}" \
+        "cmake==${CMAKE_VERSION}" "meson==${MESON_VERSION}" "aqtinstall @ git+https://github.com/miurahr/aqtinstall@${AQT_COMMIT}" \
     && for tool in cmake ctest meson aqt; do ln -s "/opt/tools/bin/${tool}" "/usr/local/bin/${tool}"; done
 
 # Qt's open source binaries (LGPLv3), sources at https://download.qt.io/official_releases/qt/
-COPY linux/qt_extension.py /opt/tools/
-RUN aqt install-qt linux desktop "${QT_VERSION}" linux_gcc_64 -m qtwebchannel qtpositioning -O /opt/qt \
-    && /opt/tools/bin/python -I /opt/tools/qt_extension.py qtwebengine "${QT_VERSION}" /opt/qt \
+RUN aqt install-qt linux desktop "${QT_VERSION}" linux_gcc_64 -m qtwebengine qtwebchannel qtpositioning -O /opt/qt \
     && rm -f aqtinstall.log
 ENV CMAKE_PREFIX_PATH=/opt/qt/${QT_VERSION}/gcc_64
 
