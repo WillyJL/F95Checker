@@ -1,0 +1,110 @@
+#include "../_db.h"
+
+DB_TABLE_DEFINE(_LABELS, labels, LABELS)
+
+static void db_parse_label(db_t* db, sqlite3_stmt* stmt, label_ptr label) {
+    UNUSED(db);
+    size_t col = 0;
+
+    label->id = sqlite3_column_int(stmt, col++);
+    m_string_set(label->name, sqlite3_column_text(stmt, col++));
+    label->color = sqlite3_column_imcolor4(stmt, col++);
+    label->position = sqlite3_column_int(stmt, col++);
+}
+
+void db_do_load_labels(db_t* db, label_list_ptr labels) {
+    int32_t res;
+    m_string_t sql;
+    m_string_init(sql);
+
+    // Create the table and handle schema migrations
+    db_create_table(db, &db_labels_table);
+
+    // Read all labels
+    m_string_set(sql, "SELECT ");
+    db_append_column_names(sql, &db_labels_table);
+    m_string_cat_printf(sql, " FROM %s ORDER BY position ASC", db_labels_table.name);
+    sqlite3_stmt* stmt;
+    res = sqlite3_prepare_v2(db->conn, m_string_get_cstr(sql), -1, &stmt, NULL);
+    db_assert(db, res, SQLITE_OK, "sqlite3_prepare_v2()");
+
+    plat_assert(sqlite3_column_count(stmt) == db_labels_table.columns_count);
+    while((res = sqlite3_step(stmt)) != SQLITE_DONE) {
+        db_assert(db, res, SQLITE_ROW, "sqlite3_step()");
+        label_t label;
+        label_init(label);
+        db_parse_label(db, stmt, label);
+        PLAT_LOG_T(PFX, "Loaded label %d '%s'", label->id, m_string_get_cstr(label->name));
+        label_list_push_back_move(labels, &label);
+    }
+    PLAT_LOG_D(PFX, "Loaded %zu labels", label_list_size(labels));
+
+    res = sqlite3_finalize(stmt);
+    db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
+
+    m_string_clear(sql);
+}
+
+void db_save_label(db_t* db, label_ptr label, db_labels_column_t column) {
+    db_value_t value;
+    switch(column) {
+    case DB_LABELS_COLUMN_id:
+        value = db_value_int(label->id);
+        break;
+    case DB_LABELS_COLUMN_name:
+        value = db_value_mstring(label->name);
+        break;
+    case DB_LABELS_COLUMN_color:
+        value = db_value_imcolor4(label->color);
+        break;
+    case DB_LABELS_COLUMN_position:
+        value = db_value_int(label->position);
+        break;
+    }
+    db_save_column(db, &db_labels_table, column, label->id, value);
+}
+
+void db_do_create_label(db_t* db, label_ptr label) {
+    int32_t res;
+    m_string_t sql;
+    m_string_init(sql);
+
+    m_string_printf(sql, "INSERT INTO %s DEFAULT VALUES RETURNING ", db_labels_table.name);
+    db_append_column_names(sql, &db_labels_table);
+    sqlite3_stmt* stmt;
+    res = sqlite3_prepare_v2(db->conn, m_string_get_cstr(sql), -1, &stmt, NULL);
+    db_assert(db, res, SQLITE_OK, "sqlite3_prepare_v2()");
+
+    plat_assert(sqlite3_column_count(stmt) == db_labels_table.columns_count);
+    res = sqlite3_step(stmt);
+    db_assert(db, res, SQLITE_ROW, "sqlite3_step()");
+
+    db_parse_label(db, stmt, label);
+
+    res = sqlite3_finalize(stmt);
+    db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
+
+    m_string_clear(sql);
+}
+
+void db_do_delete_label(db_t* db, label_id_t id) {
+    int32_t res;
+    m_string_t sql;
+    m_string_init(sql);
+
+    m_string_printf(sql, "DELETE FROM %s WHERE id=?", db_labels_table.name);
+    sqlite3_stmt* stmt;
+    res = sqlite3_prepare_v2(db->conn, m_string_get_cstr(sql), -1, &stmt, NULL);
+    db_assert(db, res, SQLITE_OK, "sqlite3_prepare_v2()");
+
+    res = sqlite3_bind_int(stmt, 1, id);
+    db_assert(db, res, SQLITE_OK, "sqlite3_bind_int()");
+
+    res = sqlite3_step(stmt);
+    db_assert(db, res, SQLITE_DONE, "sqlite3_step()");
+
+    res = sqlite3_finalize(stmt);
+    db_assert(db, res, SQLITE_OK, "sqlite3_finalize()");
+
+    m_string_clear(sql);
+}

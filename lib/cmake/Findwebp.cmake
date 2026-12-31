@@ -1,0 +1,10 @@
+# Resolve find_package(webp) in vendored libraries to the vendored libwebp instead of the system one
+if(NOT TARGET webp)
+    message(FATAL_ERROR "Vendored libwebp must be added before libraries that use it")
+endif()
+foreach(lib webp webpdemux libwebpmux)
+    if(NOT TARGET WebP::${lib})
+        add_library(WebP::${lib} ALIAS ${lib})
+    endif()
+endforeach()
+set(webp_FOUND TRUE)

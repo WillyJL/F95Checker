@@ -1,0 +1,12 @@
+# Resolve find_package(PNG) in vendored libraries to the vendored libpng instead of the system one
+if(NOT TARGET png_static)
+    message(FATAL_ERROR "Vendored libpng must be added before libraries that use it")
+endif()
+if(NOT TARGET PNG::PNG)
+    add_library(PNG::PNG ALIAS png_static)
+endif()
+set(PNG_FOUND TRUE)
+set(PNG_LIBRARIES PNG::PNG)
+get_target_property(png_source_dir png_static SOURCE_DIR)
+get_target_property(png_binary_dir png_static BINARY_DIR)
+set(PNG_INCLUDE_DIRS "${png_binary_dir}" "${png_source_dir}")

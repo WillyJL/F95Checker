@@ -1,0 +1,63 @@
+[submodule "lib/c7zip/7zip"]
+	path = lib/c7zip/7zip
+	url = https://github.com/ip7z/7zip.git
+[submodule "lib/curl"]
+	path = lib/curl
+	url = https://github.com/curl/curl.git
+[submodule "lib/dcimgui/dear_bindings"]
+	path = lib/dcimgui/dear_bindings
+	url = https://github.com/dearimgui/dear_bindings.git
+[submodule "lib/dcimgui/imgui"]
+	path = lib/dcimgui/imgui
+	url = https://github.com/ocornut/imgui.git
+[submodule "lib/json-c"]
+	path = lib/json-c
+	url = https://github.com/json-c/json-c.git
+[submodule "lib/plat"]
+	path = lib/plat
+	url = https://github.com/WillyJL/plat.c.git
+[submodule "lib/sdl3"]
+	path = lib/sdl3
+	url = https://github.com/libsdl-org/SDL.git
+[submodule "lib/shlex/shlex_cpp"]
+	path = lib/shlex/shlex_cpp
+	url = https://github.com/shogo82148/shlex.cpp.git
+[submodule "lib/wolfssl"]
+	path = lib/wolfssl
+	url = https://github.com/wolfSSL/wolfssl.git
+[submodule "lib/argtable3"]
+	path = lib/argtable3
+	url = https://github.com/argtable/argtable3.git
+[submodule "lib/lexbor"]
+	path = lib/lexbor
+	url = https://github.com/lexbor/lexbor.git
+[submodule "lib/freetype"]
+	path = lib/freetype
+	url = https://github.com/freetype/freetype.git
+[submodule "lib/zlib"]
+	path = lib/zlib
+	url = https://github.com/madler/zlib.git
+[submodule "lib/libpng"]
+	path = lib/libpng
+	url = https://github.com/pnggroup/libpng.git
+[submodule "lib/sdl3_image"]
+	path = lib/sdl3_image
+	url = https://github.com/libsdl-org/SDL_image.git
+[submodule "lib/libwebp"]
+	path = lib/libwebp
+	url = https://github.com/webmproject/libwebp.git
+[submodule "lib/libavif"]
+	path = lib/libavif
+	url = https://github.com/AOMediaCodec/libavif.git
+[submodule "lib/dav1d"]
+	path = lib/dav1d
+	url = https://github.com/videolan/dav1d.git
+[submodule "lib/basis/basisu"]
+	path = lib/basis/basisu
+	url = https://github.com/BinomialLLC/basis_universal
+[submodule "lib/libyuv"]
+	path = lib/libyuv
+	url = https://chromium.googlesource.com/libyuv/libyuv
+[submodule "lib/svt-av1"]
+	path = lib/svt-av1
+	url = https://gitlab.com/AOMediaCodec/SVT-AV1.git

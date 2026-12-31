@@ -1,0 +1,29 @@
+F95Checker - Additional permission under GNU GPL version 3 section 7
+
+Copyright (C) 2021-2026 WillyJL
+
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the Free
+Software Foundation, version 3 of the License (see LICENSE).
+
+As an additional permission under section 7 of the GNU GPL version 3, the
+copyright holder grants the following exception:
+
+If you modify this Program, or any covered work, by linking or combining it
+with the RAR decompression code of 7-Zip by Igor Pavlov, which is derived from
+the unRAR source code by Alexander Roshal (in the 7-Zip source tree, the files
+CPP/7zip/Compress/Rar*), or a modified version of that code, containing parts
+covered by the terms of the GNU LGPL together with the "unRAR license
+restriction", the licensors of this Program grant you additional permission
+to convey the resulting work. Corresponding Source for a non-source form of
+such a combination shall include the source code for the parts of 7-Zip used
+as well as that of the covered work.
+
+This exception applies only to the parts of this Program of which WillyJL is
+the copyright holder. If you modify this Program, you may extend this
+exception to your version, but you are not obligated to do so. If you do not
+wish to do so, delete this exception statement from your version.
+
+Note: the unRAR license restriction means the RAR decompression code may not
+be used to develop a RAR (WinRAR) compatible archiver. See
+lib/c7zip/7zip/DOC/License.txt and lib/c7zip/7zip/DOC/unRarLicense.txt.

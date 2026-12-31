@@ -1,3 +1,77 @@
+## 12.0.0
+
+### Added:
+- Chinese, Japanese and Korean text and emoji are displayed using fonts installed on the system (by @WillyJL)
+- `--rpc-port` command line option to run the browser extension server on another port, or on a free one with `0` (by @WillyJL)
+- Filter/add bar and settings search have a button to clear them (by @WillyJL)
+- A spinner next to the status text in the corner and next to preview images downloading in the More Info popup shows when something is in progress (by @WillyJL)
+- Status text in the corner shows when notifications are being checked (by @WillyJL)
+- Crashes show a message box with the error, instead of the app silently closing (by @WillyJL)
+- Animated covers and preview images are converted to AVIF with AV1 by default, which takes several times less disk space (about 8x less for a sample of 100 GIFs) and loads a little faster than GIFs (by @WillyJL)
+- Settings > Images > Compress chooses how covers and preview images are compressed, separately for still and animated ones: kept as they are, animations converted to AV1, or texture compressed (by @WillyJL)
+
+### Updated:
+- Full rewrite in C, replacing the Python version (by @WillyJL):
+  - Opens databases from any previous version without losing data
+  - When opening a database from a previous version, VSync, preview images, unloading and preloading images, image compression and image thread counts are reset to their new defaults once, as images load very differently and much faster than before
+  - Refuses to start with a database from a newer version, showing a message about updating instead, as columns it doesn't know about would be dropped
+  - When it can't start, a message box says why, like when the data folder can't be written to or the graphics driver isn't supported
+  - Behaves and looks the same, but with many improvements
+  - Fonts are rendered on demand at the size they are drawn with, so text stays sharp and interface scaling is now unbounded and applies instantly
+  - Interface scaling scales the whole interface so it doesn't look cramped and behaves the same as scaling the desktop
+  - Interface stays sharp with fractional desktop scaling on Wayland, as it's drawn at the screen's real resolution
+  - Text is rendered with FreeType using light hinting
+  - The file picker lists folders in the background, so slow or network drives don't freeze the interface
+  - Updates found by a refresh are listed by name within each type category
+  - Covers are decoded on background threads and uploaded in a small share of each frame that scales with the refresh rate, big ones in parts that show from the top as they arrive like in browsers, so scrolling through large libraries and previews stays smooth
+  - Animated images waiting for their turn to decode show their first frame and don't hold up still images, which are also shown before the remaining frames of animated ones are uploaded
+  - Animated images are decoded a few seconds ahead of where they're playing and take turns, so all the ones shown start playing soon instead of one after another, and ones out of view stop decoding until shown again. While loading they wait for their next frame instead of looping the frames they have so far
+  - Decode threads and Decode GIFs settings apply without restarting
+  - Texture compression is built in using Basis Universal instead of needing ASTC-Encoder or Compressonator, so it works on every platform, BC7 included on macOS. The compressed copies are supercompressed `.ktx2` files, which the Python version can't read. Its `.ktx.zst` ones are only kept when they're the only copy of a cover, and are converted to the new format when texture compression is on
+  - When the GPU doesn't support the chosen texture compression, images are converted when loading instead of failing, and the settings say so
+  - Covers being shown are compressed first
+  - Preview images that can't be downloaded show why instead of staying empty
+  - Desktop notifications are sent over D-Bus directly on Linux instead of through a separate background process
+  - Playtime of games still running when closing is saved, instead of losing up to a minute of it
+  - The integrated browser gets the F95zone cookies and proxy password through a pipe instead of its command line, where other programs could read them
+  - Requests that hit a Cloudflare captcha at the same time share a single prompt to solve it, instead of one each
+  - The F95zone thread search says when it failed instead of searching forever
+  - The F95zone Donor DDL popup says when loading the files failed instead of loading forever
+  - Donor DDL archives are extracted with 7-Zip, so RAR archives don't need `unrar` installed
+  - Donor DDL downloads that are cut short and can't be resumed stop with an error, instead of starting over without truncating the file, and error pages are not saved as the file
+  - Donor DDL file names can't place files outside of the game's downloads folder
+  - The RPDL torrent search says when it failed instead of searching forever, and torrent names can't place files outside of the downloads folder
+  - Covers are stored in a folder for each game, so finding them stays fast with large libraries. Going back to the Python version after this downloads covers again, and custom covers set by hand would need to be set again
+- While games are selected, clicking a game only changes the selection, so buttons and checkboxes can't be pressed by accident (by @WillyJL)
+- In kanban view, shift click selects a range within the same column, and the arrows in the info popup go through that column's games (by @WillyJL)
+- Settings are reorganized into clearer sections with subheadings, and can be searched (by @WillyJL)
+- Updates found by a refresh that was cancelled or stopped by an error are still shown (by @WillyJL)
+- Image zoom area is resized by holding alt and scrolling, shift is no longer needed (by @WillyJL)
+- The downloads tab has a button to open the thread, and masked download links open the thread instead of being unmasked with the integrated browser, as F95zone is phasing out regular downloads (by @WillyJL)
+- While compressing images, the text in place of the watermark counts the images left instead of the frames of the current one (by @WillyJL)
+- Download speed of Donor DDL files is averaged over the last few seconds instead of the whole download (by @WillyJL)
+- Donor DDL downloads show the progress of verifying and extracting them (by @WillyJL)
+- A maximized window opens maximized again and goes back to its previous size when restored, instead of opening with a window as big as the screen (by @WillyJL)
+- With texture compression enabled, animated covers are only texture compressed when chosen in Settings > Images > Compress, and the Compress replace setting is renamed to Texture replace (by @WillyJL)
+- When choosing which executable to launch, they are colored like their play buttons, and Play in the right click menu of a single selected game is too (by @WillyJL)
+- Preview images in the More Info popup start loading once scrolled to, or near with Preload nearby enabled, instead of all at once (by @WillyJL)
+- Preview images in the More Info popup update when a refresh changes them while it's open (by @WillyJL)
+- With Preload nearby enabled, the fullscreen image viewer also loads the images before and after the one shown, so they show right away when going to them (by @WillyJL)
+- Preview images wider than 16:9 in the More Info popup take the width of a 16:9 one and are centered vertically, so very wide ones don't take up the whole gallery (by @WillyJL)
+
+### Fixed:
+- Invisible characters, like the variation selectors in emoji, are no longer drawn as `?` (by @WillyJL)
+- The reason why the browser extension install buttons are disabled is shown when hovering them (by @WillyJL)
+- Search boxes in the tag highlight preferences and the tab icon picker keep what is typed in them, and tag search ignores case (by @WillyJL)
+- The RPC server error lists each common cause on its own line (by @WillyJL)
+- The next refresh time in the tray menu is correct while notifications are also checked in background mode (by @WillyJL)
+- Scrolling sideways with a touchpad in the fullscreen image viewer goes to the next image once per swipe, instead of flying through them (by @WillyJL)
+- Picking an executable starts in the most similar type, developer and game subfolders, instead of only considering the alphabetically last folder at each level (by @WillyJL)
+
+### Removed:
+- Settings > Images > I/O threads, images are read and decoded together by the decode threads (by @WillyJL)
+- Migration of configs from versions older than 9.0 (`f95checker.json` and `config.ini`), update to 11.x first to migrate them (by @WillyJL)
+
 ## 11.2.2
 
 ### Added:

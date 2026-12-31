@@ -1,9 +1,10 @@
+/build/
+/.clangd
+
+# Remove when rewrite is complete
 .idea/
-.vscode/
 .venv/
-.zed/
 venv/
 __pycache__/
-build/
 dist/
 *.env
