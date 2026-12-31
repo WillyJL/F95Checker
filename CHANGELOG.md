@@ -76,6 +76,11 @@
 ### Added:
 - Add arrows and a counter to image viewer (#327 by @zerebos)
 - Preview images gallery can be resized by dragging the scroll bar vertically (by @WillyJL)
+- Initial advanced filtering (#218 by @HornyHornofHornyness):
+  - The search/add bottom bar now can be used for advanced filtering
+  - Use text-based filters such as `tag:3d-game` and logical expressions like `or`, `and` and `()`
+  - For example: `status:complete and (tag:3d-game or label:Best or label:"Good story")`
+  - This is in addition to the filters in the sidebar: for now it's intended as a preview of what will come in the C rewrite shortly, feedback is welcome
 
 ### Updated:
 - Personal Rating and Forum Score support half stars (by @WillyJL)
