@@ -3,13 +3,14 @@
 #   tools/build.sh <os> <preset> [targets...] [-- configure args...]
 #   tools/build.sh linux release
 #   tools/build.sh linux debug test -- -DPLAT_APP_CHANNEL=managed
-# Builds go in build/<os>-<preset>, compiler caches in build/.ccache.
+# Builds go in build/<os>-<preset>, compiler caches in build/.ccache. Build dirs are configured when
+# new or given configure args, builds reconfigure by themselves when CMake files change.
 # CONTAINER_ENGINE picks podman or docker (podman when both exist), TOOLCHAIN_IMAGE the image name.
 # The image is pulled when published, built locally otherwise (see tools/toolchain/image.sh).
 set -euo pipefail
 
 usage() {
-    sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 2
 }
 
@@ -91,7 +92,9 @@ fi
 "$engine" run "${run_args[@]}" "$image" bash -euo pipefail -c '
     preset=$1 build_dir=$2 count=$3
     shift 3
-    cmake --preset "$preset" -B "$build_dir" "${@:1:count}"
+    if [[ ! -f $build_dir/CMakeCache.txt ]] || ((count)); then
+        cmake --preset "$preset" -B "$build_dir" "${@:1:count}"
+    fi
     shift "$count"
     cmake --build "$build_dir" --parallel "$(nproc)" "$@"
 ' build "$preset" "$build_dir" "${#configure_args[@]}" "${configure_args[@]}" "${build_args[@]}"
