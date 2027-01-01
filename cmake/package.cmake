@@ -39,7 +39,7 @@ if(WEBVIEW)
     endif()
 endif()
 
-# Everything linked into the app, in licenses/<name>/
+# Everything linked or embedded into the app, in licenses/<name>/
 function(package_license name)
     list(TRANSFORM ARGN PREPEND "${CMAKE_SOURCE_DIR}/")
     install(FILES ${ARGN} DESTINATION "licenses/${name}")
@@ -54,13 +54,20 @@ package_license(dav1d lib/dav1d/COPYING)
 package_license(dear_bindings lib/dcimgui/dear_bindings/LICENSE.txt)
 package_license(dear_imgui lib/dcimgui/imgui/LICENSE.txt)
 package_license(FreeType lib/freetype/LICENSE.TXT lib/freetype/docs/FTL.TXT)
+package_license(JetBrainsMono resources/fonts/licenses/JetBrainsMono.txt)
 package_license(json-c lib/json-c/COPYING)
+package_license(Karla resources/fonts/licenses/Karla.txt)
 package_license(lexbor lib/lexbor/LICENSE lib/lexbor/NOTICE)
 package_license(libavif lib/libavif/LICENSE)
 package_license(libpng lib/libpng/LICENSE)
 package_license(libwebp lib/libwebp/COPYING lib/libwebp/PATENTS)
 package_license(libyuv lib/libyuv/LICENSE lib/libyuv/PATENTS)
 package_license(M*LIB lib/plat/lib/mlib/LICENSE)
+package_license(MaterialDesignIcons
+    resources/fonts/licenses/MaterialDesignIcons.txt
+    resources/fonts/licenses/MaterialDesignIcons-Apache-2.0.txt
+)
+package_license(NotoSans resources/fonts/licenses/NotoSans.txt)
 package_license(plat lib/plat/LICENSE)
 package_license(SDL3 lib/sdl3/LICENSE.txt)
 package_license(SDL3_image lib/sdl3_image/LICENSE.txt)
