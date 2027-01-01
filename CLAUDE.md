@@ -20,6 +20,7 @@ cmake --build --preset debug -t format                # clang-format, -t lint to
 ./build/debug/F95Checker --log-level=debug            # also: -t run
 tools/build.sh [linux] debug [targets...]             # configures if needed, in the container with linux
 tools/build.sh linux release dist                     # build/linux-release/F95Checker-Linux-x64.zip
+tools/smoke.sh <zip> [image...]                       # test a Linux package in other distros
 ```
 
 The container (`tools/toolchain/linux.Containerfile`, Ubuntu 22.04) sets the oldest glibc releases
