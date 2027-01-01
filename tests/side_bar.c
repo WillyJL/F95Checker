@@ -120,6 +120,17 @@ static void hover_text_draw(gui_env_t* env) {
     gui_ui_hover_text(&env->gui, "Why it's disabled", NULL, false);
 }
 
+static bool side_bar_tooltip_shown(void) {
+    const ImGuiContext* ctx = ImGui_GetCurrentContext();
+    for(int32_t i = 0; i < ctx->Windows.Size; i++) {
+        const ImGuiWindow* window = ctx->Windows.Data[i];
+        if(strncmp(window->Name, "##Tooltip", 9) == 0 && window->Active) {
+            return true;
+        }
+    }
+    return false;
+}
+
 TEST(hover_text_when_disabled) {
     gui_env_t env;
     gui_env_init(&env, hover_text_draw);
@@ -127,15 +138,50 @@ TEST(hover_text_when_disabled) {
     const ImVec2 padding = env.gui.style->WindowPadding;
     ImGuiIO_AddMousePosEvent(env.gui.io, padding.x + 50.0f, padding.y + 50.0f);
     gui_env_frames(&env, 3);
-
-    bool tooltip = false;
-    ImGuiContext* ctx = ImGui_GetCurrentContext();
-    for(int32_t i = 0; i < ctx->Windows.Size; i++) {
-        const ImGuiWindow* window = ctx->Windows.Data[i];
-        tooltip = tooltip || (strncmp(window->Name, "##Tooltip", 9) == 0 && window->Active);
-    }
+    const bool tooltip = side_bar_tooltip_shown();
     gui_env_free(&env);
     CHECK(tooltip);
+}
+
+// Left and right ends of the corner cell, in the middle of its text
+static ImVec2 side_bar_compress_left;
+static ImVec2 side_bar_compress_right;
+
+static void side_bar_compress_draw(gui_env_t* env) {
+    for(size_t i = 0; i < side_bar_images.rows_count; i++) {
+        const side_bar_row_t* row = &side_bar_images.rows[i];
+        if(row->type == SIDE_BAR_ROW_WIDE &&
+           strcmp(row->label, "Compress covers and previews") == 0) {
+            row->draw(&env->gui);
+        }
+    }
+    const ImGuiTable* table = ImGui_TableFindByID(ImGui_GetID("###compress"));
+    if(table != NULL) {
+        const ImGuiTableColumn* corner = &table->Columns.Data[0];
+        const float32_t y = table->OuterRect.Min.y + env->gui.style->CellPadding.y +
+                            ImGui_GetFontSize() / 2.0f;
+        side_bar_compress_left = (ImVec2){corner->WorkMinX + 1.0f, y};
+        side_bar_compress_right = (ImVec2){corner->WorkMaxX - 1.0f, y};
+    }
+}
+
+// The (?) of the compression grid is in its corner, next to the rows and columns it explains
+TEST(compress_grid_corner) {
+    gui_env_t env;
+    gui_env_init(&env, side_bar_compress_draw);
+    side_bar_compress_left = side_bar_compress_right = (ImVec2){-1.0f, -1.0f};
+    gui_env_frame(&env);
+    const bool drawn = side_bar_compress_right.x > side_bar_compress_left.x;
+    ImGuiIO_AddMousePosEvent(env.gui.io, side_bar_compress_right.x, side_bar_compress_right.y);
+    gui_env_frames(&env, 3);
+    const bool right = side_bar_tooltip_shown();
+    ImGuiIO_AddMousePosEvent(env.gui.io, side_bar_compress_left.x, side_bar_compress_left.y);
+    gui_env_frames(&env, 3);
+    const bool left = side_bar_tooltip_shown();
+    gui_env_free(&env);
+    CHECK(drawn);
+    CHECK(right);
+    CHECK(!left);
 }
 
 // Hovers all over the opened settings, Dear ImGui counts the items sharing the hovered id

@@ -120,6 +120,11 @@ static void gui_ui_side_bar_compress_grid(gui_t* gui) {
 
     ImGui_TableNextRow();
     ImGui_TableNextColumn();
+    // In the corner between the row and column names it explains
+    const float32_t offset = ImGui_GetContentRegionAvail().x - ImGui_CalcTextSize("(?)").x;
+    if(offset > 0.0f) {
+        ImGui_SetCursorPosX(ImGui_GetCursorPosX() + offset);
+    }
     gui_ui_hover_text(gui, SIDE_BAR_COMPRESS_TOOLTIP, "(?)", false);
     ImGui_TableNextColumn();
     ImGui_TextUnformatted("Stills");
