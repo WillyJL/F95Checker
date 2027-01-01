@@ -11,6 +11,7 @@ Code style lives in [CODE_STYLE.md](CODE_STYLE.md), follow it and the style of s
 ## Build and test
 
 ```sh
+tools/submodules.sh                                   # after cloning, skips unused nested ones
 cmake --preset debug                                  # configure (release preset also exists)
 cmake --build -j $(nproc) --preset debug -t F95Checker
 cmake --build --preset debug -t test                  # build and run all tests, plat ones too

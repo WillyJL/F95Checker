@@ -58,8 +58,9 @@ jobs:
 
       - name: "Checkout"
         uses: "actions/checkout@v7"
-        with:
-          submodules: "recursive"
+
+      - name: "Checkout submodules"
+        run: tools/submodules.sh --depth 1
 
       - name: "Setup toolchain"
         uses: "./.github/actions/toolchain"
@@ -92,8 +93,9 @@ jobs:
 
       - name: "Checkout"
         uses: "actions/checkout@v7"
-        with:
-          submodules: "recursive"
+
+      - name: "Checkout submodules"
+        run: tools/submodules.sh --depth 1
 
       - name: "Setup toolchain"
         uses: "./.github/actions/toolchain"
