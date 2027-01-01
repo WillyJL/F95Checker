@@ -14,7 +14,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # Build tools, SDL's video headers (it loads the libraries at runtime), what Qt's CMake config
 # looks for, and what Qt WebEngine, lavapipe and dbus-daemon need to run the tests offscreen
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates curl gnupg git file ccache nasm ninja-build pkg-config \
+        ca-certificates curl gnupg git file ccache nasm ninja-build pkg-config patchelf \
         python3 python3-venv python3-pip \
         libstdc++-12-dev libgcc-12-dev \
         libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev \
@@ -50,6 +50,8 @@ RUN python3 -m venv /opt/tools \
 RUN aqt install-qt linux desktop "${QT_VERSION}" linux_gcc_64 -m qtwebengine qtwebchannel qtpositioning -O /opt/qt \
     && rm -f aqtinstall.log
 ENV CMAKE_PREFIX_PATH=/opt/qt/${QT_VERSION}/gcc_64
+# Packages built here bundle what the webview needs beyond a typical desktop (cmake/package.cmake)
+ENV BUNDLE_RUNTIME=ON
 
 LABEL org.opencontainers.image.source="https://github.com/WillyJL/F95Checker"
 LABEL org.opencontainers.image.description="Linux build toolchain: clang ${LLVM_VERSION}, Qt ${QT_VERSION} (LGPLv3, sources at https://download.qt.io/official_releases/qt/)"
