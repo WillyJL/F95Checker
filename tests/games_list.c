@@ -43,6 +43,7 @@ TEST(versions_format) {
 }
 
 static void list_env_draw(gui_env_t* env) {
+    gui_ui_escape_closes_popup(&env->gui);
     gui_ui_games_list(&env->gui);
 }
 

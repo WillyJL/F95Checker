@@ -139,6 +139,23 @@ bool gui_ui_is_topmost(gui_t* gui) {
     return !ImGui_IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
 }
 
+void gui_ui_escape_closes_popup(gui_t* gui) {
+    UNUSED(gui);
+    const ImVector_ImGuiPopupData* popups = &ImGui_GetCurrentContext()->OpenPopupStack;
+    // An active item like a text field takes it first, to stop editing
+    if(popups->Size == 0 || ImGui_IsAnyItemActive() ||
+       !ImGui_IsKeyPressedEx(ImGuiKey_Escape, false)) {
+        return;
+    }
+    const ImGuiWindow* window = popups->Data[popups->Size - 1].Window;
+    if(window == NULL || (window->Flags & ImGuiWindowFlags_Modal)) return;
+    ImGui_ClosePopupToLevel(popups->Size - 1, true);
+    ImGui_SetKeyOwner(
+        ImGuiKey_Escape,
+        ImGui_GetID("###escape_closes_popup"),
+        ImGuiInputFlags_LockThisFrame);
+}
+
 bool gui_ui_should_close_weak_modal(gui_t* gui) {
     if(!gui_ui_is_topmost(gui)) {
         return false;
@@ -199,7 +216,6 @@ void gui_ui_apply_styles(gui_t* gui) {
     *gui->style = gui->ui_state.default_style;
     gui->style->FontSizeBase = font_size;
 
-    gui->io->ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     gui->io->ConfigDragClickToInputText = true;
     gui->io->ConfigScrollbarScrollByPage = false;
 
@@ -292,6 +308,7 @@ void gui_ui_apply_styles(gui_t* gui) {
 
 void gui_ui_draw(gui_t* gui) {
     const float32_t sidebar_width = gui_ui_size(gui, 250.0f) + gui->style->IndentSpacing * 0.5f;
+    gui_ui_escape_closes_popup(gui);
 
     // Main pane
 
