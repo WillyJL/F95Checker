@@ -29,7 +29,7 @@ support, so code must build there too: no functions newer than glibc 2.35 like `
 `tools/setup.sh linux` (or `host`) picks the toolchain `tools/exec.sh <command>` runs with, the Zed
 tasks and clangd go through it. Presets build in `build/toolchain-linux-<preset>` in the container.
 
-Packaging is in `cmake/package.cmake`: `-t stage` installs into `<build>/stage` to run from (the
+Packaging is in `cmake/dist.cmake`: `-t stage` installs into `<build>/stage` to run from (the
 Zed Run tasks do), `-t dist` zips a stripped copy. The app is at the root, the webview in `webview/`
 with Qt in its own layout, licenses in `licenses/` (add new libraries there). With `BUNDLE_RUNTIME`
 (on in the container) `cmake/bundle-linux.cmake` bundles what the webview needs beyond a typical

@@ -1,4 +1,4 @@
-# Install time part of package-linux.cmake: copies the libraries the webview, QtWebEngineProcess and
+# Install time part of dist-linux.cmake: copies the libraries the webview, QtWebEngineProcess and
 # the Qt plugins need into webview/lib, minus the ones every desktop has, with RUNPATHs so they find
 # each other. Other libraries get their Debian copyright files in licenses/.
 

@@ -50,7 +50,7 @@ RUN python3 -m venv /opt/tools \
 RUN aqt install-qt linux desktop "${QT_VERSION}" linux_gcc_64 -m qtwebengine qtwebchannel qtpositioning -O /opt/qt \
     && rm -f aqtinstall.log
 ENV CMAKE_PREFIX_PATH=/opt/qt/${QT_VERSION}/gcc_64
-# Packages built here bundle what the webview needs beyond a typical desktop (cmake/package.cmake)
+# Packages built here bundle what the webview needs beyond a typical desktop (cmake/dist.cmake)
 ENV BUNDLE_RUNTIME=ON
 
 LABEL org.opencontainers.image.source="https://github.com/WillyJL/F95Checker"

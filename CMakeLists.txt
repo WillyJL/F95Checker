@@ -411,7 +411,7 @@ else()
     message(STATUS "Qt6 WebEngine not found, the integrated browser won't be built")
 endif()
 
-include(cmake/package.cmake)
+include(cmake/dist.cmake)
 
 # Run targets
 add_custom_target(run
