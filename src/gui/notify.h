@@ -21,13 +21,19 @@ bool gui_notify_wanted(gui_t* gui);
 bool gui_notify_hidden(gui_t* gui);
 
 // With a View button, clicking either shows the window like Python. Icon is a path or icon theme
-// name, NULL for the app icon.
+// name, NULL for the app icon. Buttons go before it like Python and don't show the window, their
+// func gets the button's ctx. ctx is freed with ctx_free, which can be NULL, once the notification
+// is pushed out by newer ones or the notifications are freed.
 void gui_notify(
     gui_t* gui,
     const char* title,
     const char* body,
     const char* icon,
-    const char* image);
+    const char* image,
+    const gui_popup_button_t* buttons,
+    size_t buttons_count,
+    void* ctx,
+    void (*ctx_free)(void* ctx));
 
 // Notification servers squish images to a square, so the banner is the center square of the cover,
 // cropped on a job and written to a temporary file. Sent without a banner if it can't be.

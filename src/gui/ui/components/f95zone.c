@@ -62,9 +62,23 @@ static void gui_ui_notifs_open(gui_t* gui) {
         m_string_clear(text);
         return;
     }
-    // Python's notification has an Open in Browser button, here clicking it shows the popup
+    const gui_notifs_t counts = {.alerts = refresh->notifs_alerts, .inbox = refresh->notifs_inbox};
     if(gui_notify_wanted(gui)) {
-        gui_notify(gui, "Notifications", m_string_get_cstr(text), NULL, NULL);
+        gui_notifs_t* notify_notifs = malloc(sizeof(gui_notifs_t));
+        *notify_notifs = counts;
+        const gui_popup_button_t notify_buttons[] = {
+            {.text = "Open in Browser", .func = gui_ui_notifs_open_pages, .ctx = notify_notifs},
+        };
+        gui_notify(
+            gui,
+            "Notifications",
+            m_string_get_cstr(text),
+            NULL,
+            NULL,
+            notify_buttons,
+            ARRAY_LEN(notify_buttons),
+            notify_notifs,
+            free);
     }
     m_string_cat_printf(
         text,
@@ -73,7 +87,7 @@ static void gui_ui_notifs_open(gui_t* gui) {
     msgbox_t* msgbox = msgbox_init(MSGBOX_LEVEL_INFO, "Notifications", m_string_get_cstr(text));
     m_string_clear(text);
     gui_notifs_t* notifs = malloc(sizeof(gui_notifs_t));
-    *notifs = (gui_notifs_t){.alerts = refresh->notifs_alerts, .inbox = refresh->notifs_inbox};
+    *notifs = counts;
     const gui_popup_button_t buttons[] = {
         {.text = mdi_check " Yes", .func = gui_ui_notifs_open_pages, .ctx = notifs},
         {.text = mdi_cancel " No"},

@@ -217,7 +217,7 @@ static void gui_ui_updates_notify(gui_t* gui) {
         gui_notify_with_banner(gui, "Updates", m_string_get_cstr(body), plat_path_cstr(image));
         plat_path_free(image);
     } else {
-        gui_notify(gui, "Updates", m_string_get_cstr(body), NULL, NULL);
+        gui_notify(gui, "Updates", m_string_get_cstr(body), NULL, NULL, NULL, 0, NULL, NULL);
     }
     m_string_clear(body);
 }

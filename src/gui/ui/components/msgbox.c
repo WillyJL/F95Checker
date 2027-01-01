@@ -129,6 +129,10 @@ void gui_ui_msgbox_push_id(
                 "Oops",
                 "Something went wrong! Click to view the error.",
                 "dialog-error",
+                NULL,
+                NULL,
+                0,
+                NULL,
                 NULL);
             break;
         case GUI_NOTIFY_MSGBOX_DROP:

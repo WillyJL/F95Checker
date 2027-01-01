@@ -519,3 +519,114 @@ TEST(banner_sent) {
     CHECK(green);
     CHECK_INT(width, 20);
 }
+
+typedef struct {
+    gui_t* gui;
+    int32_t clicks;
+    int32_t freed;
+} notify_button_ctx_t;
+
+static void notify_button_clicked(gui_t* gui, void* ctx) {
+    notify_button_ctx_t* button = ctx;
+    button->gui = gui;
+    button->clicks++;
+}
+
+static void notify_button_free(void* ctx) {
+    notify_button_ctx_t* button = ctx;
+    button->freed++;
+}
+
+// Buttons go before View like Python, clicking one calls its func with its ctx
+TEST(buttons) {
+    SKIP_WITHOUT_DBUS();
+    bus_t bus;
+    const bool bus_ok = bus_init(&bus);
+    server_t server;
+    const bool server_ok = bus_ok &&
+                           server_init(&server, m_string_get_cstr(bus.address), "button 1 0");
+    plat_path_t* dir = test_temp_dir_init();
+    notify_button_ctx_t ctx = {0};
+    int32_t freed_before = -1;
+    m_string_t recorded;
+    m_string_init(recorded);
+    gui_t gui = {0};
+    if(server_ok) {
+        app_t* app = app_init(dir, NULL);
+        app->rpc_port = 0;
+        app->notify_bus = m_string_get_cstr(bus.address);
+        gui = (gui_t){.app = app};
+        const gui_popup_button_t buttons[] = {
+            {.text = "Open in Browser", .func = notify_button_clicked, .ctx = &ctx},
+        };
+        gui_notify(&gui, "Notifications", "Body", NULL, NULL, buttons, 1, &ctx, notify_button_free);
+        wait_until(&server.calls, 1);
+        for(int32_t i = 0; i < 2000 && ctx.clicks == 0; i++) {
+            plat_run_tick();
+            plat_time_sleep_ms(1);
+        }
+        freed_before = ctx.freed;
+        gui_notify_free(&gui);
+        atomic_store(&server.quit, true);
+        plat_thread_join(server.thread, NULL, PLAT_TIMEOUT_FOREVER);
+        server.thread = NULL;
+        m_string_swap(recorded, server.recorded);
+        server_free(&server);
+        app_free(app);
+        plat_run_tick();
+    }
+    test_temp_dir_free(dir);
+    bus_free(&bus);
+    CHECK(server_ok);
+    CHECK(
+        strstr(
+            m_string_get_cstr(recorded),
+            "['button 1 0' 'Open in Browser' 'default' '' 'view' 'View' ]") != NULL);
+    CHECK_INT(ctx.clicks, 1);
+    CHECK(ctx.gui == &gui);
+    CHECK_INT(freed_before, 0);
+    CHECK_INT(ctx.freed, 1);
+    m_string_clear(recorded);
+}
+
+// Freed right away without notifications, once pushed out by newer ones, or with the rest at the end
+TEST(buttons_ctx_freed) {
+    SKIP_WITHOUT_DBUS();
+    plat_path_t* dir = test_temp_dir_init();
+    app_t* app = app_init(dir, NULL);
+    app->rpc_port = 0;
+    gui_t gui = {.app = app};
+
+    app->notify_bus = "";
+    notify_button_ctx_t off = {0};
+    gui_notify(&gui, "Title", NULL, NULL, NULL, NULL, 0, &off, notify_button_free);
+    const int32_t off_freed = off.freed;
+
+    bus_t bus;
+    const bool bus_ok = bus_init(&bus);
+    app->notify_bus = m_string_get_cstr(bus.address);
+    notify_button_ctx_t ctxs[ARRAY_LEN(gui.notify_sent) + 1] = {0};
+    for(size_t i = 0; bus_ok && i < ARRAY_LEN(ctxs); i++) {
+        gui_notify(&gui, "Title", NULL, NULL, NULL, NULL, 0, &ctxs[i], notify_button_free);
+    }
+    int32_t freed_sent = 0;
+    for(size_t i = 0; i < ARRAY_LEN(ctxs); i++) {
+        freed_sent += ctxs[i].freed;
+    }
+    const int32_t first_freed = ctxs[0].freed;
+    gui_notify_free(&gui);
+    int32_t freed_end = 0;
+    for(size_t i = 0; i < ARRAY_LEN(ctxs); i++) {
+        freed_end += ctxs[i].freed;
+    }
+    app_free(app);
+    plat_run_tick();
+    test_temp_dir_free(dir);
+    bus_free(&bus);
+    CHECK_INT(off_freed, 1);
+    CHECK(bus_ok);
+    // The oldest one made room for the last
+    CHECK_INT(freed_sent, 1);
+    CHECK_INT(first_freed, 1);
+    CHECK_INT(freed_end, (int32_t)ARRAY_LEN(ctxs));
+}

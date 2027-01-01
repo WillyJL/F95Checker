@@ -170,6 +170,9 @@ typedef struct gui_t {
     struct notify_t* notify;
     bool notify_unavailable;
     m_string_t notify_icon;
+    // Buttons of the last notifications sent, in the slot of their id until a newer one takes it
+    struct gui_notify_sent_t* notify_sent[16];
+    uint32_t notify_sent_id;
 
     bool should_close;
     bool background_mode;
