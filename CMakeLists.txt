@@ -407,6 +407,8 @@ if(Qt6_FOUND)
     add_dependencies(${PROJECT_NAME} ${WEBVIEW})
     add_dependencies(${TESTS} ${WEBVIEW})
     target_compile_definitions(${TESTS} PRIVATE TEST_WEBVIEW_EXE="$<TARGET_FILE:${WEBVIEW}>")
+    # Shown in the About popup
+    set_property(SOURCE src/gui/ui/components/about.c APPEND PROPERTY COMPILE_DEFINITIONS WEBVIEW_QT_VERSION="${Qt6_VERSION}")
 else()
     message(STATUS "Qt6 WebEngine not found, the integrated browser won't be built")
 endif()

@@ -93,10 +93,16 @@ static void gui_ui_about_versions(gui_t* gui, m_string_list_t lines) {
     if(gui->window_gpu != NULL) {
         m_string_printf(
             *m_string_list_push_back_new(lines),
-            "GPU driver: %s",
+            "SDL GPU driver: %s",
             SDL_GetGPUDeviceDriver(gui->window_gpu));
     }
     m_string_printf(*m_string_list_push_back_new(lines), "Dear ImGui %s", ImGui_GetVersion());
+#ifdef WEBVIEW_QT_VERSION
+    // What the integrated browser was built with, it runs in its own process
+    m_string_set_cstr(
+        *m_string_list_push_back_new(lines),
+        "Qt " WEBVIEW_QT_VERSION " (integrated browser)");
+#endif
 #if PLAT_OS == PLAT_OS_WINDOWS
     m_string_set_cstr(*m_string_list_push_back_new(lines), SDL_GetPlatform());
 #else
