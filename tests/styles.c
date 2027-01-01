@@ -17,7 +17,8 @@ TEST(interface_scaling) {
     gui_ui_apply_styles(&gui);
     const ImGuiStyle base = *gui.style;
     CHECK_FLOAT(base.ScrollbarSize, 10.0f);
-    CHECK_FLOAT(base.FrameBorderSize, 1.0f);
+    CHECK_FLOAT(base.ScrollbarPadding, 3.0f);
+    CHECK_FLOAT(base.FrameBorderSize, 1.2f);
     CHECK_FLOAT(base.FrameRounding, 6.0f);
     CHECK_FLOAT(base.ItemSpacing.x, base.ItemSpacing.y);
 
@@ -32,13 +33,14 @@ TEST(interface_scaling) {
     CHECK_FLOAT(gui.style->CellPadding.x, 2.0f * base.CellPadding.x);
     CHECK_FLOAT(gui.style->IndentSpacing, 2.0f * base.IndentSpacing);
     CHECK_FLOAT(gui.style->ScrollbarSize, 20.0f);
+    CHECK_FLOAT(gui.style->ScrollbarPadding, 6.0f);
+    CHECK_FLOAT(gui.style->FrameBorderSize, 2.4f);
     CHECK_FLOAT(gui.style->FrameRounding, 12.0f);
-    CHECK_FLOAT(gui.style->FrameBorderSize, 2.0f);
 
     // Lines keep fractions, and never disappear
     app->settings->interface_scaling = 1.5f;
     gui_ui_apply_styles(&gui);
-    CHECK_FLOAT(gui.style->FrameBorderSize, 1.5f);
+    CHECK_FLOAT(gui.style->FrameBorderSize, 1.8f);
     app->settings->interface_scaling = 0.5f;
     gui_ui_apply_styles(&gui);
     CHECK_FLOAT(gui.style->FrameBorderSize, 1.0f);

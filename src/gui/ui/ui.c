@@ -221,7 +221,8 @@ void gui_ui_apply_styles(gui_t* gui) {
 
     gui->style->ItemSpacing.x = gui->style->ItemSpacing.y;
     gui->style->ScrollbarSize = 10.0f;
-    gui->style->FrameBorderSize = 1.0f;
+    gui->style->ScrollbarPadding = 3.0f;
+    gui->style->FrameBorderSize = 1.2f;
     gui->style->Colors[ImGuiCol_ModalWindowDimBg] = (ImColor4){0.0f, 0.0f, 0.0f, 0.5f};
     gui->style->Colors[ImGuiCol_TableBorderStrong] = (ImColor4){0.0f, 0.0f, 0.0f, 0.0f};
 
