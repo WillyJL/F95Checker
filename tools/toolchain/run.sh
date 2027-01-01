@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Runs a command in the toolchain container: tools/toolchain/run.sh <os> <command> [args...]
 # The repo is mounted at the same path with the same user, so build files, git and file owners all
-# match the host. Presets build in build/<os>-<preset> there, compiler caches go in build/.ccache.
+# match the host. Presets build in build/toolchain-<os>-<preset> there, compiler caches go in
+# build/.ccache.
 # CONTAINER_ENGINE picks podman or docker (podman when both exist), TOOLCHAIN_IMAGE the image name.
 # The image is pulled when published, built locally otherwise (see image.sh).
 set -euo pipefail
 
 (($# >= 2)) || {
-    sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 2
 }
 os=$1
@@ -46,7 +47,7 @@ fi
 run_args+=(
     -e HOME=/tmp
     -e XDG_CACHE_HOME=/tmp/.cache
-    -e BUILD_DIR_PREFIX="$os-"
+    -e BUILD_DIR_PREFIX="toolchain-$os-"
     -e CCACHE_DIR="$repo/build/.ccache"
     -e CMAKE_C_COMPILER_LAUNCHER=ccache
     -e CMAKE_CXX_COMPILER_LAUNCHER=ccache

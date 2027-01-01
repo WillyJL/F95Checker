@@ -17,7 +17,7 @@ if [[ $os == host ]]; then
 else
     "$tools/toolchain/run.sh" "$os" true
     echo "$os" > "$tools/.toolchain"
-    build_dir=build/$os-\<preset\>
+    build_dir=build/toolchain-$os-\<preset\>
 
     # Only tags of this os from this image name, other images and layers are left alone
     engine=$("$tools/toolchain/engine.sh")

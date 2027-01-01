@@ -4,9 +4,9 @@
 #   tools/build.sh [os] <preset> [targets...] [-- configure args...]
 #   tools/build.sh linux release
 #   tools/build.sh debug test -- -DPLAT_APP_CHANNEL=managed
-# The container builds in build/<os>-<preset>, see tools/toolchain/run.sh for its options. Build
-# dirs are configured until a configure succeeds or when given configure args, builds reconfigure
-# by themselves when CMake files change.
+# The container builds in build/toolchain-<os>-<preset>, see tools/toolchain/run.sh for its
+# options. Build dirs are configured until a configure succeeds or when given configure args, builds
+# reconfigure by themselves when CMake files change.
 set -euo pipefail
 
 usage() {

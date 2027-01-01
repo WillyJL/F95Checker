@@ -18,8 +18,8 @@ cmake --build --preset debug -t test                  # build and run all tests,
 ./build/debug/lib/plat/plat-tests [suite[.test] ...]  # same for plat
 cmake --build --preset debug -t format                # clang-format, -t lint to only check
 ./build/debug/F95Checker --log-level=debug            # also: -t run
-tools/build.sh [linux] debug [targets...]             # configures if needed, in the container with linux
-tools/build.sh linux release dist                     # build/linux-release/F95Checker-Linux-x64.zip
+tools/build.sh [linux] debug [targets...]             # configures when needed, linux: container
+tools/build.sh linux release dist                     # zip in build/toolchain-linux-release
 tools/smoke.sh <zip> [image...]                       # test a Linux package in other distros
 ```
 
@@ -27,7 +27,7 @@ The container (`tools/toolchain/linux.Containerfile`, Ubuntu 22.04) sets the old
 support, so code must build there too: no functions newer than glibc 2.35 like `strlcpy()`,
 `_GNU_SOURCE` for GNU extensions like `memmem()`, no Python 3.11+ syntax in build scripts.
 `tools/setup.sh linux` (or `host`) picks the toolchain `tools/exec.sh <command>` runs with, the Zed
-tasks and clangd go through it. Presets build in `build/linux-<preset>` in the container.
+tasks and clangd go through it. Presets build in `build/toolchain-linux-<preset>` in the container.
 
 Packaging is in `cmake/package.cmake`: `-t stage` installs into `<build>/stage` to run from (the
 Zed Run tasks do), `-t dist` zips a stripped copy. The app is at the root, the webview in `webview/`
