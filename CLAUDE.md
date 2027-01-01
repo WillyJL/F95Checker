@@ -19,6 +19,7 @@ cmake --build --preset debug -t test                  # build and run all tests,
 cmake --build --preset debug -t format                # clang-format, -t lint to only check
 ./build/debug/F95Checker --log-level=debug            # also: -t run
 tools/build.sh [linux] debug [targets...]             # configures if needed, in the container with linux
+tools/build.sh linux release dist                     # build/linux-release/F95Checker-Linux-x64.zip
 ```
 
 The container (`tools/toolchain/linux.Containerfile`, Ubuntu 22.04) sets the oldest glibc releases
@@ -26,6 +27,12 @@ support, so code must build there too: no functions newer than glibc 2.35 like `
 `_GNU_SOURCE` for GNU extensions like `memmem()`, no Python 3.11+ syntax in build scripts.
 `tools/setup.sh linux` (or `host`) picks the toolchain `tools/exec.sh <command>` runs with, the Zed
 tasks and clangd go through it. Presets build in `build/linux-<preset>` in the container.
+
+Packaging is in `cmake/package.cmake`: `-t stage` installs into `<build>/stage` to run from (the
+Zed Run tasks do), `-t dist` zips a stripped copy. The app is at the root, the webview in `webview/`
+with Qt in its own layout, licenses in `licenses/` (add new libraries there). With `BUNDLE_RUNTIME`
+(on in the container) `cmake/bundle-linux.cmake` bundles what the webview needs beyond a typical
+desktop: never a library the system's own libraries in the process also use, like expat or zstd.
 
 Running the app or anything that touches the data dir must be sandboxed, a real instance with real
 user data may be running on the same machine:
