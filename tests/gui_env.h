@@ -29,6 +29,7 @@ static inline void gui_env_frame(gui_env_t* env) {
     }
     ImGui_End();
     ImGui_Render();
+#ifdef IMGUI_DEBUG_HIGHLIGHT_ALL_ID_CONFLICTS
     // Highlighted when submitted twice in the same frame, which is checked for every item in debug
     const ImGuiStorage* conflicts = &ImGui_GetCurrentContext()->DebugDrawIdConflictsHighlightSet;
     for(int32_t i = 0; i < conflicts->Data.Size; i++) {
@@ -40,6 +41,7 @@ static inline void gui_env_frame(gui_env_t* env) {
                 conflicts->Data.Data[i].key);
         }
     }
+#endif
     ImVector_ImTextureDataPtr* textures = ImGui_GetDrawData()->Textures;
     for(int32_t i = 0; textures != NULL && i < textures->Size; i++) {
         ImTextureData* texture = textures->Data[i];
