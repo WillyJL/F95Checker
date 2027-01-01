@@ -1,0 +1,44 @@
+name: "Toolchain"
+description: "Gets the toolchain image and restores the compiler cache for a preset"
+
+inputs:
+  os:
+    description: "Toolchain to use, tools/toolchain/<os>.Containerfile"
+    required: true
+  preset:
+    description: "CMake preset the cache is for"
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+
+    - name: "Name the image"
+      shell: "bash"
+      run: |
+        # GHCR names must be lowercase, forks publish to their own
+        echo "TOOLCHAIN_IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/f95checker-toolchain" >> "$GITHUB_ENV"
+
+    # Images of forks are private by default
+    - name: "Log in to GHCR"
+      shell: "bash"
+      env:
+        TOKEN: "${{ github.token }}"
+      run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+    - name: "Restore compiler cache"
+      uses: "actions/cache@v6"
+      with:
+        path: "build/.ccache"
+        key: "ccache-${{ inputs.os }}-${{ inputs.preset }}-${{ github.sha }}"
+        restore-keys: "ccache-${{ inputs.os }}-${{ inputs.preset }}-"
+
+    # Pulls the image (or builds it when it isn't published) before the build steps, and keeps the
+    # cache within GitHub's 10 GB per repository
+    - name: "Get the image"
+      shell: "bash"
+      env:
+        OS: "${{ inputs.os }}"
+      run: |
+        mkdir -p build/.ccache
+        tools/toolchain/run.sh "$OS" ccache --max-size=1G --zero-stats

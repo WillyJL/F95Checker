@@ -1,0 +1,132 @@
+name: "CI"
+
+# Lint, tests, and the packages smoke tested in other distros, uploaded as artifacts under their
+# release names. Release workflows call it with their channel and build number.
+on:
+  push:
+    branches:
+      - "dev"
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      channel:
+        description: "PLAT_APP_CHANNEL of the packages"
+        type: "string"
+        default: "dev"
+      build:
+        description: "PLAT_APP_BUILD of the packages"
+        type: "string"
+        default: "0"
+
+concurrency:
+  group: "ci-${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: true
+
+permissions:
+  contents: "read"
+  packages: "read"
+
+env:
+  CONTAINER_ENGINE: "docker"
+
+jobs:
+
+  # Publishes a changed toolchain before building with it. Pull requests can't push to GHCR, their
+  # builds make the image themselves when it isn't published.
+  toolchain:
+    if: "github.event_name != 'pull_request'"
+    permissions:
+      contents: "read"
+      packages: "write"
+    uses: "./.github/workflows/toolchain.yml"
+
+  test:
+    needs: "toolchain"
+    if: "!cancelled() && needs.toolchain.result != 'failure'"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: "linux"
+            runner: "ubuntu-24.04"
+    runs-on: "${{ matrix.runner }}"
+    timeout-minutes: 90
+    env:
+      OS: "${{ matrix.os }}"
+    steps:
+
+      - name: "Checkout"
+        uses: "actions/checkout@v7"
+        with:
+          submodules: "recursive"
+
+      - name: "Setup toolchain"
+        uses: "./.github/actions/toolchain"
+        with:
+          os: "${{ matrix.os }}"
+          preset: "debug"
+
+      - name: "Lint"
+        run: tools/build.sh "$OS" debug lint
+
+      - name: "Test"
+        run: tools/build.sh "$OS" debug test
+
+  dist:
+    needs: "toolchain"
+    if: "!cancelled() && needs.toolchain.result != 'failure'"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: "linux"
+            runner: "ubuntu-24.04"
+            asset: "F95Checker-Linux-x64"
+    runs-on: "${{ matrix.runner }}"
+    timeout-minutes: 90
+    env:
+      OS: "${{ matrix.os }}"
+      ASSET: "${{ matrix.asset }}"
+      CHANNEL: "${{ inputs.channel || 'dev' }}"
+      BUILD: "${{ inputs.build || '0' }}"
+    steps:
+
+      - name: "Checkout"
+        uses: "actions/checkout@v7"
+        with:
+          submodules: "recursive"
+
+      - name: "Setup toolchain"
+        uses: "./.github/actions/toolchain"
+        with:
+          os: "${{ matrix.os }}"
+          preset: "release"
+
+      - name: "Package"
+        run: |
+          tools/build.sh "$OS" release dist -- -DPLAT_APP_CHANNEL="$CHANNEL" -DPLAT_APP_BUILD="$BUILD"
+          dir="build/toolchain-$OS-release"
+          test -f "$dir/$ASSET.zip"
+          echo "DIR=$dir" >> "$GITHUB_ENV"
+
+      - name: "Smoke test"
+        if: "matrix.os == 'linux'"
+        run: tools/smoke.sh "$DIR/$ASSET.zip"
+
+      - name: "Upload package"
+        uses: "actions/upload-artifact@v7"
+        with:
+          path: "${{ env.DIR }}/${{ matrix.asset }}.zip"
+          archive: false
+          if-no-files-found: "error"
+
+      # Unstripped, to make sense of addresses in crash reports from that package
+      - name: "Upload symbols"
+        uses: "actions/upload-artifact@v7"
+        with:
+          name: "${{ matrix.asset }}-symbols"
+          path: |
+            ${{ env.DIR }}/F95Checker
+            ${{ env.DIR }}/webview/F95Checker-webview
+          if-no-files-found: "error"

@@ -1,7 +1,8 @@
 name: "Toolchain"
 
 # Publishes the build toolchain images that tools/build.sh and CI pull, tagged by a hash of their
-# Containerfile (see tools/toolchain/image.sh)
+# Containerfile (see tools/toolchain/image.sh). CI calls it first, so a changed toolchain is
+# published before anything builds with it.
 on:
   workflow_dispatch:
     inputs:
@@ -9,12 +10,7 @@ on:
         description: "Rebuild and push even if the image is already published"
         type: "boolean"
         default: false
-  push:
-    branches:
-      - "dev"
-    paths:
-      - "tools/toolchain/**"
-      - ".github/workflows/toolchain.yml"
+  workflow_call:
 
 permissions:
   contents: "read"
