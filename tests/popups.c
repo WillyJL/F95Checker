@@ -445,12 +445,11 @@ TEST(about) {
     const float32_t line = ImGui_GetTextLineHeight();
     const bool text_as_tall = drew_logo && text_max.y > text_min.y &&
                               text_min.y - logo_min.y < line && logo_max.y - text_max.y < line;
-    const float32_t room_left = drew_logo ? logo_min.x - popup->Pos.x : 0.0f;
-    const float32_t room_right = drew_logo ? popup->Pos.x + popup->Size.x - text_max.x : 0.0f;
+    // The gap between them in the middle of the whole popup
+    const float32_t gap = (logo_max.x + text_min.x) / 2.0f;
+    const float32_t middle = popup != NULL ? popup->Pos.x + popup->Size.x / 2.0f : 0.0f;
     const bool scrollbar = popup != NULL && popup->ScrollbarY;
-    // Glyphs end a little before their advance, the scrollbar is the offset that was missed before
-    const bool centered = drew_logo &&
-                          fabsf(room_left - room_right) < env.gui.style->ScrollbarSize / 2.0f;
+    const bool centered = drew_logo && fabsf(gap - middle) < 1.0f;
 
     gui_env_key(&env, ImGuiKey_Escape);
     popups_env_frames(&env);
@@ -462,7 +461,7 @@ TEST(about) {
     CHECK(drew_logo);
     CHECK(text_as_tall);
     CHECK(centered);
-    // Centered in the whole popup, not the content region that ends before the scrollbar
+    // Where the middle of the whole popup and its content region differ
     CHECK(scrollbar);
     CHECK(closed);
 }

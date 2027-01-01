@@ -157,13 +157,14 @@ static void gui_ui_about_header(gui_t* gui) {
     height -= gui->style->ItemSpacing.y;
 
     const float32_t room = gui_ui_size(gui, 60.0f);
-    const float32_t width = height + gui->style->ItemSpacing.x + text_width;
+    const float32_t spacing = gui->style->ItemSpacing.x;
+    // The gap between the logo and the text is in the middle of the popup
+    const float32_t half = MAX(height, text_width) + spacing / 2;
     const ImVec2 start = ImGui_GetCursorPos();
     // Sizes the popup, the block is then drawn inside it so centering never makes it grow
-    ImGui_Dummy((ImVec2){room + width + room, height});
-    // In the whole popup, the content region ends before the scrollbar
-    const float32_t x = MAX(start.x + room, (ImGui_GetWindowWidth() - width) / 2);
-    ImGui_SetCursorPos((ImVec2){x, start.y});
+    ImGui_Dummy((ImVec2){room + half * 2 + room, height});
+    const float32_t middle = MAX(start.x + room + half, ImGui_GetWindowWidth() / 2);
+    ImGui_SetCursorPos((ImVec2){middle - spacing / 2 - height, start.y});
     gui_ui_about_logo(gui, height);
     ImGui_SameLine();
     ImGui_BeginGroup();
