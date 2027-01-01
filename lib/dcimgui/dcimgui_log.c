@@ -10,6 +10,13 @@
 
 #define DCIMGUI_LOG_ERROR "[imgui-error] "
 
+// Dear ImGui contexts are used by one thread at a time
+static thread_local char dcimgui_last_error[1024];
+
+const char* dcimgui_log_last_error(void) {
+    return dcimgui_last_error;
+}
+
 // After a leading "[0123] " frame count, or str if it has none
 static const char* dcimgui_log_skip_frame(const char* str) {
     if(str[0] != '[') {
@@ -43,6 +50,7 @@ void dcimgui_log(const char* fmt, ...) {
     const bool error = strncmp(msg, DCIMGUI_LOG_ERROR, strlen(DCIMGUI_LOG_ERROR)) == 0;
     if(error) {
         msg += strlen(DCIMGUI_LOG_ERROR);
+        snprintf(dcimgui_last_error, sizeof(dcimgui_last_error), "%s", msg);
     }
     plat_log_printf(error ? PLAT_LOG_LEVEL_ERROR : PLAT_LOG_LEVEL_DEBUG, PFX, "%s", msg);
 }

@@ -8,6 +8,8 @@ extern "C" {
 #endif
 // Debug log lines in our log instead of printed as they are, in dcimgui_log.c
 void dcimgui_log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+// The last error line logged, like "In window 'Name': Missing End()", empty if none
+const char* dcimgui_log_last_error(void);
 // Crashes like M_ASSERT() and plat_assert(), in dcimgui_assert.c
 __attribute__((noreturn)) void dcimgui_assert_fail(
     const char* expr,

@@ -91,7 +91,13 @@ TEST(log) {
     CHECK(strstr(output, "plain line\n\n") == NULL);
 }
 
+// Prints what the crash popup would show, marked so it can be told apart from the log
+static void dcimgui_crash_handler(const char* message) {
+    printf("handler: %s\n", message);
+}
+
 static void dcimgui_missing_end() {
+    plat_crash_set_handler(dcimgui_crash_handler);
     ImGui_CreateContext(NULL);
     ImGuiIO* io = ImGui_GetIO();
     io->IniFilename = NULL;
@@ -111,10 +117,19 @@ TEST(user_error) {
     CHECK(dcimgui_line_has(output, "[E][ImGui]", "In window 'Unended': Missing End()"));
     CHECK(dcimgui_line_has(output, "imgui.cpp:", "in ErrorRecoveryTryToRecoverState():"));
     CHECK(dcimgui_line_has(output, "[E][Crash]", "IM_ASSERT((0) && \"Missing End()\")"));
+    // With the error line naming the window, for the crash popup which only gets the crash lines
+    const char* error = "In window 'Unended': Missing End()";
+    CHECK(dcimgui_line_has(output, "[E][Crash]", error));
+    const char* handled = strstr(output, "handler: ");
+    CHECK(handled != NULL && strstr(handled, error) != NULL);
 }
 
 #ifndef NDEBUG
 static void dcimgui_assert_no_context() {
+    // An earlier error isn't about this assert
+    ImGui_CreateContext(NULL);
+    ImGui_DebugLog("[imgui-error] In window 'Earlier': Missing End()\n");
+    ImGui_DestroyContext(NULL);
     ImGui_SetCurrentContext(NULL);
     ImGui_GetStyle();
 }
@@ -127,6 +142,7 @@ TEST(assert) {
     CHECK(
         dcimgui_line_has(output, "[E][Crash]", "IM_ASSERT(GImGui != NULL && \"No current context"));
     CHECK(dcimgui_line_has(output, "imgui.cpp:", "in GetStyle()"));
+    CHECK(!dcimgui_line_has(output, "[E][Crash]", "Earlier"));
 }
 #endif
 #endif
