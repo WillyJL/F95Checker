@@ -5,8 +5,8 @@
 #   tools/build.sh linux release
 #   tools/build.sh debug test -- -DPLAT_APP_CHANNEL=managed
 # The container builds in build/<os>-<preset>, see tools/toolchain/run.sh for its options. Build
-# dirs are configured when new or given configure args, builds reconfigure by themselves when CMake
-# files change.
+# dirs are configured until a configure succeeds or when given configure args, builds reconfigure
+# by themselves when CMake files change.
 set -euo pipefail
 
 usage() {
@@ -48,7 +48,7 @@ fi
 exec "${runner[@]}" bash -euo pipefail -c '
     preset=$1 count=$2
     shift 2
-    if [[ ! -f build/${BUILD_DIR_PREFIX:-}$preset/CMakeCache.txt ]] || ((count)); then
+    if [[ ! -f build/${BUILD_DIR_PREFIX:-}$preset/build.ninja ]] || ((count)); then
         cmake --preset "$preset" "${@:1:count}"
     fi
     shift "$count"
