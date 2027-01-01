@@ -18,6 +18,7 @@ cmake --build --preset debug -t test                  # build and run all tests,
 ./build/debug/F95Checker-tests [suite[.test] ...]     # -l lists, -v shows trace logs
 ./build/debug/lib/plat/plat-tests [suite[.test] ...]  # same for plat
 cmake --build --preset debug -t format                # clang-format, -t lint to only check
+cmake --build --preset debug -t browser-dist          # rezip browser/ after changing it, dist does too
 ./build/debug/F95Checker --log-level=debug            # also: -t run
 tools/build.sh [linux] debug [targets...]             # configures when needed, linux: container
 tools/build.sh linux release dist                     # zip in build/toolchain-linux-release

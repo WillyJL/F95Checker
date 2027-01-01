@@ -89,6 +89,13 @@ dist_license(wolfSSL lib/wolfssl/COPYING)
 dist_license(zlib lib/zlib/LICENSE)
 dist_license(zstd lib/basis/basisu/zstd/LICENSE)
 
+# Rebuilds the zips in browser/ from their sources, they're committed along with the changes
+add_custom_target(browser-dist
+    COMMAND "${Python_EXECUTABLE}" tools/browser/dist.py
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    USES_TERMINAL
+)
+
 add_custom_target(stage
     COMMAND "${CMAKE_COMMAND}" --install . --prefix stage
     DEPENDS ${PROJECT_NAME}
@@ -105,3 +112,5 @@ add_custom_target(dist
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
     USES_TERMINAL
 )
+# Before installing, so the package has zips of the current sources
+add_dependencies(dist browser-dist)
