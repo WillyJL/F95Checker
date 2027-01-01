@@ -27,8 +27,9 @@ install(
     DESTINATION webview/translations/qtwebengine_locales
 )
 
-# X11 and Wayland with their GL and shell integrations, offscreen for tests, input methods, portal
-# file dialogs, and TLS for QNetworkAccessManager (it loads the system's OpenSSL at runtime)
+# X11 and Wayland with their GL and shell integrations, offscreen for tests, input methods and
+# portal file dialogs. No TLS plugins, Chromium has its own and Qt's network only reaches the app's
+# local RPC server.
 set(qt_plugins
     platforms/libqxcb.so
     platforms/libqwayland.so
@@ -38,8 +39,6 @@ set(qt_plugins
     platforminputcontexts/libcomposeplatforminputcontextplugin.so
     platforminputcontexts/libibusplatforminputcontextplugin.so
     platformthemes/libqxdgdesktopportal.so
-    tls/libqopensslbackend.so
-    tls/libqcertonlybackend.so
 )
 file(GLOB wayland_plugins RELATIVE "${qt}/${QT6_INSTALL_PLUGINS}"
     "${qt}/${QT6_INSTALL_PLUGINS}/wayland-*/*.so"

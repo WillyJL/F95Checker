@@ -16,8 +16,9 @@ set(exclude
     # Part of every desktop, and stable
     "^libfontconfig\\.so" "^libfreetype\\.so" "^libasound\\.so" "^libdbus-1\\.so" "^libudev\\.so"
     "^libsystemd\\.so" "^libg(lib|io|object|module|thread)-2\\.0\\.so"
-    # Also used by the system's libraries above, which would get ours if we had them, and could need
-    # newer ones (fontconfig, freetype, mesa and systemd)
+    # Also used by the system's libraries above and its GL drivers, which would get ours if we had
+    # them and may need newer ones or ones built differently (Arch's mesa and fontconfig use expat's
+    # 64-bit line number functions, Ubuntu's doesn't have them)
     "^libz\\.so" "^libexpat\\.so" "^libbrotli" "^libzstd\\.so"
 )
 
