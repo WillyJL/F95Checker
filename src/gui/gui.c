@@ -119,14 +119,11 @@ static void gui_window_requests(gui_t* gui) {
 gui_t* gui_init(app_t* app, m_string_ptr error) {
     PLAT_LOG_D(PFX, "Initializing...");
     gui_t* gui = malloc(sizeof(gui_t));
-    gui->app = app;
-    gui->should_close = false;
-    gui->background_mode = gui->app->settings->start_in_background;
-    gui->bg_state.paused = false;
-    gui->bg_state.refresh_time = 0;
-    gui->bg_state.notifs_time = 0;
-    gui->notify = NULL;
-    gui->notify_unavailable = false;
+    // The rest is zero until set up, like the last notifications sent and the infinite drag
+    *gui = (gui_t){
+        .app = app,
+        .background_mode = app->settings->start_in_background,
+    };
 
     if(!gui_backend_init(gui, error)) {
         free(gui);
