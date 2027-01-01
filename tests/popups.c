@@ -416,11 +416,41 @@ TEST(about) {
     // With the logo, which is any texture but the font atlas when headless
     SDL_GPUTexture* logo = gui_images_logo(&env.gui);
     bool drew_logo = false;
+    ImVec2 logo_min = {FLT_MAX, FLT_MAX};
+    ImVec2 logo_max = {-FLT_MAX, -FLT_MAX};
     for(int32_t i = 0; popup != NULL && i < popup->DrawList->CmdBuffer.Size; i++) {
         const ImDrawCmd* cmd = &popup->DrawList->CmdBuffer.Data[i];
-        drew_logo |= logo != NULL && cmd->ElemCount > 0 &&
-                     cmd->TexRef._TexID == (ImTextureID)(uintptr_t)logo;
+        if(logo == NULL || cmd->ElemCount == 0 ||
+           cmd->TexRef._TexID != (ImTextureID)(uintptr_t)logo) {
+            continue;
+        }
+        drew_logo = true;
+        for(uint32_t e = 0; e < cmd->ElemCount; e++) {
+            const ImDrawIdx idx = popup->DrawList->IdxBuffer.Data[cmd->IdxOffset + e];
+            const ImVec2 pos = popup->DrawList->VtxBuffer.Data[cmd->VtxOffset + idx].pos;
+            logo_min = (ImVec2){MIN(logo_min.x, pos.x), MIN(logo_min.y, pos.y)};
+            logo_max = (ImVec2){MAX(logo_max.x, pos.x), MAX(logo_max.y, pos.y)};
+        }
     }
+    // The text right of it, as tall as the logo and centered together with it
+    ImVec2 text_min = {FLT_MAX, FLT_MAX};
+    ImVec2 text_max = {-FLT_MAX, -FLT_MAX};
+    for(int32_t i = 0; drew_logo && i < popup->DrawList->VtxBuffer.Size; i++) {
+        const ImVec2 pos = popup->DrawList->VtxBuffer.Data[i].pos;
+        if(pos.x > logo_max.x && pos.y >= logo_min.y - 1.0f && pos.y <= logo_max.y + 1.0f) {
+            text_min = (ImVec2){MIN(text_min.x, pos.x), MIN(text_min.y, pos.y)};
+            text_max = (ImVec2){MAX(text_max.x, pos.x), MAX(text_max.y, pos.y)};
+        }
+    }
+    const float32_t line = ImGui_GetTextLineHeight();
+    const bool text_as_tall = drew_logo && text_max.y > text_min.y &&
+                              text_min.y - logo_min.y < line && logo_max.y - text_max.y < line;
+    const float32_t room_left = drew_logo ? logo_min.x - popup->Pos.x : 0.0f;
+    const float32_t room_right = drew_logo ? popup->Pos.x + popup->Size.x - text_max.x : 0.0f;
+    const bool scrollbar = popup != NULL && popup->ScrollbarY;
+    // Glyphs end a little before their advance, the scrollbar is the offset that was missed before
+    const bool centered = drew_logo &&
+                          fabsf(room_left - room_right) < env.gui.style->ScrollbarSize / 2.0f;
 
     gui_env_key(&env, ImGuiKey_Escape);
     popups_env_frames(&env);
@@ -430,6 +460,10 @@ TEST(about) {
     CHECK(opened);
     CHECK(fits);
     CHECK(drew_logo);
+    CHECK(text_as_tall);
+    CHECK(centered);
+    // Centered in the whole popup, not the content region that ends before the scrollbar
+    CHECK(scrollbar);
     CHECK(closed);
 }
 

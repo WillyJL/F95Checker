@@ -73,26 +73,30 @@ static void gui_ui_about_names(gui_t* gui, const char* const* names, size_t coun
     ImGui_NewLine();
 }
 
-static void gui_ui_about_versions(gui_t* gui) {
+static void gui_ui_about_versions(gui_t* gui, m_string_list_t lines) {
     // The libraries of the C version, in place of Python's
     const int32_t sdl = SDL_GetVersion();
-    ImGui_Text(
+    m_string_printf(
+        *m_string_list_push_back_new(lines),
         "SDL %d.%d.%d",
         SDL_VERSIONNUM_MAJOR(sdl),
         SDL_VERSIONNUM_MINOR(sdl),
         SDL_VERSIONNUM_MICRO(sdl));
     if(gui->window_gpu != NULL) {
-        ImGui_Text("GPU driver: %s", SDL_GetGPUDeviceDriver(gui->window_gpu));
+        m_string_printf(
+            *m_string_list_push_back_new(lines),
+            "GPU driver: %s",
+            SDL_GetGPUDeviceDriver(gui->window_gpu));
     }
-    ImGui_Text("Dear ImGui %s", ImGui_GetVersion());
+    m_string_printf(*m_string_list_push_back_new(lines), "Dear ImGui %s", ImGui_GetVersion());
 #if PLAT_OS == PLAT_OS_WINDOWS
-    ImGui_TextUnformatted(SDL_GetPlatform());
+    m_string_set_cstr(*m_string_list_push_back_new(lines), SDL_GetPlatform());
 #else
     struct utsname name;
     if(uname(&name) == 0) {
-        ImGui_Text("%s %s", name.sysname, name.release);
+        m_string_printf(*m_string_list_push_back_new(lines), "%s %s", name.sysname, name.release);
     } else {
-        ImGui_TextUnformatted(SDL_GetPlatform());
+        m_string_set_cstr(*m_string_list_push_back_new(lines), SDL_GetPlatform());
     }
 #endif
 }
@@ -125,28 +129,57 @@ static void gui_ui_about_logo(gui_t* gui, float32_t size) {
     ImGui_Dummy((ImVec2){size, size});
 }
 
-static bool gui_ui_about_content(gui_t* gui, void* ctx) {
-    UNUSED(ctx);
-    const float32_t _60 = gui_ui_size(gui, 60.0f);
-    const float32_t _230 = gui_ui_size(gui, 230.0f);
+// The logo as tall as the lines next to it, centered together with some room on the sides
+static void gui_ui_about_header(gui_t* gui) {
+    static const char* const title = "F95Checker";
+    m_string_list_t lines;
+    m_string_list_init(lines);
+    m_string_ptr version = *m_string_list_push_back_new(lines);
+    m_string_set_cstr(version, "Version " PLAT_APP_VERSION);
+    if(strcmp(PLAT_APP_CHANNEL, "beta") == 0) {
+        m_string_cat_cstr(version, " beta " XSTR(PLAT_APP_BUILD));
+    } else if(strcmp(PLAT_APP_CHANNEL, "dev") == 0) {
+        m_string_cat_cstr(version, " dev");
+    }
+    m_string_set_cstr(*m_string_list_push_back_new(lines), "(" PLAT_APP_BUILD_INFO ")");
+    m_string_set_cstr(*m_string_list_push_back_new(lines), "Made with <3 by WillyJL");
+    m_string_list_push_back_new(lines);
+    gui_ui_about_versions(gui, lines);
 
-    ImGui_BeginGroup();
-    ImGui_Dummy((ImVec2){_60, _230});
-    ImGui_SameLine();
-    gui_ui_about_logo(gui, _230);
+    ImGui_PushFont(gui->fonts.big);
+    float32_t text_width = ImGui_CalcTextSize(title).x;
+    float32_t height = ImGui_GetTextLineHeightWithSpacing();
+    ImGui_PopFont();
+    for each(m_string_t*, line, m_string_list_t, lines) {
+        text_width = MAX(text_width, ImGui_CalcTextSize(m_string_get_cstr(*line)).x);
+        height += ImGui_GetTextLineHeightWithSpacing();
+    }
+    height -= gui->style->ItemSpacing.y;
+
+    const float32_t room = gui_ui_size(gui, 60.0f);
+    const float32_t width = height + gui->style->ItemSpacing.x + text_width;
+    const ImVec2 start = ImGui_GetCursorPos();
+    // Sizes the popup, the block is then drawn inside it so centering never makes it grow
+    ImGui_Dummy((ImVec2){room + width + room, height});
+    // In the whole popup, the content region ends before the scrollbar
+    const float32_t x = MAX(start.x + room, (ImGui_GetWindowWidth() - width) / 2);
+    ImGui_SetCursorPos((ImVec2){x, start.y});
+    gui_ui_about_logo(gui, height);
     ImGui_SameLine();
     ImGui_BeginGroup();
     ImGui_PushFont(gui->fonts.big);
-    ImGui_TextUnformatted("F95Checker");
+    ImGui_TextUnformatted(title);
     ImGui_PopFont();
-    ImGui_TextUnformatted("Version " PLAT_APP_VERSION " (" PLAT_APP_BUILD_INFO ")");
-    ImGui_TextUnformatted("Made with <3 by WillyJL");
-    ImGui_TextUnformatted("");
-    gui_ui_about_versions(gui);
+    for each(m_string_t*, line, m_string_list_t, lines) {
+        ImGui_TextUnformatted(m_string_get_cstr(*line));
+    }
     ImGui_EndGroup();
-    ImGui_SameLine();
-    ImGui_Dummy((ImVec2){_60, _230});
-    ImGui_EndGroup();
+    m_string_list_clear(lines);
+}
+
+static bool gui_ui_about_content(gui_t* gui, void* ctx) {
+    UNUSED(ctx);
+    gui_ui_about_header(gui);
     ImGui_Spacing();
 
     const float32_t width = ImGui_GetContentRegionAvail().x;
