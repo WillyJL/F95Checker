@@ -29,6 +29,12 @@ void gui_notify(
     const char* icon,
     const char* image);
 
+// Notification servers squish images to a square, so the banner is the center square of the cover,
+// cropped on a job and written to a temporary file. Sent without a banner if it can't be.
+void gui_notify_with_banner(gui_t* gui, const char* title, const char* body, const char* cover);
+// The center square of the cover as a PNG at out, false with the error if it can't be
+bool gui_notify_crop_banner(const char* cover, const char* out, m_string_ptr error);
+
 // Text of the notification about updates, like Python
 void gui_notify_updates_text(size_t count, m_string_ptr out);
 

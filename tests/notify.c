@@ -4,6 +4,7 @@
 #include "gui/notify.h"
 #include "notify/_notify.h"
 
+#include <SDL3_image/SDL_image.h>
 #include <signal.h>
 #include <stdatomic.h>
 
@@ -355,4 +356,166 @@ TEST(updates_text) {
     gui_notify_updates_text(3, text);
     CHECK_MSTR(text, "3 items in your library have received updates!");
     m_string_clear(text);
+}
+
+// Red, green and blue thirds along the long side, the middle one as long as the short side
+static void notify_write_thirds(const char* path, int32_t width, int32_t height) {
+    SDL_Surface* surface = SDL_CreateSurface(width, height, SDL_PIXELFORMAT_RGBA32);
+    const int32_t side = MIN(width, height);
+    const int32_t edge = (MAX(width, height) - side) / 2;
+    for(int32_t y = 0; y < height; y++) {
+        for(int32_t x = 0; x < width; x++) {
+            const int32_t along = width > height ? x : y;
+            const uint8_t r = along < edge ? 255 : 0;
+            const uint8_t g = along >= edge && along < edge + side ? 255 : 0;
+            const uint8_t b = along >= edge + side ? 255 : 0;
+            SDL_WriteSurfacePixel(surface, x, y, r, g, b, 255);
+        }
+    }
+    IMG_SavePNG(surface, path);
+    SDL_DestroySurface(surface);
+}
+
+// Size of the banner, and whether all of it is green
+static bool notify_banner_green(const char* path, int32_t* width, int32_t* height) {
+    SDL_Surface* surface = IMG_Load(path);
+    if(surface == NULL) return false;
+    *width = surface->w;
+    *height = surface->h;
+    bool green = true;
+    for(int32_t y = 0; y < surface->h; y++) {
+        for(int32_t x = 0; x < surface->w; x++) {
+            uint8_t r, g, b, a;
+            SDL_ReadSurfacePixel(surface, x, y, &r, &g, &b, &a);
+            green = green && r == 0 && g == 255 && b == 0;
+        }
+    }
+    SDL_DestroySurface(surface);
+    return green;
+}
+
+// Notification servers squish it to a square, so it's the middle of the cover instead
+TEST(crop_banner) {
+    plat_path_t* dir = test_temp_dir_init();
+    plat_path_t* cover = plat_path_dup(dir);
+    plat_path_join(cover, "cover.png");
+    plat_path_t* banner = plat_path_dup(dir);
+    plat_path_join(banner, "banner.png");
+    m_string_t error;
+    m_string_init(error);
+
+    notify_write_thirds(plat_path_cstr(cover), 40, 20);
+    const bool wide_ok = gui_notify_crop_banner(
+        plat_path_cstr(cover),
+        plat_path_cstr(banner),
+        error);
+    int32_t wide_w = 0, wide_h = 0;
+    const bool wide_green = notify_banner_green(plat_path_cstr(banner), &wide_w, &wide_h);
+
+    notify_write_thirds(plat_path_cstr(cover), 20, 40);
+    const bool tall_ok = gui_notify_crop_banner(
+        plat_path_cstr(cover),
+        plat_path_cstr(banner),
+        error);
+    int32_t tall_w = 0, tall_h = 0;
+    const bool tall_green = notify_banner_green(plat_path_cstr(banner), &tall_w, &tall_h);
+
+    plat_path_join(cover, "missing");
+    const bool missing = gui_notify_crop_banner(
+        plat_path_cstr(cover),
+        plat_path_cstr(banner),
+        error);
+    const bool explained = !m_string_empty_p(error);
+
+    m_string_clear(error);
+    plat_path_free(banner);
+    plat_path_free(cover);
+    test_temp_dir_free(dir);
+    CHECK(wide_ok);
+    CHECK_INT(wide_w, 20);
+    CHECK_INT(wide_h, 20);
+    CHECK(wide_green);
+    CHECK(tall_ok);
+    CHECK_INT(tall_w, 20);
+    CHECK_INT(tall_h, 20);
+    CHECK(tall_green);
+    CHECK(!missing);
+    CHECK(explained);
+}
+
+static size_t notify_count(const char* str, const char* sub) {
+    size_t count = 0;
+    for(const char* found = strstr(str, sub); found != NULL; found = strstr(found + 1, sub)) {
+        count++;
+    }
+    return count;
+}
+
+// Cropped on a job and sent with it, or without one when the cover can't be read
+TEST(banner_sent) {
+    SKIP_WITHOUT_DBUS();
+    bus_t bus;
+    const bool bus_ok = bus_init(&bus);
+    server_t server;
+    const bool server_ok = bus_ok && server_init(&server, m_string_get_cstr(bus.address), NULL);
+    plat_path_t* dir = test_temp_dir_init();
+    // The icon and banner are written there
+    const char* tmp = getenv("TMPDIR");
+    m_string_t tmp_prev;
+    m_string_init_set_cstr(tmp_prev, tmp != NULL ? tmp : "");
+    setenv("TMPDIR", plat_path_cstr(dir), 1);
+    plat_path_t* cover = plat_path_dup(dir);
+    plat_path_join(cover, "cover.png");
+    notify_write_thirds(plat_path_cstr(cover), 40, 20);
+    plat_path_t* missing = plat_path_dup(dir);
+    plat_path_join(missing, "missing.png");
+    plat_path_t* banner = plat_path_dup(dir);
+    plat_path_join(banner, "f95checker-banner.png");
+    m_string_t recorded;
+    m_string_init(recorded);
+    bool sent = false;
+    if(server_ok) {
+        app_t* app = app_init(dir, NULL);
+        app->rpc_port = 0;
+        app->notify_bus = m_string_get_cstr(bus.address);
+        gui_t gui = {.app = app};
+        gui_notify_with_banner(&gui, "Updates", "Cropped", plat_path_cstr(cover));
+        gui_notify_with_banner(&gui, "Updates", "Plain", plat_path_cstr(missing));
+        sent = wait_until(&server.calls, 2);
+        gui_notify_free(&gui);
+        atomic_store(&server.quit, true);
+        plat_thread_join(server.thread, NULL, PLAT_TIMEOUT_FOREVER);
+        server.thread = NULL;
+        m_string_swap(recorded, server.recorded);
+        server_free(&server);
+        app_free(app);
+        plat_run_tick();
+    }
+    int32_t width = 0, height = 0;
+    const bool green = notify_banner_green(plat_path_cstr(banner), &width, &height);
+    m_string_t hint;
+    m_string_init_printf(hint, "['image-path' ['%s' ] ]", plat_path_cstr(banner));
+    const size_t with_banner = notify_count(m_string_get_cstr(recorded), m_string_get_cstr(hint));
+    const size_t images = notify_count(m_string_get_cstr(recorded), "image-path");
+    m_string_clear(hint);
+
+    if(m_string_empty_p(tmp_prev)) {
+        unsetenv("TMPDIR");
+    } else {
+        setenv("TMPDIR", m_string_get_cstr(tmp_prev), 1);
+    }
+    m_string_clear(tmp_prev);
+    m_string_clear(recorded);
+    plat_path_free(banner);
+    plat_path_free(missing);
+    plat_path_free(cover);
+    test_temp_dir_free(dir);
+    bus_free(&bus);
+    CHECK(bus_ok);
+    CHECK(server_ok);
+    CHECK(sent);
+    CHECK_INT(with_banner, 1);
+    CHECK_INT(images, 1);
+    CHECK(green);
+    CHECK_INT(width, 20);
 }

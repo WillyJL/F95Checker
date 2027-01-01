@@ -5,6 +5,8 @@
 #include <icons/icons.h>
 #include <SDL3_image/SDL_image.h>
 
+#include "images/decode.h"
+#include "jobs/jobs.h"
 #include "notify/notify.h"
 
 #define PFX "Gui"
@@ -61,13 +63,15 @@ static void gui_notify_clicked(void* ctx, const char* action) {
     gui_window_show(gui);
 }
 
+// Where the notification server can read files written for it
+static void gui_notify_tmp_path(const char* name, m_string_ptr out) {
+    const char* tmp = getenv("TMPDIR");
+    m_string_printf(out, "%s/%s", tmp != NULL && tmp[0] != '\0' ? tmp : "/tmp", name);
+}
+
 // Python passes its icon.png, this one only has its pixels embedded
 static void gui_notify_write_icon(gui_t* gui) {
-    const char* tmp = getenv("TMPDIR");
-    m_string_printf(
-        gui->notify_icon,
-        "%s/f95checker-icon.png",
-        tmp != NULL && tmp[0] != '\0' ? tmp : "/tmp");
+    gui_notify_tmp_path("f95checker-icon.png", gui->notify_icon);
     SDL_Surface* surface = SDL_CreateSurfaceFrom(
         (int)icon_icon_width,
         (int)icon_icon_height,
@@ -112,6 +116,82 @@ void gui_notify(
             .callback = gui_notify_clicked,
             .ctx = gui,
         });
+}
+
+bool gui_notify_crop_banner(const char* cover, const char* out, m_string_ptr error) {
+    images_frames_t frames;
+    if(!images_decode(cover, false, NULL, &frames, error)) return false;
+    const uint32_t side = MIN(frames.width, frames.height);
+    const uint32_t x = (frames.width - side) / 2;
+    const uint32_t y = (frames.height - side) / 2;
+    const size_t pitch = (size_t)frames.width * 4;
+    SDL_Surface* surface = SDL_CreateSurfaceFrom(
+        (int)side,
+        (int)side,
+        SDL_PIXELFORMAT_RGBA32,
+        frames.frames[0] + (size_t)y * pitch + (size_t)x * 4,
+        (int)pitch);
+    const bool saved = surface != NULL && IMG_SavePNG(surface, out);
+    if(!saved) {
+        m_string_set_cstr(error, SDL_GetError());
+    }
+    SDL_DestroySurface(surface);
+    images_frames_free(&frames);
+    return saved;
+}
+
+typedef struct {
+    gui_t* gui;
+    m_string_t title;
+    m_string_t body;
+    m_string_t cover;
+    m_string_t banner;
+    bool cropped;
+} gui_notify_banner_t;
+
+static void gui_notify_banner_work(job_t* job, void* ctx) {
+    UNUSED(job);
+    gui_notify_banner_t* banner = ctx;
+    m_string_t error;
+    m_string_init(error);
+    banner->cropped = gui_notify_crop_banner(
+        m_string_get_cstr(banner->cover),
+        m_string_get_cstr(banner->banner),
+        error);
+    if(!banner->cropped) {
+        PLAT_LOG_W(PFX, "Can't crop notification banner: %s", m_string_get_cstr(error));
+    }
+    m_string_clear(error);
+}
+
+static void gui_notify_banner_done(void* ctx, bool cancelled) {
+    gui_notify_banner_t* banner = ctx;
+    if(!cancelled) {
+        // Still sent without it
+        gui_notify(
+            banner->gui,
+            m_string_get_cstr(banner->title),
+            m_string_get_cstr(banner->body),
+            NULL,
+            banner->cropped ? m_string_get_cstr(banner->banner) : NULL);
+    }
+    m_string_clear(banner->title);
+    m_string_clear(banner->body);
+    m_string_clear(banner->cover);
+    m_string_clear(banner->banner);
+    free(banner);
+}
+
+void gui_notify_with_banner(gui_t* gui, const char* title, const char* body, const char* cover) {
+    gui_notify_banner_t* banner = malloc(sizeof(*banner));
+    banner->gui = gui;
+    m_string_init_set_cstr(banner->title, title);
+    m_string_init_set_cstr(banner->body, body);
+    m_string_init_set_cstr(banner->cover, cover);
+    m_string_init(banner->banner);
+    gui_notify_tmp_path("f95checker-banner.png", banner->banner);
+    banner->cropped = false;
+    jobs_submit(gui->app->jobs, gui_notify_banner_work, gui_notify_banner_done, banner);
 }
 
 void gui_notify_free(gui_t* gui) {

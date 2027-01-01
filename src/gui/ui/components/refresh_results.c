@@ -213,13 +213,12 @@ static void gui_ui_updates_notify(gui_t* gui) {
             plat_path_join(image, m_string_get_cstr(*cover));
         }
     }
-    gui_notify(
-        gui,
-        "Updates",
-        m_string_get_cstr(body),
-        NULL,
-        image != NULL ? plat_path_cstr(image) : NULL);
-    if(image != NULL) plat_path_free(image);
+    if(image != NULL) {
+        gui_notify_with_banner(gui, "Updates", m_string_get_cstr(body), plat_path_cstr(image));
+        plat_path_free(image);
+    } else {
+        gui_notify(gui, "Updates", m_string_get_cstr(body), NULL, NULL);
+    }
     m_string_clear(body);
 }
 
