@@ -10,11 +10,11 @@
     },
     {
         "label": "Run (debug)",
-        "command": "tools/build.sh debug F95Checker && build/current/F95Checker"
+        "command": "tools/build.sh debug stage && build/current/stage/F95Checker"
     },
     {
         "label": "Run (release)",
-        "command": "tools/build.sh release F95Checker && build/current/F95Checker"
+        "command": "tools/build.sh release stage && build/current/stage/F95Checker"
     },
     {
         "label": "Test",
