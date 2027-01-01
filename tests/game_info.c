@@ -88,6 +88,73 @@ TEST(same_size) {
     CHECK(short_size.x == tall_size.x);
 }
 
+typedef struct {
+    float32_t table_height;
+    // Of what's drawn in the left column and where it ends
+    float32_t left_content_max_x;
+    float32_t left_max_x;
+} game_info_exes_t;
+
+// Of the details table, with count executables at path and labels count labels
+static game_info_exes_t game_info_exes(size_t count, const char* path, size_t labels) {
+    gui_env_t env;
+    gui_env_init(&env, game_info_draw);
+    game_t* game = game_info_game(&env, 1, "Game");
+    for(size_t i = 0; i < count; i++) {
+        m_string_t executable;
+        m_string_init_set_cstr(executable, path);
+        m_string_list_push_back(game->executables, executable);
+        m_string_clear(executable);
+    }
+    for(size_t i = 0; i < labels; i++) {
+        app_game_label_add(env.app, game, app_label_create(env.app));
+    }
+    gui_ui_game_info_open(&env.gui, game, NULL);
+    gui_env_frames(&env, 3);
+    game_info_exes_t result = {-1.0f, -1.0f, -1.0f};
+    ImGuiWindow* window = ImGui_FindWindowByName(game_info_title(&env));
+    const ImGuiTable* table = NULL;
+    if(window != NULL) {
+        // Drawn inside the game's id
+        const ImGuiID game_id = ImGui_GetIDWithSeed((int)game->id, window->ID);
+        table = ImGui_TableFindByID(ImGui_GetIDWithSeedStr("###details", NULL, game_id));
+    }
+    if(table != NULL) {
+        result.table_height = table->OuterRect.Max.y - table->OuterRect.Min.y;
+        result.left_content_max_x = table->Columns.Data[0].ContentMaxXUnfrozen;
+        result.left_max_x = table->Columns.Data[0].WorkMaxX;
+    }
+    gui_env_free(&env);
+    return result;
+}
+
+// Executables go below the labels with the full width like Python, next to them long paths wrap
+// in their column instead of being cut off by it
+TEST(executables_full_width) {
+    const game_info_exes_t one = game_info_exes(1, "/a/game.sh", 0);
+    const game_info_exes_t many = game_info_exes(8, "/a/game.sh", 0);
+    m_string_t path;
+    m_string_init(path);
+    for(int32_t i = 0; i < 40; i++) {
+        m_string_cat_cstr(path, "/some_folder");
+    }
+    // With a part too long for a line on its own
+    m_string_cat_cstr(path, "/");
+    for(int32_t i = 0; i < 20; i++) {
+        m_string_cat_cstr(path, "long_name_");
+    }
+    m_string_cat_cstr(path, ".sh");
+    const game_info_exes_t beside = game_info_exes(1, m_string_get_cstr(path), 40);
+    m_string_clear(path);
+    CHECK(one.table_height > 0.0f);
+    // The table ends next to the labels, the rest are below it
+    CHECK_FLOAT(many.table_height, one.table_height);
+    // Still in the table next to the lines of labels
+    CHECK(beside.table_height > one.table_height);
+    CHECK(beside.left_max_x > 0.0f);
+    CHECK(beside.left_content_max_x <= beside.left_max_x);
+}
+
 // Every tab with all kinds of data, hovering everything finds no two items with the same id
 static void game_info_sweep(bool custom) {
     gui_env_t env;

@@ -121,7 +121,39 @@ static void gui_ui_game_info_launch_wrapper(gui_t* gui, game_t* game) {
         false);
 }
 
-static void gui_ui_game_info_executables(gui_t* gui, game_t* game) {
+// Wrapped after path separators to fit in its column, which Dear ImGui doesn't break at, later lines
+// start where the first one did
+static void gui_ui_game_info_exe_path(const char* path) {
+    const float32_t start_x = ImGui_GetCursorPosX();
+    const float32_t avail = ImGui_GetContentRegionAvail().x;
+    // Parts too long for a line on their own wrap anywhere
+    ImGui_PushTextWrapPos(start_x + avail);
+    float32_t used = 0.0f;
+    const char* segment = path;
+    while(*segment != '\0') {
+        const char* end = segment + strcspn(segment, "/\\");
+        if(*end != '\0') {
+            end++;
+        }
+        const float32_t width = ImGui_CalcTextSizeEx(segment, end, false, -1.0f).x;
+        if(used > 0.0f) {
+            if(used + width > avail) {
+                ImGui_SetCursorPosX(start_x);
+                used = 0.0f;
+            } else {
+                ImGui_SameLineEx(0.0f, 0.0f);
+            }
+        }
+        ImGui_TextUnformattedEx(segment, end);
+        used += width;
+        segment = end;
+    }
+    ImGui_PopTextWrapPos();
+}
+
+// Ends the details table, after the labels on the right so the executables can go below them with
+// the full width, like Python
+static void gui_ui_game_info_executables(gui_t* gui, game_t* game, float32_t labels_end_y) {
     ImGui_AlignTextToFramePadding();
     ImGui_TextDisabled("Executables:");
     ImGui_SameLine();
@@ -140,7 +172,14 @@ static void gui_ui_game_info_executables(gui_t* gui, game_t* game) {
     // Removed after the loop, the list is being iterated
     const m_string_t* remove = NULL;
     int32_t i = 0;
+    bool ended_table = false;
     for each(m_string_t*, executable, m_string_list_t, game->executables) {
+        const float32_t y = ImGui_GetCursorPosY();
+        if(!ended_table && y >= labels_end_y) {
+            ImGui_EndTable();
+            ended_table = true;
+            ImGui_SetCursorPosY(y);
+        }
         ImGui_PushIDInt(i++);
         gui_ui_game_launch_button(gui, game, mdi_play, m_string_get_cstr(*executable));
         ImGui_SameLine();
@@ -154,8 +193,13 @@ static void gui_ui_game_info_executables(gui_t* gui, game_t* game) {
             remove = executable;
         }
         ImGui_SameLine();
-        ImGui_TextUnformatted(m_string_get_cstr(*executable));
+        gui_ui_game_info_exe_path(m_string_get_cstr(*executable));
         ImGui_PopID();
+    }
+    if(!ended_table) {
+        const float32_t y = MAX(ImGui_GetCursorPosY(), labels_end_y);
+        ImGui_EndTable();
+        ImGui_SetCursorPosY(y);
     }
     if(remove != NULL) {
         m_string_t executable;
@@ -268,12 +312,11 @@ static void gui_ui_game_info_details(gui_t* gui, game_t* game) {
     gui_ui_game_tab(gui, game);
 
     ImGui_TableNextRow();
-    ImGui_TableNextColumn();
-    gui_ui_game_info_executables(gui, game);
-    ImGui_TableNextColumn();
+    ImGui_TableSetColumnIndex(1);
     gui_ui_game_info_labels(gui, game);
-
-    ImGui_EndTable();
+    const float32_t labels_end_y = ImGui_GetCursorPosY();
+    ImGui_TableSetColumnIndex(0);
+    gui_ui_game_info_executables(gui, game, labels_end_y);
 }
 
 static void gui_ui_game_info_text_tab(m_string_ptr text, const char* missing) {
