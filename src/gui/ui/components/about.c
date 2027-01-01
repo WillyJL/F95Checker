@@ -61,16 +61,24 @@ static const char* const about_community[] = {
     "And others that I might be forgetting",
 };
 
+// In rows, each name only goes on the same row if it fits, as anything placed past the edge (even
+// the start of a new row) would make the popup wider
 static void gui_ui_about_names(gui_t* gui, const char* const* names, size_t count) {
+    const float32_t width = ImGui_GetContentRegionAvail().x;
+    const float32_t gap = gui_ui_size(gui, 16.0f);
+    float32_t used = 0.0f;
     for(size_t i = 0; i < count; i++) {
-        if(ImGui_GetContentRegionAvail().x <
-           ImGui_CalcTextSize(names[i]).x + gui_ui_size(gui, 20.0f)) {
-            ImGui_Dummy((ImVec2){0.0f, 0.0f});
+        // Like ImGui_BulletText() sizes itself
+        const float32_t name_width = ImGui_GetFontSize() + ImGui_CalcTextSize(names[i]).x +
+                                     gui->style->FramePadding.x * 2.0f;
+        if(i > 0 && used + gap + name_width <= width) {
+            ImGui_SameLineEx(0.0f, gap);
+            used += gap + name_width;
+        } else {
+            used = name_width;
         }
         ImGui_BulletText("%s", names[i]);
-        ImGui_SameLineEx(0.0f, gui_ui_size(gui, 16.0f));
     }
-    ImGui_NewLine();
 }
 
 static void gui_ui_about_versions(gui_t* gui, m_string_list_t lines) {

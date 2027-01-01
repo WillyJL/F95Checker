@@ -395,15 +395,7 @@ TEST(tag_highlights) {
     CHECK(closed);
 }
 
-TEST(about) {
-    gui_env_t env;
-    gui_env_init(&env, popups_env_draw);
-    gui_icons_init(&env.gui);
-    gui_ui_about_open(&env.gui);
-    popups_env_frames(&env);
-    const bool opened = gui_ui_popup_is_open(&env.gui, "about");
-
-    // Text wraps inside the popup instead of growing it past the window
+static ImGuiWindow* popups_about_window() {
     ImGuiWindow* popup = NULL;
     ImGuiContext* ctx = ImGui_GetCurrentContext();
     for(int32_t i = 0; i < ctx->Windows.Size; i++) {
@@ -411,6 +403,39 @@ TEST(about) {
             popup = ctx->Windows.Data[i];
         }
     }
+    return popup;
+}
+
+// Sized by the header once it's drawn, nothing after it like the names sticks out and makes it
+// creep wider. Wider bullets show names that are placed as if they were narrower.
+static bool popups_about_same_width(float32_t frame_padding) {
+    gui_env_t env;
+    gui_env_init(&env, popups_env_draw);
+    gui_icons_init(&env.gui);
+    env.gui.style->FramePadding.x = frame_padding;
+    gui_ui_about_open(&env.gui);
+    gui_env_frames(&env, 2);
+    ImGuiWindow* popup = popups_about_window();
+    const float32_t first_width = popup != NULL ? popup->ContentSize.x : 0.0f;
+    gui_env_frames(&env, 30);
+    popup = popups_about_window();
+    const bool same = popup != NULL && popup->ContentSize.x == first_width;
+    gui_env_free(&env);
+    gui_icons_free(&env.gui);
+    return same;
+}
+
+TEST(about) {
+    const bool same_width = popups_about_same_width(4.0f) && popups_about_same_width(16.0f);
+    gui_env_t env;
+    gui_env_init(&env, popups_env_draw);
+    gui_icons_init(&env.gui);
+    gui_ui_about_open(&env.gui);
+    popups_env_frames(&env);
+    ImGuiWindow* popup = popups_about_window();
+    const bool opened = gui_ui_popup_is_open(&env.gui, "about");
+
+    // Text wraps inside the popup instead of growing it past the window
     const bool fits = popup != NULL && popup->Size.x <= env.gui.io->DisplaySize.x;
 
     // With the logo, which is any texture but the font atlas when headless
@@ -458,6 +483,7 @@ TEST(about) {
     gui_icons_free(&env.gui);
     CHECK(opened);
     CHECK(fits);
+    CHECK(same_width);
     CHECK(drew_logo);
     CHECK(text_as_tall);
     CHECK(centered);
