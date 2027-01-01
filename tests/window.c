@@ -6,6 +6,8 @@
 #include "gui/ini.h"
 #include "gui/window.h"
 
+#include <dcimgui/backends/dcimgui_impl_sdl3.h>
+#include <dcimgui/dcimgui_internal.h>
 #include <plat/_plat_app.h>
 
 // ImGui without a window or renderer
@@ -288,6 +290,136 @@ TEST(hide_needs_tray) {
     CHECK(created);
     CHECK(!hidden_without);
     CHECK(hidden_with);
+}
+
+// Draws a button and a drag value, centers are of the one to press
+static int32_t window_drag_frame(window_env_t* env, int32_t* value, bool button, ImVec2* center) {
+    ImGui_NewFrame();
+    ImGui_SetNextWindowPos((ImVec2){0.0f, 0.0f}, ImGuiCond_Always);
+    ImGui_SetNextWindowSize(env->gui.io->DisplaySize, ImGuiCond_Always);
+    ImGui_Begin(PLAT_APP_NAME, NULL, ImGuiWindowFlags_NoTitleBar);
+    ImGui_SetCursorPos((ImVec2){1000.0f, 50.0f});
+    ImGui_ButtonEx("###button", (ImVec2){200.0f, 20.0f});
+    ImVec2 min = ImGui_GetItemRectMin();
+    ImVec2 max = ImGui_GetItemRectMax();
+    if(button) {
+        *center = (ImVec2){(min.x + max.x) / 2.0f, (min.y + max.y) / 2.0f};
+    }
+    ImGui_SetCursorPos((ImVec2){1000.0f, 100.0f});
+    ImGui_SetNextItemWidth(200.0f);
+    ImGui_DragIntEx("###value", value, 1.0f, 0, 0, "%d", ImGuiSliderFlags_None);
+    min = ImGui_GetItemRectMin();
+    max = ImGui_GetItemRectMax();
+    if(!button) {
+        *center = (ImVec2){(min.x + max.x) / 2.0f, (min.y + max.y) / 2.0f};
+    }
+    ImGui_End();
+    ImGui_EndFrame();
+    gui_window_infinite_drag(&env->gui);
+    return *value;
+}
+
+static void window_drag_event(window_env_t* env, SDL_Event event) {
+    event.common.timestamp = SDL_GetTicksNS();
+    gui_window_process_event(&env->gui, &event);
+}
+
+static void window_drag_motion(window_env_t* env, ImVec2 pos, ImVec2 rel) {
+    window_drag_event(
+        env,
+        (SDL_Event){
+            .motion = {
+                .type = SDL_EVENT_MOUSE_MOTION,
+                .windowID = SDL_GetWindowID(env->gui.window),
+                .x = pos.x,
+                .y = pos.y,
+                .xrel = rel.x,
+                .yrel = rel.y,
+            }});
+}
+
+static void window_drag_button(window_env_t* env, bool down, ImVec2 pos) {
+    window_drag_event(
+        env,
+        (SDL_Event){
+            .button = {
+                .type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP,
+                .windowID = SDL_GetWindowID(env->gui.window),
+                .button = SDL_BUTTON_LEFT,
+                .down = down,
+                .clicks = 1,
+                .x = pos.x,
+                .y = pos.y,
+            }});
+}
+
+// Presses the button or the drag value and moves 10 px, returns whether it's an infinite drag
+static bool window_drag_start(window_env_t* env, int32_t* value, bool button, ImVec2* center) {
+    window_drag_frame(env, value, button, center);
+    window_drag_motion(env, *center, (ImVec2){0.0f, 0.0f});
+    window_drag_frame(env, value, button, center);
+    window_drag_button(env, true, *center);
+    window_drag_frame(env, value, button, center);
+    const bool before_moving = env->gui.window_state.infinite_drag;
+    const ImVec2 pos = {center->x + 10.0f, center->y};
+    window_drag_motion(env, pos, (ImVec2){10.0f, 0.0f});
+    window_drag_frame(env, value, button, center);
+    return !before_moving && env->gui.window_state.infinite_drag;
+}
+
+// Dragging a value goes on past the window edge, where relative mode keeps the position. The
+// offscreen driver has no relative mode, so this checks what the app makes of the motion
+TEST(infinite_drag) {
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
+    if(!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
+        PLAT_LOG_W("Test", "No video, skipping: %s", SDL_GetError());
+        return;
+    }
+    window_env_t env;
+    window_env_init(&env);
+    env.gui.window = SDL_CreateWindow("test", 1280, 720, 0);
+    CHECK(env.gui.window != NULL);
+    if(env.gui.window == NULL) {
+        window_env_free(&env);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        return;
+    }
+    ImGui_ImplSDL3_InitForOther(env.gui.window);
+
+    int32_t value = 0;
+    ImVec2 center;
+    // Other items stay as they are, like dragging off a button to not press it
+    const bool button_started = window_drag_start(&env, &value, true, &center);
+    window_drag_button(&env, false, center);
+    window_drag_frame(&env, &value, true, &center);
+    const bool started = window_drag_start(&env, &value, false, &center);
+    // SDL keeps the position at the edge and only the relative motion goes on
+    const ImVec2 edge = {1279.0f, center.y};
+    for(int32_t i = 0; i < 10; i++) {
+        window_drag_motion(&env, edge, (ImVec2){100.0f, 0.0f});
+        window_drag_frame(&env, &value, false, &center);
+    }
+    const int32_t dragged = value;
+    const float32_t past_edge = env.gui.io->MousePos.x;
+    window_drag_button(&env, false, edge);
+    window_drag_frame(&env, &value, false, &center);
+    const bool stopped = !env.gui.window_state.infinite_drag;
+    window_drag_frame(&env, &value, false, &center);
+    const ImVec2 back = env.gui.io->MousePos;
+
+    ImGui_ImplSDL3_Shutdown();
+    SDL_DestroyWindow(env.gui.window);
+    window_env_free(&env);
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    CHECK(!button_started);
+    CHECK(started);
+    // 10 px then 10 times 100 px, the edge would have stopped it under 300
+    CHECK_INT(dragged, 1010);
+    CHECK_FLOAT(past_edge, center.x + 1010.0f);
+    CHECK(stopped);
+    // Back where the drag began
+    CHECK_FLOAT(back.x, center.x);
+    CHECK_FLOAT(back.y, center.y);
 }
 
 // Why the gui can't start is shown to the user

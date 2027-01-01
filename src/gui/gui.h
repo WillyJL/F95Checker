@@ -69,6 +69,11 @@ typedef struct gui_t {
         bool wheel_fractional;
         // Of the display it's on, 0 or less if unknown
         float32_t refresh_rate;
+        // Dragging a value in relative mouse mode, so it goes on past the window and screen
+        // edges: pos is where Dear ImGui is told the mouse is, start where the drag began
+        bool infinite_drag;
+        ImVec2 infinite_drag_pos;
+        ImVec2 infinite_drag_start;
     } window_state;
 
     ImGuiIO* io;

@@ -195,6 +195,7 @@ void gui_tick(gui_t* gui) {
     gui_window_new_frame(gui);
     gui_frame_part(&frame, GUI_FRAME_NEW);
     gui_ui_draw(gui);
+    gui_window_infinite_drag(gui);
     gui_frame_part(&frame, GUI_FRAME_DRAW);
     const uint64_t swapchain = gui_window_render(gui);
     gui_frame_part(&frame, GUI_FRAME_RENDER);

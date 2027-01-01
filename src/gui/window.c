@@ -6,6 +6,7 @@
 
 #include <dcimgui/backends/dcimgui_impl_sdl3.h>
 #include <dcimgui/backends/dcimgui_impl_sdlgpu3.h>
+#include <dcimgui/dcimgui_internal.h>
 #include <plat/_plat_app.h>
 
 #define PFX "Gui"
@@ -210,6 +211,15 @@ void gui_window_process_event(gui_t* gui, SDL_Event* event) {
         gui_window_update_refresh_rate(gui);
     }
 
+    // Relative mode keeps the position in the window, the motion goes on past it
+    if(event->type == SDL_EVENT_MOUSE_MOTION && gui->window_state.infinite_drag &&
+       event->motion.windowID == SDL_GetWindowID(gui->window)) {
+        gui->window_state.infinite_drag_pos.x += event->motion.xrel;
+        gui->window_state.infinite_drag_pos.y += event->motion.yrel;
+        event->motion.x = gui->window_state.infinite_drag_pos.x;
+        event->motion.y = gui->window_state.infinite_drag_pos.y;
+    }
+
     if(event->type == SDL_EVENT_DROP_FILE &&
        event->drop.windowID == SDL_GetWindowID(gui->window) && event->drop.data != NULL) {
         gui_ui_drop(gui, event->drop.data);
@@ -254,6 +264,36 @@ uint64_t gui_window_frame_ns(float32_t refresh_rate) {
         refresh_rate = 60.0f;
     }
     return (uint64_t)((double)SDL_NS_PER_SECOND / (double)CLAMP(refresh_rate, 24.0f, 1000.0f));
+}
+
+// Only DragScalar(), which all the Drag widgets use, makes an item active with this mask, and
+// only with the left button
+static bool gui_window_is_dragging_value(void) {
+    const ImGuiContext* ctx = ImGui_GetCurrentContext();
+    return ctx->ActiveId != 0 && ctx->ActiveIdSource == ImGuiInputSource_Mouse &&
+           ctx->ActiveIdUsingNavDirMask == ((1 << ImGuiDir_Left) | (1 << ImGuiDir_Right)) &&
+           ImGui_IsMouseDragging(ImGuiMouseButton_Left, 1.0f);
+}
+
+void gui_window_infinite_drag(gui_t* gui) {
+    // The mouse otherwise stops at the screen edges, and some compositors like Mutter send a
+    // leave that releases the button at the window edges
+    const bool dragging = gui_window_is_dragging_value();
+    if(dragging == gui->window_state.infinite_drag) {
+        return;
+    }
+    gui->window_state.infinite_drag = dragging;
+    if(dragging) {
+        gui->window_state.infinite_drag_pos = gui->io->MousePos;
+        gui->window_state.infinite_drag_start = gui->io->MouseClickedPos[ImGuiMouseButton_Left];
+        SDL_SetWindowRelativeMouseMode(gui->window, true);
+    } else {
+        // Back where the drag began, leaving relative mode moves the cursor to the warped position
+        const ImVec2 start = gui->window_state.infinite_drag_start;
+        SDL_WarpMouseInWindow(gui->window, start.x, start.y);
+        SDL_SetWindowRelativeMouseMode(gui->window, false);
+        ImGuiIO_AddMousePosEvent(gui->io, start.x, start.y);
+    }
 }
 
 bool gui_window_should_draw(gui_t* gui) {
