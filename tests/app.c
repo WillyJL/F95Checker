@@ -183,6 +183,32 @@ TEST(default_downloads_dir) {
     m_string_clear(downloads);
 }
 
+TEST(webview_exe) {
+    fixture_t f;
+    fixture_init(&f);
+    f.app->webview_exe = NULL;
+    plat_path_t* exe = app_webview_exe(f.app);
+    CHECK(exe != NULL);
+    plat_path_t* expected = plat_path_init_self();
+    plat_path_parent(expected);
+    plat_path_join(expected, "webview");
+    plat_path_join(expected, "F95Checker-webview");
+    CHECK_STR(plat_path_cstr(exe), plat_path_cstr(expected));
+#ifdef TEST_WEBVIEW_EXE
+    // The build puts it where the app looks, like the package does
+    CHECK_STR(plat_path_cstr(exe), TEST_WEBVIEW_EXE);
+#endif
+    plat_path_free(expected);
+    plat_path_free(exe);
+
+    f.app->webview_exe = "/some/webview";
+    exe = app_webview_exe(f.app);
+    CHECK_STR(plat_path_cstr(exe), "/some/webview");
+    plat_path_free(exe);
+    f.app->webview_exe = "true";
+    fixture_free(&f);
+}
+
 TEST(cookies_clear) {
     fixture_t f;
     fixture_init(&f);

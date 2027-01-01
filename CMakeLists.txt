@@ -387,6 +387,8 @@ if(Qt6_FOUND)
     set(WEBVIEW ${PROJECT_NAME}-webview)
     add_executable(${WEBVIEW} ${webview_sources})
     set_target_properties(${WEBVIEW} PROPERTIES AUTOMOC ON CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+    # Where the app looks for it (app_webview_exe()), like in the package
+    set_target_properties(${WEBVIEW} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/webview")
     target_compile_options(${WEBVIEW} PRIVATE "-Wall" "-Wextra" "-Werror")
     # Sanitizer builds would only report Qt's own leaks and races, it isn't instrumented
     target_compile_options(${WEBVIEW} PRIVATE "-fno-sanitize=all")

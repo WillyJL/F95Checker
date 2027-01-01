@@ -5,6 +5,8 @@
 
 #define PFX "App"
 
+// In its own dir with the Qt it ships with
+#define APP_WEBVIEW_DIR_NAME "webview"
 #define APP_WEBVIEW_EXE_NAME "F95Checker-webview"
 
 struct app_webview_t {
@@ -21,6 +23,17 @@ void app_webviews_init(app_t* app) {
     app->window_height = 0;
     app->webview_exe = NULL;
     app_webview_array_init(app->webviews);
+}
+
+plat_path_t* app_webview_exe(app_t* app) {
+    if(app->webview_exe != NULL) return plat_path_init(app->webview_exe);
+    plat_path_t* exe = plat_path_init_self();
+    if(exe != NULL) {
+        plat_path_parent(exe);
+        plat_path_join(exe, APP_WEBVIEW_DIR_NAME);
+        plat_path_join(exe, APP_WEBVIEW_EXE_NAME);
+    }
+    return exe;
 }
 
 void app_webviews_free(app_t* app) {
@@ -123,17 +136,7 @@ webview_t* app_webview_start(
         params->cookies_count = cookies_count;
     }
 
-    plat_path_t* exe = NULL;
-    if(app->webview_exe != NULL) {
-        exe = plat_path_init(app->webview_exe);
-    } else {
-        exe = plat_path_init_self();
-        if(exe != NULL) {
-            plat_path_parent(exe);
-            plat_path_join(exe, APP_WEBVIEW_EXE_NAME);
-        }
-    }
-
+    plat_path_t* exe = app_webview_exe(app);
     app_webview_t* item = malloc(sizeof(app_webview_t));
     *item = (app_webview_t){.app = app, .callback = callback, .ctx = ctx};
     if(exe != NULL) {
