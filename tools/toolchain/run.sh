@@ -39,7 +39,24 @@ run_args=(--rm --init -i --security-opt label=disable -v "$repo:$repo" -w "$work
 if [[ $engine == podman ]]; then
     run_args+=(--userns=keep-id)
 else
-    run_args+=(--user "$(id -u):$(id -g)")
+    # Podman adds the user to /etc/passwd, docker doesn't and getpwuid() fails without it (D-Bus
+    # rejects the connection, home dir lookups come back empty)
+    uid=$(id -u)
+    gid=$(id -g)
+    users="$repo/build/.toolchain-users"
+    mkdir -p "$users"
+    tmp=$(mktemp "$users/.tmp.XXXXXX")
+    printf 'root:x:0:0:root:/root:/bin/sh\nuser:x:%s:%s:container user:/tmp:/bin/sh\n' \
+        "$uid" "$gid" > "$tmp"
+    mv -f "$tmp" "$users/passwd"
+    tmp=$(mktemp "$users/.tmp.XXXXXX")
+    printf 'root:x:0:\nuser:x:%s:\n' "$gid" > "$tmp"
+    mv -f "$tmp" "$users/group"
+    run_args+=(
+        --user "$uid:$gid"
+        -v "$users/passwd:/etc/passwd:ro"
+        -v "$users/group:/etc/group:ro"
+    )
 fi
 if [[ -t 0 && -t 1 ]]; then
     run_args+=(-t)
