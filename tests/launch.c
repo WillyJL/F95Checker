@@ -402,6 +402,31 @@ TEST(open_folder) {
     m_string_clear(expected);
 }
 
+TEST(browser_extensions_open) {
+    fixture_t f;
+    fixture_init(&f);
+    app_browser_extensions_open(f.app);
+    const bool recorded = WAIT_FOR(fixture_recorded(&f));
+    m_string_t out;
+    m_string_init(out);
+    fixture_out(&f, out);
+    plat_path_t* dir = plat_path_init_self();
+    plat_path_parent(dir);
+    plat_path_join(dir, "browser");
+    m_string_t expected;
+    m_string_init_printf(expected, "\n%s\nsession=\n", plat_path_cstr(dir));
+    const bool opened = m_string_end_with_str_p(out, m_string_get_cstr(expected));
+    const bool msgbox = !msgbox_ptr_list_empty_p(f.app->msgboxes);
+    plat_path_free(dir);
+    fixture_free(&f);
+
+    CHECK(recorded);
+    CHECK(opened);
+    CHECK(!msgbox);
+    m_string_clear(out);
+    m_string_clear(expected);
+}
+
 TEST(wine_wrapper) {
     fixture_t f;
     fixture_init(&f);

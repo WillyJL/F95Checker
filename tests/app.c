@@ -183,6 +183,26 @@ TEST(default_downloads_dir) {
     m_string_clear(downloads);
 }
 
+TEST(browser_extensions_dir) {
+    plat_path_t* dir = app_browser_extensions_dir();
+    CHECK(dir != NULL);
+    plat_path_t* expected = plat_path_init_self();
+    plat_path_parent(expected);
+    plat_path_join(expected, "browser");
+    CHECK_STR(plat_path_cstr(dir), plat_path_cstr(expected));
+    // The build puts them where the app looks, like the package does
+    plat_path_t* chrome = plat_path_dup(dir);
+    plat_path_join(chrome, "chrome.zip");
+    plat_path_t* firefox = plat_path_dup(dir);
+    plat_path_join(firefox, "firefox.zip");
+    CHECK(plat_path_is_file(chrome));
+    CHECK(plat_path_is_file(firefox));
+    plat_path_free(firefox);
+    plat_path_free(chrome);
+    plat_path_free(expected);
+    plat_path_free(dir);
+}
+
 TEST(webview_exe) {
     fixture_t f;
     fixture_init(&f);

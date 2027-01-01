@@ -10,6 +10,9 @@
 // Python's temp_prefix, cleaned up at exit
 #define APP_TEMP_PREFIX "F95Checker-Temp-"
 
+// Next to the app, where the build and the package put chrome.zip and firefox.zip
+#define APP_BROWSER_EXTENSIONS_DIR_NAME "browser"
+
 // Like Python's tempfile.gettempdir()
 static const char* app_temp_dir() {
     const char* tmp = getenv("TMPDIR");
@@ -156,4 +159,32 @@ void app_open_webpage(app_t* app, const char* url) {
     m_string_ptr copy = malloc(sizeof(m_string_t));
     m_string_init_set_cstr(copy, url);
     app_f95zone_assert_login(app, false, app_webpage_logged_in, copy);
+}
+
+plat_path_t* app_browser_extensions_dir() {
+    plat_path_t* dir = plat_path_init_self();
+    if(dir != NULL) {
+        plat_path_parent(dir);
+        plat_path_join(dir, APP_BROWSER_EXTENSIONS_DIR_NAME);
+    }
+    return dir;
+}
+
+void app_browser_extensions_open(app_t* app) {
+    plat_path_t* dir = app_browser_extensions_dir();
+    m_string_t error;
+    m_string_init(error);
+    if(dir == NULL) {
+        m_string_set_cstr(error, "The app's own path is unknown");
+    }
+    if(dir == NULL || !app_open_default(app, plat_path_cstr(dir), NULL, error)) {
+        msgbox_t* msgbox = msgbox_init(
+            MSGBOX_LEVEL_ERROR,
+            "Open error",
+            "Couldn't open the browser extensions folder.");
+        m_string_set(msgbox->more, error);
+        app_msgbox_push(app, msgbox);
+    }
+    m_string_clear(error);
+    plat_path_free(dir);
 }

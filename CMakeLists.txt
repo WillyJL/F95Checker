@@ -410,6 +410,10 @@ if(Qt6_FOUND)
 else()
     message(STATUS "Qt6 WebEngine not found, the integrated browser won't be built")
 endif()
+# Where the app looks for them (app_browser_extensions_dir()), like in the package
+foreach(browser_zip chrome.zip firefox.zip)
+    configure_file("browser/${browser_zip}" "browser/${browser_zip}" COPYONLY)
+endforeach()
 
 include(cmake/dist.cmake)
 

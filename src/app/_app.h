@@ -99,6 +99,8 @@ void app_webviews_init(app_t* app);
 void app_webviews_free(app_t* app);
 // app->webview_exe, otherwise the one shipped with the app, NULL if the app's own path is unknown
 plat_path_t* app_webview_exe(app_t* app);
+// The browser/ dir next to the app with the extension packages, NULL if the app's path is unknown
+plat_path_t* app_browser_extensions_dir();
 
 void app_launches_init(app_t* app);
 // After the jobs are done and before the games are freed, saves the playtime of running games

@@ -124,6 +124,11 @@ static void gui_ui_side_bar_custom_browser_open(gui_t* gui) {
         });
 }
 
+static void gui_ui_side_bar_extension_folder_open(gui_t* gui, void* ctx) {
+    UNUSED(ctx);
+    app_browser_extensions_open(gui->app);
+}
+
 static void gui_ui_side_bar_extension_install(gui_t* gui) {
     const char* cant_install =
         gui_ui_side_bar_browser_is(gui, BROWSER_HASH_INTEGRATED) ?
@@ -135,9 +140,8 @@ static void gui_ui_side_bar_extension_install(gui_t* gui) {
 
     ImGui_BeginDisabled(cant_install != NULL);
     if(ImGui_ButtonEx(mdi_google_chrome, (ImVec2){width, 0.0f})) {
-        // TODO: Ok opens the browser extensions folder
         static const gui_popup_button_t buttons[] = {
-            {.text = mdi_check " Ok"},
+            {.text = mdi_check " Ok", .func = gui_ui_side_bar_extension_folder_open},
             {.text = mdi_cancel " Cancel"},
         };
         gui_ui_msgbox_push(

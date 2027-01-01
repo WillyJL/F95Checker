@@ -420,6 +420,8 @@ void app_game_open_folder(app_t* app, game_t* game, const char* executable);
 // With the browser from the settings. F95zone pages are saved and opened from a temp file when
 // browser_html is on, like Python.
 void app_open_webpage(app_t* app, const char* url);
+// Opens the folder with the browser extension packages, like Python's Chrome extension popup
+void app_browser_extensions_open(app_t* app);
 
 // Time based work, called often by the gui
 void app_tick(app_t* app);
