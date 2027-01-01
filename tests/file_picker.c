@@ -280,6 +280,54 @@ TEST(cancel) {
     CHECK_INT(button, -1);
 }
 
+// Sweeps along the bottom row until the button is hovered and clicks it, false if not found
+static bool picker_env_click_button(gui_env_t* env, const char* label) {
+    ImGuiContext* ctx = ImGui_GetCurrentContext();
+    const ImGuiWindow* popup = NULL;
+    for(int32_t i = 0; i < ctx->Windows.Size; i++) {
+        const ImGuiWindow* window = ctx->Windows.Data[i];
+        if(window->Active && (window->Flags & ImGuiWindowFlags_ChildWindow) == 0 &&
+           strstr(window->Name, "###popup_file_picker") != NULL) {
+            popup = window;
+        }
+    }
+    if(popup == NULL) return false;
+    const ImGuiID id = ImGui_GetIDWithSeedStr(label, NULL, popup->ID);
+    const float32_t y = popup->Pos.y + popup->Size.y - ctx->Style.WindowPadding.y -
+                        ImGui_GetFrameHeight() / 2;
+    for(float32_t x = popup->Pos.x; x < popup->Pos.x + popup->Size.x; x += 4.0f) {
+        ImGuiIO_AddMousePosEvent(env->gui.io, x, y);
+        gui_env_frame(env);
+        if(ctx->HoveredId == id) {
+            ImGuiIO_AddMouseButtonEvent(env->gui.io, 0, true);
+            gui_env_frame(env);
+            ImGuiIO_AddMouseButtonEvent(env->gui.io, 0, false);
+            gui_env_frames(env, 2);
+            return true;
+        }
+    }
+    return false;
+}
+
+// Picking with the button, which is in a disabled block while nothing can be picked
+TEST(ok) {
+    gui_env_t env;
+    picker_result_t result;
+    picker_env_init_buttons(&env, &result, true, NULL, 0);
+    env.draw = picker_env_draw;
+    picker_env_wait(&env);
+    const bool clicked = picker_env_click_button(&env, mdi_check " Ok");
+
+    const bool closed = env.gui.ui_state.file_picker == NULL;
+    const bool picked = strcmp(m_string_get_cstr(result.path), plat_path_cstr(result.dir)) == 0;
+    const int32_t calls = result.calls;
+    picker_env_free(&env, &result);
+    CHECK(clicked);
+    CHECK(closed);
+    CHECK_INT(calls, 1);
+    CHECK(picked);
+}
+
 TEST(drop) {
     gui_env_t env;
     picker_result_t result;

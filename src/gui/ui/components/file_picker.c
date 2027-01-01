@@ -418,12 +418,13 @@ static bool gui_file_picker_content(gui_t* gui, void* ctx) {
     ImGui_EndDisabled();
     ImGui_SameLine();
     ImGui_BeginDisabled(!can_pick);
-    if(ImGui_Button(mdi_check " Ok")) {
+    const bool ok = ImGui_Button(mdi_check " Ok");
+    ImGui_EndDisabled();
+    if(ok) {
         return gui_file_picker_report_entry(
             picker,
             selected != NULL ? m_string_get_cstr((*selected)->name) : NULL);
     }
-    ImGui_EndDisabled();
 
     // The selected text gets at least a quarter of the list and the filter bar at most a quarter,
     // both share a line below the buttons when that leaves too little for the filter bar. Python
