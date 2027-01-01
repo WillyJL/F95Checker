@@ -74,6 +74,14 @@ jobs:
       - name: "Test"
         run: tools/build.sh "$OS" debug test
 
+      - name: "Check for uncommitted changes"
+        run: |
+          if [[ -n $(git status --porcelain) ]]; then
+            git status --short
+            echo "::error::The build changed the repo, commit what it made (like browser-dist's zips)"
+            exit 1
+          fi
+
   dist:
     needs: "toolchain"
     if: "!cancelled() && needs.toolchain.result != 'failure'"
@@ -118,6 +126,14 @@ jobs:
             echo "ZIP=${zips[0]}"
             echo "ASSET=$(basename "${zips[0]}" .zip)"
           } >> "$GITHUB_ENV"
+
+      - name: "Check for uncommitted changes"
+        run: |
+          if [[ -n $(git status --porcelain) ]]; then
+            git status --short
+            echo "::error::The build changed the repo, commit what it made (like browser-dist's zips)"
+            exit 1
+          fi
 
       - name: "Smoke test"
         if: "matrix.os == 'linux'"
