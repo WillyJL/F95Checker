@@ -164,7 +164,7 @@ static void gui_ui_about_header(gui_t* gui) {
     }
     height -= gui->style->ItemSpacing.y;
 
-    const float32_t room = gui_ui_size(gui, 60.0f);
+    const float32_t room = gui_ui_size(gui, 40.0f);
     const float32_t spacing = gui->style->ItemSpacing.x;
     // The gap between the logo and the text is in the middle of the popup
     const float32_t half = MAX(height, text_width) + spacing / 2;
