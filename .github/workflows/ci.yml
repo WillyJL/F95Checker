@@ -82,12 +82,10 @@ jobs:
         include:
           - os: "linux"
             runner: "ubuntu-24.04"
-            asset: "F95Checker-Linux-x64"
     runs-on: "${{ matrix.runner }}"
     timeout-minutes: 90
     env:
       OS: "${{ matrix.os }}"
-      ASSET: "${{ matrix.asset }}"
       CHANNEL: "${{ inputs.channel || 'dev' }}"
       BUILD: "${{ inputs.build || '0' }}"
     steps:
@@ -106,18 +104,27 @@ jobs:
       - name: "Package"
         run: |
           tools/build.sh "$OS" release dist -- -DPLAT_APP_CHANNEL="$CHANNEL" -DPLAT_APP_BUILD="$BUILD"
+          # Named by CMake (cmake/dist.cmake)
           dir="build/toolchain-$OS-release"
-          test -f "$dir/$ASSET.zip"
-          echo "DIR=$dir" >> "$GITHUB_ENV"
+          zips=("$dir"/F95Checker-*.zip)
+          if ((${#zips[@]} != 1)) || [[ ! -f ${zips[0]} ]]; then
+            echo "Expected one package in $dir, found: ${zips[*]}" >&2
+            exit 1
+          fi
+          {
+            echo "DIR=$dir"
+            echo "ZIP=${zips[0]}"
+            echo "ASSET=$(basename "${zips[0]}" .zip)"
+          } >> "$GITHUB_ENV"
 
       - name: "Smoke test"
         if: "matrix.os == 'linux'"
-        run: tools/smoke.sh "$DIR/$ASSET.zip"
+        run: tools/smoke.sh "$ZIP"
 
       - name: "Upload package"
         uses: "actions/upload-artifact@v7"
         with:
-          path: "${{ env.DIR }}/${{ matrix.asset }}.zip"
+          path: "${{ env.ZIP }}"
           archive: false
           if-no-files-found: "error"
 
@@ -125,7 +132,7 @@ jobs:
       - name: "Upload symbols"
         uses: "actions/upload-artifact@v7"
         with:
-          name: "${{ matrix.asset }}-symbols"
+          name: "${{ env.ASSET }}-symbols"
           path: |
             ${{ env.DIR }}/F95Checker
             ${{ env.DIR }}/webview/F95Checker-webview
