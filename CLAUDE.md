@@ -31,10 +31,11 @@ support, so code must build there too: no functions newer than glibc 2.35 like `
 tasks and clangd go through it. Presets build in `build/toolchain-linux-<preset>` in the container.
 
 Packaging is in `cmake/dist.cmake`: `-t stage` installs into `<build>/stage` to run from (the
-Zed Run tasks do), `-t dist` zips a stripped copy. The app is at the root, the webview in `webview/`
-with Qt in its own layout, licenses in `licenses/` (add new libraries there). With `BUNDLE_RUNTIME`
-(on in the container) `cmake/bundle-linux.cmake` bundles what the webview needs beyond a typical
-desktop: never a library the system's own libraries in the process also use, like expat or zstd.
+Zed Run tasks do), `-t dist` zips a stripped copy. The app is at the root with its license and
+icons, the browser extensions in `browser/`, the webview in `webview/` with Qt in its own layout,
+licenses in `licenses/` (add new libraries there). With `BUNDLE_RUNTIME` (on in the container)
+`cmake/bundle-linux.cmake` bundles what the webview needs beyond a typical desktop: never a library
+the system's own libraries in the process also use, like expat or zstd.
 
 Running the app or anything that touches the data dir must be sandboxed, a real instance with real
 user data may be running on the same machine:

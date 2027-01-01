@@ -1,6 +1,7 @@
 # Packaging: -t stage installs into <build>/stage to run from there, -t dist installs a stripped
 # copy into <build>/dist and zips it as <build>/F95Checker-<OS>-<arch>.zip. The app is at the
-# root, the webview in webview/ with what it needs, licenses in licenses/.
+# root with its license and icons for shortcuts, the browser extensions in browser/, the webview in
+# webview/ with what it needs, licenses in licenses/.
 # With BUNDLE_RUNTIME (on in the toolchain container) the webview gets Qt and the other libraries a
 # typical desktop may lack, otherwise it uses the system's like a distro package would.
 
@@ -26,7 +27,17 @@ endif()
 set(DIST_FILE "${PROJECT_NAME}-${dist_os}-${dist_arch}.zip")
 
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION .)
-set(dist_entries ${PROJECT_NAME} licenses)
+install(FILES LICENSE LICENSE.EXCEPTION DESTINATION .)
+set(dist_icons resources/icons/icon.png)
+if(WIN32)
+    list(APPEND dist_icons resources/icons/icon.ico)
+elseif(APPLE)
+    list(APPEND dist_icons resources/icons/icon.icns)
+endif()
+install(FILES ${dist_icons} DESTINATION .)
+install(FILES browser/chrome.zip browser/firefox.zip DESTINATION browser)
+list(TRANSFORM dist_icons REPLACE "^.*/" "")
+set(dist_entries ${PROJECT_NAME} LICENSE LICENSE.EXCEPTION ${dist_icons} browser licenses)
 
 if(WEBVIEW)
     install(TARGETS ${WEBVIEW} RUNTIME DESTINATION webview)
