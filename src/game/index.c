@@ -164,9 +164,9 @@ bool game_index_rebuild(
     for each(game_ptr*, game, game_ptr_array_t, game_array) {
         const tab_id_t tab_id = (*game)->tab != NULL ? (*game)->tab->id : TAB_ID_NULL;
         game_ptr_array_t* tab_game_array = game_index_get(new_game_index, tab_id);
-        if(tab_game_array != NULL) {
-            game_ptr_array_push_back(*tab_game_array, *game);
-        }
+        // Loading and deleting tabs keep games out of tabs that aren't in the list
+        plat_assert(tab_game_array != NULL);
+        game_ptr_array_push_back(*tab_game_array, *game);
     }
 
     if(manual_sort_list == NULL) {
