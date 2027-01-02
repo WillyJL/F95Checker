@@ -1,6 +1,7 @@
 #include "backend.h"
 
 #include "tray.h"
+#include "wayland.h"
 #include "window.h"
 
 #define PFX "Gui"
@@ -45,8 +46,21 @@ bool gui_backend_init(gui_t* gui, m_string_ptr error) {
         SDL_GetVersion(),
         SDL_GetCurrentVideoDriver());
     gui->app->display_wayland = strcmp(SDL_GetCurrentVideoDriver(), "wayland") == 0;
-    // TODO: look for zxdg_decoration_manager_v1 like Python, until then RenPy always gets X11
     gui->app->display_wayland_decorations = false;
+    if(gui->app->display_wayland) {
+        void* display = SDL_GetPointerProperty(
+            SDL_GetGlobalProperties(),
+            SDL_PROP_GLOBAL_VIDEO_WAYLAND_WL_DISPLAY_POINTER,
+            NULL);
+        gui->app->display_wayland_decorations = display != NULL &&
+                                                gui_wayland_has_global(
+                                                    display,
+                                                    "zxdg_decoration_manager_v1");
+        PLAT_LOG_D(
+            PFX,
+            "Wayland decoration protocol %s",
+            gui->app->display_wayland_decorations ? "found" : "not found");
+    }
 
     gui->wakeup_event = SDL_RegisterEvents(1);
     if(gui->wakeup_event == 0) {
