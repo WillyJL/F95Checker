@@ -20,12 +20,16 @@
 #include "wine/wine.h"
 
 #define APP_IMAGES_DIR_NAME "temp.images" // TODO: change when its ready, together with the db
-// Python locks /tmp/Singleton-F95Checker.lock, which would keep this from running next to it while
-// it has its own db. TODO: use Python's lock when the db and images get their final names.
-#define APP_LOCK_NAME       "temp.lock"
+#define APP_LOCK_NAME       "instance.lock"
+// Python's lock, one per machine. Also taken so neither version runs while the other uses the db.
+#if PLAT_OS == PLAT_OS_WINDOWS
+#define APP_LOCK_PYTHON NULL // TODO: Python's named mutex "F95Checker"
+#else
+#define APP_LOCK_PYTHON "/tmp/Singleton-F95Checker.lock"
+#endif
 // Of the data in the db, older ones are upgraded by the steps in app_db_upgrade(). 1 is the first
 // one of the C version, Python ones are all 0.
-#define APP_DB_VERSION      1
+#define APP_DB_VERSION 1
 
 // Bumped when a game's cover changes, for reloading it
 M_DICT_DEF2(app_image_versions, game_id_t, M_OPL_game_id_t(), uint32_t, M_BASIC_OPLIST)
@@ -226,9 +230,12 @@ plat_path_t* app_default_data_dir(m_string_ptr error);
 // Used when the downloads dir setting is unset
 plat_path_t* app_default_downloads_dir();
 
+typedef struct app_lock_t app_lock_t;
+
 // Only one instance can use the data dir at a time. NULL if another one is, or with why in error if
-// it can't be locked
-plat_path_lock_t* app_lock(plat_path_t* data_dir, m_string_ptr error);
+// it can't be locked. Python's lock is also taken unless NULL, or skipped if it can't be opened.
+app_lock_t* app_lock(plat_path_t* data_dir, const char* python_lock, m_string_ptr error);
+void app_unlock(app_lock_t* lock);
 // NULL if the app can't start, with why in error for the user if it's not NULL
 app_t* app_init(plat_path_t* data_dir, m_string_ptr error);
 void app_free(app_t* app);

@@ -78,7 +78,12 @@ plat_path_t* app_default_downloads_dir() {
     return path;
 }
 
-plat_path_lock_t* app_lock(plat_path_t* data_dir, m_string_ptr error) {
+struct app_lock_t {
+    plat_path_lock_t* data;
+    plat_path_lock_t* python;
+};
+
+app_lock_t* app_lock(plat_path_t* data_dir, const char* python_lock, m_string_ptr error) {
     if(!plat_path_mkdir(data_dir, true)) {
         m_string_printf(
             error,
@@ -89,15 +94,39 @@ plat_path_lock_t* app_lock(plat_path_t* data_dir, m_string_ptr error) {
     plat_path_t* path = plat_path_dup(data_dir);
     plat_path_join(path, APP_LOCK_NAME);
     bool held;
-    plat_path_lock_t* lock = plat_path_lock(path, &held);
-    if(lock == NULL && !held) {
+    plat_path_lock_t* data_lock = plat_path_lock(path, &held);
+    if(data_lock == NULL && !held) {
         m_string_printf(
             error,
             "Can't lock %s, check that the data folder can be written to.",
             plat_path_cstr(path));
     }
     plat_path_free(path);
+    if(data_lock == NULL) return NULL;
+
+    plat_path_lock_t* python = NULL;
+    if(python_lock != NULL) {
+        path = plat_path_init(python_lock);
+        python = plat_path_lock(path, &held);
+        plat_path_free(path);
+        if(python == NULL && held) {
+            PLAT_LOG_I(PFX, "Python version is running");
+            plat_path_unlock(data_lock);
+            return NULL;
+        }
+        // Another user's, as it's shared by all of them, and their Python uses another db anyway
+        if(python == NULL) PLAT_LOG_W(PFX, "Can't take Python's lock %s, skipped", python_lock);
+    }
+
+    app_lock_t* lock = malloc(sizeof(app_lock_t));
+    *lock = (app_lock_t){.data = data_lock, .python = python};
     return lock;
+}
+
+void app_unlock(app_lock_t* lock) {
+    if(lock->python != NULL) plat_path_unlock(lock->python);
+    plat_path_unlock(lock->data);
+    free(lock);
 }
 
 // Changes to the data from older versions, before it's loaded. Columns are added and removed by the

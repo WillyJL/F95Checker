@@ -58,7 +58,12 @@ static void main_print_usage(FILE* stream, void** argtable, const char* argv0) {
 }
 
 // Returns false if the app should exit with exit_code instead of starting
-static bool main_parse_args(int argc, char** argv, int* exit_code, uint16_t* rpc_port) {
+static bool main_parse_args(
+    int argc,
+    char** argv,
+    int* exit_code,
+    uint16_t* rpc_port,
+    const char** python_lock) {
     struct arg_lit* help = arg_lit0("h", "help", "show this help and exit");
     struct arg_str* log_level = arg_str0(
         NULL,
@@ -70,8 +75,12 @@ static bool main_parse_args(int argc, char** argv, int* exit_code, uint16_t* rpc
         "rpc-port",
         "<port>",
         "port for the browser extensions, 0 picks a free one (default: 57095)");
+    struct arg_lit* no_python_lock = arg_lit0(
+        NULL,
+        "no-python-lock",
+        "don't take the Python version's lock, which is one per machine");
     struct arg_end* end = arg_end(10);
-    void* argtable[] = {help, log_level, rpc_port_arg, end};
+    void* argtable[] = {help, log_level, rpc_port_arg, no_python_lock, end};
 
     bool ok = arg_nullcheck(argtable) == 0;
     plat_assert(ok);
@@ -113,6 +122,10 @@ static bool main_parse_args(int argc, char** argv, int* exit_code, uint16_t* rpc
         }
     }
 
+    if(ok && no_python_lock->count > 0) {
+        *python_lock = NULL;
+    }
+
     if(ok) {
         plat_log_set_level(level);
     } else {
@@ -127,7 +140,8 @@ static bool main_parse_args(int argc, char** argv, int* exit_code, uint16_t* rpc
 int main(int argc, char** argv) {
     int exit_code;
     uint16_t rpc_port = APP_RPC_PORT;
-    if(!main_parse_args(argc, argv, &exit_code, &rpc_port)) {
+    const char* python_lock = APP_LOCK_PYTHON;
+    if(!main_parse_args(argc, argv, &exit_code, &rpc_port, &python_lock)) {
         return exit_code;
     }
 
@@ -144,7 +158,7 @@ int main(int argc, char** argv) {
         m_string_clear(error);
         return 1;
     }
-    plat_path_lock_t* lock = app_lock(data_dir, error);
+    app_lock_t* lock = app_lock(data_dir, python_lock, error);
     if(lock == NULL) {
         plat_path_free(data_dir);
         if(!m_string_empty_p(error)) {
@@ -165,7 +179,7 @@ int main(int argc, char** argv) {
             main_show_error(error);
         }
         m_string_clear(error);
-        plat_path_unlock(lock);
+        app_unlock(lock);
         return 1;
     }
 
@@ -174,7 +188,7 @@ int main(int argc, char** argv) {
         main_show_error(error);
         m_string_clear(error);
         app_free(app);
-        plat_path_unlock(lock);
+        app_unlock(lock);
         return 1;
     }
     m_string_clear(error);
@@ -198,6 +212,6 @@ int main(int argc, char** argv) {
 
     gui_free(gui);
     app_free(app);
-    plat_path_unlock(lock);
+    app_unlock(lock);
     return 0;
 }

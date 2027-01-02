@@ -42,11 +42,13 @@ Running the app or anything that touches the data dir must be sandboxed, a real 
 user data may be running on the same machine:
 
 ```sh
-HOME=$(mktemp -d /tmp/f95test.XXXX) SDL_VIDEO_DRIVER=offscreen timeout --preserve-status 5 ./build/debug/F95Checker
+HOME=$(mktemp -d /tmp/f95test.XXXX) SDL_VIDEO_DRIVER=offscreen timeout --preserve-status 5 ./build/debug/F95Checker --no-python-lock
 ```
 
 Set `HOME` inline per command, don't export it in a shell you also use for git. A clean run exits
-with 0, without `--preserve-status` a crash on close would hide behind `timeout`'s 124.
+with 0, without `--preserve-status` a crash on close would hide behind `timeout`'s 124. The Python
+version's lock is one per machine, `--no-python-lock` skips it so a real instance doesn't count as
+already running and get its window shown.
 
 ## Architecture
 

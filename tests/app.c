@@ -1339,14 +1339,16 @@ TEST(lock) {
     plat_path_join(data_dir, "data");
     m_string_t error;
     m_string_init(error);
-    plat_path_lock_t* lock = app_lock(data_dir, error);
+    app_lock_t* lock = app_lock(data_dir, NULL, error);
     const bool first_error = !m_string_empty_p(error);
     // Locks are per process, exits 0 if locked, 1 if held without an error
     const pid_t pid = fork();
-    if(pid == 0) _exit(app_lock(data_dir, error) != NULL ? 0 : m_string_empty_p(error) ? 1 : 2);
+    if(pid == 0) {
+        _exit(app_lock(data_dir, NULL, error) != NULL ? 0 : m_string_empty_p(error) ? 1 : 2);
+    }
     int status = 0;
     waitpid(pid, &status, 0);
-    if(lock != NULL) plat_path_unlock(lock);
+    if(lock != NULL) app_unlock(lock);
     m_string_clear(error);
     plat_path_free(data_dir);
     test_temp_dir_free(dir);
@@ -1354,6 +1356,93 @@ TEST(lock) {
     CHECK(!first_error);
     CHECK(WIFEXITED(status));
     CHECK_INT(WEXITSTATUS(status), 1);
+}
+
+// Python's lock is held by another process: refused without an error, and the data dir is free again
+TEST(lock_python_held) {
+    plat_path_t* dir = test_temp_dir_init();
+    plat_path_t* data_dir = plat_path_dup(dir);
+    plat_path_join(data_dir, "data");
+    plat_path_t* python = plat_path_dup(dir);
+    plat_path_join(python, "python.lock");
+    bool held = false;
+    plat_path_lock_t* python_lock = plat_path_lock(python, &held);
+    // Exits 0 if refused and the data dir lock is free after, 1 if locked, 2 with an error
+    const pid_t pid = fork();
+    if(pid == 0) {
+        m_string_t error;
+        m_string_init(error);
+        if(app_lock(data_dir, plat_path_cstr(python), error) != NULL) _exit(1);
+        if(!m_string_empty_p(error)) _exit(2);
+        // From another process, this one could lock it again even if it wasn't released
+        const pid_t check = fork();
+        if(check == 0) {
+            plat_path_t* path = plat_path_dup(data_dir);
+            plat_path_join(path, APP_LOCK_NAME);
+            _exit(plat_path_lock(path, &held) != NULL ? 0 : 3);
+        }
+        int check_status = 0;
+        waitpid(check, &check_status, 0);
+        _exit(WIFEXITED(check_status) ? WEXITSTATUS(check_status) : 4);
+    }
+    int status = 0;
+    waitpid(pid, &status, 0);
+    if(python_lock != NULL) plat_path_unlock(python_lock);
+    plat_path_free(python);
+    plat_path_free(data_dir);
+    test_temp_dir_free(dir);
+    CHECK(python_lock != NULL);
+    CHECK(WIFEXITED(status));
+    CHECK_INT(WEXITSTATUS(status), 0);
+}
+
+// Holding both keeps Python out too
+TEST(lock_python_taken) {
+    plat_path_t* dir = test_temp_dir_init();
+    plat_path_t* data_dir = plat_path_dup(dir);
+    plat_path_join(data_dir, "data");
+    plat_path_t* python = plat_path_dup(dir);
+    plat_path_join(python, "python.lock");
+    m_string_t error;
+    m_string_init(error);
+    app_lock_t* lock = app_lock(data_dir, plat_path_cstr(python), error);
+    // Exits 1 if held, like Python finds it
+    const pid_t pid = fork();
+    if(pid == 0) {
+        bool held = false;
+        _exit(plat_path_lock(python, &held) != NULL ? 0 : held ? 1 : 2);
+    }
+    int status = 0;
+    waitpid(pid, &status, 0);
+    if(lock != NULL) app_unlock(lock);
+    m_string_clear(error);
+    plat_path_free(python);
+    plat_path_free(data_dir);
+    test_temp_dir_free(dir);
+    CHECK(lock != NULL);
+    CHECK(WIFEXITED(status));
+    CHECK_INT(WEXITSTATUS(status), 1);
+}
+
+// Another user's lock file can't be opened, which only skips it
+TEST(lock_python_unopenable) {
+    plat_path_t* dir = test_temp_dir_init();
+    plat_path_t* data_dir = plat_path_dup(dir);
+    plat_path_join(data_dir, "data");
+    plat_path_t* python = plat_path_dup(dir);
+    plat_path_join(python, "python.lock");
+    plat_path_mkdir(python, false);
+    m_string_t error;
+    m_string_init(error);
+    app_lock_t* lock = app_lock(data_dir, plat_path_cstr(python), error);
+    const bool no_error = m_string_empty_p(error);
+    if(lock != NULL) app_unlock(lock);
+    m_string_clear(error);
+    plat_path_free(python);
+    plat_path_free(data_dir);
+    test_temp_dir_free(dir);
+    CHECK(lock != NULL);
+    CHECK(no_error);
 }
 
 TEST(lock_error) {
@@ -1366,7 +1455,7 @@ TEST(lock_error) {
     plat_path_join(data_dir, "data");
     m_string_t error;
     m_string_init(error);
-    plat_path_lock_t* lock = app_lock(data_dir, error);
+    app_lock_t* lock = app_lock(data_dir, NULL, error);
     const bool mentions_dir = strstr(m_string_get_cstr(error), plat_path_cstr(data_dir)) != NULL;
     m_string_clear(error);
     plat_path_free(data_dir);
@@ -1384,7 +1473,7 @@ TEST(lock_error_file) {
     plat_path_mkdir(lock_path, false);
     m_string_t error;
     m_string_init(error);
-    plat_path_lock_t* lock = app_lock(dir, error);
+    app_lock_t* lock = app_lock(dir, NULL, error);
     const bool mentions_lock = strstr(m_string_get_cstr(error), plat_path_cstr(lock_path)) != NULL;
     m_string_clear(error);
     plat_path_free(lock_path);
