@@ -213,6 +213,18 @@ void db_append_column_names(m_string_ptr sql, const db_table_t* table) {
     m_string_strim(sql, ",");
 }
 
+// Text defaults count as the same quoted either way, Python writes them with double quotes
+static bool db_def_equal(const char* a, const char* b) {
+    const size_t a_len = strlen(a);
+    const size_t b_len = strlen(b);
+    const bool a_text = a_len >= 2 && (a[0] == '\'' || a[0] == '"') && a[a_len - 1] == a[0];
+    const bool b_text = b_len >= 2 && (b[0] == '\'' || b[0] == '"') && b[b_len - 1] == b[0];
+    if(a_text && b_text) {
+        return a_len == b_len && memcmp(a + 1, b + 1, a_len - 2) == 0;
+    }
+    return strcasecmp(a, b) == 0;
+}
+
 static void db_append_column_spec(m_string_ptr sql, const db_column_t* column) {
     m_string_cat_printf(sql, "%s %s", column->name, column->type);
     if(column->def) {
@@ -400,7 +412,7 @@ void db_create_table(db_t* db, const db_table_t* table) {
             changed_type = strcasecmp(column->type, found_type) != 0;
         }
         if(column->def != NULL && found_def != NULL) {
-            changed_def = strcasecmp(column->def, found_def) != 0;
+            changed_def = !db_def_equal(column->def, found_def);
         }
         bool changed_primary_key = column->primary_key != (sqlite3_column_int(stmt, 5) != 0);
 

@@ -663,6 +663,50 @@ TEST(migrate_python_db) {
     test_temp_dir_free(dir);
 }
 
+static const char* db_table_sql(sqlite3* conn, const char* table) {
+    static char sql[4096];
+    sql[0] = '\0';
+    sqlite3_stmt* stmt;
+    sqlite3_prepare_v2(conn, "SELECT sql FROM sqlite_master WHERE name = ?", -1, &stmt, NULL);
+    sqlite3_bind_text(stmt, 1, table, -1, SQLITE_STATIC);
+    if(sqlite3_step(stmt) == SQLITE_ROW) {
+        snprintf(sql, sizeof(sql), "%s", (const char*)sqlite3_column_text(stmt, 0));
+    }
+    sqlite3_finalize(stmt);
+    return sql;
+}
+
+// Tables only differing in how Python quotes text defaults are kept, ones with other changes aren't
+TEST(migrate_python_quotes) {
+    plat_path_t* dir = test_temp_dir_init();
+    sqlite3* conn = db_open_raw(dir);
+    sqlite3_db_config(conn, SQLITE_DBCONFIG_DQS_DDL, 1, NULL);
+    sqlite3_db_config(conn, SQLITE_DBCONFIG_DQS_DML, 1, NULL);
+    db_exec_raw(conn, db_python_fixture);
+    sqlite3_close(conn);
+
+    app_t* app = app_init(dir, NULL);
+    CHECK(app != NULL);
+    app_free(app);
+
+    conn = db_open_raw(dir);
+    const bool games_kept = strstr(db_table_sql(conn, "games"), "DEFAULT \"\"") != NULL;
+    const bool labels_kept = strstr(db_table_sql(conn, "labels"), "DEFAULT \"#696969\"") != NULL;
+    const bool cookies_kept = strstr(db_table_sql(conn, "cookies"), "DEFAULT \"\"") != NULL;
+    const bool events_kept = strstr(db_table_sql(conn, "timeline_events"), "DEFAULT \"[]\"") !=
+                             NULL;
+    // The default tab name changed
+    const bool tabs_recreated = strstr(db_table_sql(conn, "tabs"), DB_DEF_TEXT(TAB_DEF_NAME)) !=
+                                NULL;
+    sqlite3_close(conn);
+    test_temp_dir_free(dir);
+    CHECK(games_kept);
+    CHECK(labels_kept);
+    CHECK(cookies_kept);
+    CHECK(events_kept);
+    CHECK(tabs_recreated);
+}
+
 TEST(migrate_columns) {
     plat_path_t* dir = test_temp_dir_init();
     sqlite3* conn = db_open_raw(dir);
