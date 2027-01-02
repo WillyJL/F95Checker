@@ -302,6 +302,16 @@ TEST(selecting_keeps_columns) {
     CHECK_INT(moved, 0);
 }
 
+TEST(column_name) {
+    int32_t len;
+    const char* name = games_list_column_name(GAMES_LIST_COLUMN_DEVELOPER, &len);
+    CHECK_INT(len, (int32_t)strlen("Developer"));
+    CHECK(strncmp(name, "Developer", strlen("Developer")) == 0);
+    name = games_list_column_name(GAMES_LIST_COLUMN_SEPARATOR, &len);
+    CHECK_INT(len, (int32_t)strlen("-----------------------------------"));
+    CHECK(strncmp(name, "-----------------------------------", (size_t)len) == 0);
+}
+
 TEST(python_table_id) {
     // From an imgui.ini the Python version wrote
     CHECK_INT(gui_ini_python_main_frame_id("###game_list"), 0xF661F773);

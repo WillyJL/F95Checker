@@ -39,6 +39,8 @@ typedef struct {
     game_sort_key_t sort_key;
 } games_list_column_info_t;
 extern const games_list_column_info_t games_list_column[];
+// Shown name of the column, without the icon and the id
+const char* games_list_column_name(games_list_column_t col, int32_t* len);
 // Labels of the Python version's columns in its order, their hashes are the column ids
 extern const char* const games_list_python_column_labels[];
 extern const size_t games_list_python_column_labels_count;

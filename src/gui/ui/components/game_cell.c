@@ -206,8 +206,9 @@ static void gui_ui_game_cell_cluster_text(
     }
     m_string_clear(full);
     ImGui_TextDisabled("%s", column->icon);
-    // Labels are the icon, a space and the name
-    ImGui_SetItemTooltip("%s", column->label + strlen(column->icon) + 1);
+    int32_t name_len;
+    const char* name = games_list_column_name(col, &name_len);
+    ImGui_SetItemTooltip("%.*s", name_len, name);
     ImGui_SameLine();
     ImGui_TextUnformatted(text);
     ImGui_SameLineEx(0.0f, config->cluster_pad);

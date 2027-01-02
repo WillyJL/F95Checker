@@ -11,13 +11,13 @@ static const ImGuiTableColumnFlags
                                     ImGuiTableColumnFlags_NoReorder |
                                     ImGuiTableColumnFlags_NoResize | ImGuiTableColumnFlags_NoSort;
 
-// Saved settings find columns by ids hashed from their labels, a renamed one needs its old label
-// after ### to keep them
+// Saved settings find columns by ids hashed from the label after ###, which is the Python
+// version's label so the shown one can change
 const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_MANUAL_SORT] =
         {
             .icon = mdi_cursor_move,
-            .label = mdi_cursor_move " Manual Sort",
+            .label = mdi_cursor_move " Manual Sort###\U000F01BE Manual Sort",
             .header = "##Manual Sort",
             .flags = games_list_ghost_column_flags | ImGuiTableColumnFlags_DefaultHide,
             .ghost = true,
@@ -25,7 +25,7 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_VERSION] =
         {
             .icon = mdi_star_shooting,
-            .label = mdi_star_shooting " Version",
+            .label = mdi_star_shooting " Version###\U000F1741 Version",
             .header = "##Version",
             .flags = games_list_ghost_column_flags,
             .ghost = true,
@@ -33,7 +33,7 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_FINISHED_VERSION] =
         {
             .icon = mdi_flag_checkered,
-            .label = mdi_flag_checkered " Finished Version",
+            .label = mdi_flag_checkered " Finished Version###\U000F023C Finished Version",
             .header = "##Finished Version",
             .flags = games_list_ghost_column_flags | ImGuiTableColumnFlags_DefaultHide,
             .ghost = true,
@@ -41,7 +41,7 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_INSTALLED_VERSION] =
         {
             .icon = mdi_download,
-            .label = mdi_download " Installed Version",
+            .label = mdi_download " Installed Version###\U000F01DA Installed Version",
             .header = "##Installed Version",
             .flags = games_list_ghost_column_flags | ImGuiTableColumnFlags_DefaultHide,
             .ghost = true,
@@ -49,7 +49,8 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_STATUS_AFTER_NAME] =
         {
             .icon = mdi_checkbox_marked_circle,
-            .label = mdi_checkbox_marked_circle " Status (after name)",
+            .label = mdi_checkbox_marked_circle
+            " Status (after name)###\U000F0133 Status (after name)",
             .header = "##Status (after name)",
             .flags = games_list_ghost_column_flags,
             .ghost = true,
@@ -57,7 +58,7 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_SEPARATOR] =
         {
             .icon = "",
-            .label = "-----------------------------------",
+            .label = "-----------------------------------###-----------------------------------",
             .header = "##---------------------------------",
             .flags = games_list_ghost_column_flags | ImGuiTableColumnFlags_NoHide,
             .ghost = true,
@@ -65,14 +66,14 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_PLAY_BUTTON] =
         {
             .icon = mdi_play,
-            .label = mdi_play " Play Button",
+            .label = mdi_play " Play Button###\U000F040A Play Button",
             .header = "##Play Button",
             .flags = ImGuiTableColumnFlags_NoSort | ImGuiTableColumnFlags_NoResize,
         },
     [GAMES_LIST_COLUMN_TYPE] =
         {
             .icon = mdi_book_information_variant,
-            .label = mdi_book_information_variant " Type",
+            .label = mdi_book_information_variant " Type###\U000F106F Type",
             .header = "Type",
             .flags = ImGuiTableColumnFlags_NoResize,
             .sort_key = GAME_SORT_KEY_TYPE,
@@ -80,7 +81,7 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_NAME] =
         {
             .icon = mdi_gamepad_variant,
-            .label = mdi_gamepad_variant " Name",
+            .label = mdi_gamepad_variant " Name###\U000F0297 Name",
             .header = "Name",
             .flags = ImGuiTableColumnFlags_NoHide | ImGuiTableColumnFlags_WidthStretch |
                      ImGuiTableColumnFlags_DefaultSort,
@@ -89,7 +90,7 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_DEVELOPER] =
         {
             .icon = mdi_account,
-            .label = mdi_account " Developer",
+            .label = mdi_account " Developer###\U000F0004 Developer",
             .header = "Developer",
             .flags = ImGuiTableColumnFlags_DefaultHide | ImGuiTableColumnFlags_WidthStretch,
             .sort_key = GAME_SORT_KEY_DEVELOPER,
@@ -97,7 +98,7 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_LAST_UPDATED] =
         {
             .icon = mdi_update,
-            .label = mdi_update " Last Updated",
+            .label = mdi_update " Last Updated###\U000F06B0 Last Updated",
             .header = "Last Updated",
             .flags = ImGuiTableColumnFlags_PreferSortDescending | ImGuiTableColumnFlags_NoResize,
             .sort_key = GAME_SORT_KEY_LAST_UPDATED,
@@ -105,7 +106,7 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_LAST_LAUNCHED] =
         {
             .icon = mdi_play,
-            .label = mdi_play " Last Launched",
+            .label = mdi_play " Last Launched###\U000F040A Last Launched",
             .header = "Last Launched",
             .flags = ImGuiTableColumnFlags_DefaultHide |
                      ImGuiTableColumnFlags_PreferSortDescending | ImGuiTableColumnFlags_NoResize,
@@ -114,7 +115,7 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_ADDED_ON] =
         {
             .icon = mdi_plus,
-            .label = mdi_plus " Added On",
+            .label = mdi_plus " Added On###\U000F0415 Added On",
             .header = "Added On",
             .flags = ImGuiTableColumnFlags_DefaultHide |
                      ImGuiTableColumnFlags_PreferSortDescending | ImGuiTableColumnFlags_NoResize,
@@ -123,7 +124,7 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_FINISHED_CHECKBOX] =
         {
             .icon = mdi_flag_checkered,
-            .label = mdi_flag_checkered " Finished",
+            .label = mdi_flag_checkered " Finished###\U000F023C Finished",
             .header = mdi_flag_checkered,
             .flags = ImGuiTableColumnFlags_NoResize,
             .sort_key = GAME_SORT_KEY_FINISHED,
@@ -131,7 +132,7 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_INSTALLED_CHECKBOX] =
         {
             .icon = mdi_download,
-            .label = mdi_download " Installed",
+            .label = mdi_download " Installed###\U000F01DA Installed",
             .header = mdi_download,
             .flags = ImGuiTableColumnFlags_NoResize,
             .sort_key = GAME_SORT_KEY_INSTALLED,
@@ -139,7 +140,7 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_RATING] =
         {
             .icon = mdi_star,
-            .label = mdi_star " Rating",
+            .label = mdi_star " Rating###\U000F04CE Rating",
             .header = "Rating",
             .flags = ImGuiTableColumnFlags_DefaultHide |
                      ImGuiTableColumnFlags_PreferSortDescending | ImGuiTableColumnFlags_NoResize,
@@ -148,7 +149,7 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_NOTES] =
         {
             .icon = mdi_draw_pen,
-            .label = mdi_draw_pen " Notes",
+            .label = mdi_draw_pen " Notes###\U000F19B9 Notes",
             .header = "Notes",
             .flags = ImGuiTableColumnFlags_DefaultHide | ImGuiTableColumnFlags_WidthStretch,
             .sort_key = GAME_SORT_KEY_NOTES,
@@ -156,14 +157,14 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_OPEN_THREAD_BUTTON] =
         {
             .icon = mdi_open_in_new,
-            .label = mdi_open_in_new " Open Thread",
+            .label = mdi_open_in_new " Open Thread###\U000F03CC Open Thread",
             .header = "##Open Thread",
             .flags = ImGuiTableColumnFlags_NoSort | ImGuiTableColumnFlags_NoResize,
         },
     [GAMES_LIST_COLUMN_COPY_LINK_BUTTON] =
         {
             .icon = mdi_content_copy,
-            .label = mdi_content_copy " Copy Link",
+            .label = mdi_content_copy " Copy Link###\U000F018F Copy Link",
             .header = "##Copy Link",
             .flags = ImGuiTableColumnFlags_DefaultHide | ImGuiTableColumnFlags_NoSort |
                      ImGuiTableColumnFlags_NoResize,
@@ -171,7 +172,7 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_OPEN_FOLDER_BUTTON] =
         {
             .icon = mdi_folder_open_outline,
-            .label = mdi_folder_open_outline " Open Folder",
+            .label = mdi_folder_open_outline " Open Folder###\U000F0DCF Open Folder",
             .header = "##Open Folder",
             .flags = ImGuiTableColumnFlags_DefaultHide | ImGuiTableColumnFlags_NoSort |
                      ImGuiTableColumnFlags_NoResize,
@@ -179,7 +180,8 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_STATUS_OWN_COLUMN] =
         {
             .icon = mdi_checkbox_marked_circle,
-            .label = mdi_checkbox_marked_circle " Status (own column)",
+            .label = mdi_checkbox_marked_circle
+            " Status (own column)###\U000F0133 Status (own column)",
             .header = "##Status (own column)",
             .flags = ImGuiTableColumnFlags_DefaultHide | ImGuiTableColumnFlags_NoResize,
             .sort_key = GAME_SORT_KEY_STATUS,
@@ -187,7 +189,7 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_SCORE] =
         {
             .icon = mdi_message_star,
-            .label = mdi_message_star " Forum Score",
+            .label = mdi_message_star " Forum Score###\U000F069A Forum Score",
             .header = mdi_message_star,
             .flags = ImGuiTableColumnFlags_DefaultHide |
                      ImGuiTableColumnFlags_PreferSortDescending | ImGuiTableColumnFlags_NoResize,
@@ -196,7 +198,7 @@ const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_PLAYTIME] =
         {
             .icon = mdi_timer_play_outline,
-            .label = mdi_timer_play_outline " Playtime",
+            .label = mdi_timer_play_outline " Playtime###\U000F1AE1 Playtime",
             .header = mdi_timer_play_outline,
             .flags = ImGuiTableColumnFlags_DefaultHide |
                      ImGuiTableColumnFlags_PreferSortDescending | ImGuiTableColumnFlags_NoResize,
@@ -205,30 +207,39 @@ const games_list_column_info_t games_list_column[] = {
 };
 
 const char* const games_list_python_column_labels[] = {
-    mdi_cursor_move " Manual Sort",
-    mdi_star_shooting " Version",
-    mdi_flag_checkered " Finished Version",
-    mdi_download " Installed Version",
-    mdi_checkbox_marked_circle " Status (after name)",
+    "\U000F01BE Manual Sort",
+    "\U000F1741 Version",
+    "\U000F023C Finished Version",
+    "\U000F01DA Installed Version",
+    "\U000F0133 Status (after name)",
     "-----------------------------------",
-    mdi_play " Play Button",
-    mdi_book_information_variant " Type",
-    mdi_gamepad_variant " Name",
-    mdi_account " Developer",
-    mdi_update " Last Updated",
-    mdi_play " Last Launched",
-    mdi_plus " Added On",
-    mdi_flag_checkered " Finished",
-    mdi_download " Installed",
-    mdi_star " Rating",
-    mdi_draw_pen " Notes",
-    mdi_open_in_new " Open Thread",
-    mdi_content_copy " Copy Link",
-    mdi_folder_open_outline " Open Folder",
-    mdi_checkbox_marked_circle " Status (own column)",
-    mdi_message_star " Forum Score",
-    mdi_timer_play_outline " Playtime",
+    "\U000F040A Play Button",
+    "\U000F106F Type",
+    "\U000F0297 Name",
+    "\U000F0004 Developer",
+    "\U000F06B0 Last Updated",
+    "\U000F040A Last Launched",
+    "\U000F0415 Added On",
+    "\U000F023C Finished",
+    "\U000F01DA Installed",
+    "\U000F04CE Rating",
+    "\U000F19B9 Notes",
+    "\U000F03CC Open Thread",
+    "\U000F018F Copy Link",
+    "\U000F0DCF Open Folder",
+    "\U000F0133 Status (own column)",
+    "\U000F069A Forum Score",
+    "\U000F1AE1 Playtime",
 };
+const char* games_list_column_name(games_list_column_t col, int32_t* len) {
+    const games_list_column_info_t* column = &games_list_column[col];
+    // Labels are the icon, a space and the name
+    const char* name = column->label + strlen(column->icon) + (column->icon[0] != '\0' ? 1 : 0);
+    const char* id = strstr(name, "###");
+    *len = (int32_t)(id != NULL ? (size_t)(id - name) : strlen(name));
+    return name;
+}
+
 const size_t games_list_python_column_labels_count = ARRAY_LEN(games_list_python_column_labels);
 
 bool games_list_import_python_settings(ImGuiID python_id, ImGuiID id) {
