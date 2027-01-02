@@ -84,7 +84,8 @@ void game_playtime_format(float64_t playtime, char* buf, size_t size);
 M_DICT_OA_DEF2(game_ptr_dict, game_id_t, game_ptr)
 #define M_OPL_game_ptr_dict_t() M_DICT_OPLIST(game_ptr_dict, M_OPL_game_id_t(), M_OPL_game_ptr())
 
-M_ARRAY_DEF(game_ptr_array, game_ptr, M_OPL_game_ptr()) // FIXME: huh
+// The sort M*LIB adds with CMP swaps elements with memcpy() of sizeof(element), here the pointer
+M_ARRAY_DEF(game_ptr_array, game_ptr, M_OPL_game_ptr()) // NOLINT(bugprone-sizeof-expression)
 #define M_OPL_game_ptr_array_t() M_ARRAY_OPLIST(game_ptr_array, M_OPL_game_ptr())
 
 M_DICT_OA_DEF2(game_index, tab_id_t, game_ptr_array_t)
