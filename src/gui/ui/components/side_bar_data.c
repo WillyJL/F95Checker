@@ -282,7 +282,7 @@ static const side_bar_row_t rows[] = {
     SIDE_BAR_GROUP("Clear"),
     {
         .type = SIDE_BAR_ROW_BUTTON,
-        .label = "Cookies:",
+        .label = "F95zone Cookies:",
         .tooltip = "Logs out of F95zone.",
         .button = "Clear",
         .action = gui_ui_side_bar_clear_cookies_confirm,
@@ -290,6 +290,7 @@ static const side_bar_row_t rows[] = {
     {
         .type = SIDE_BAR_ROW_BUTTON,
         .label = "RPDL session:",
+        .tooltip = "Logs out of RPDL.",
         .button = "Clear",
         .action = gui_ui_side_bar_clear_rpdl_confirm,
     },
