@@ -267,7 +267,11 @@ bool games_list_import_python_settings(ImGuiID python_id, ImGuiID id) {
         settings_columns[i].ID = ImHashStr(games_list_python_column_labels[i]);
     }
     ImGui_MarkIniSettingsDirty();
-    PLAT_LOG_I(PFX, "Imported game list columns from the Python version");
+    PLAT_LOG_I(
+        PFX,
+        "Imported game list columns from the Python version (0x%08X -> 0x%08X)",
+        python_id,
+        id);
     return true;
 }
 
