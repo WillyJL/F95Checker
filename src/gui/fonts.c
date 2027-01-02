@@ -22,9 +22,6 @@ static const uint8_t gui_fonts_notosans_regular_ttf[] = {
 static const uint8_t gui_fonts_jetbrainsmono_regular_ttf[] = {
 #embed "../../resources/fonts/JetBrainsMono-Regular.1ss02-0calt.2.304.ttf"
 };
-static const uint8_t gui_fonts_custom_mixin_ttf[] = {
-#embed "../../resources/fonts/custom-mixin.ttf"
-};
 
 // Default ignorable codepoints (Unicode DerivedCoreProperties.txt), drawn as nothing instead of the
 // fallback character. Without text shaping the variation selectors and zero width joiners in emoji
@@ -429,7 +426,6 @@ void gui_fonts_load(gui_t* gui) {
     gui->fonts.base = gui_fonts_add(gui, karla_regular, 18.0f, GUI_FONTS_TEXT);
     gui_fonts_invisible(gui, 18.0f);
     gui_fonts_merge(gui, 18.0f, 18.0f);
-    gui_fonts_add(gui, custom_mixin, 18.0f, .MergeMode = true);
     gui_fonts_fallbacks(gui, SYSFONT_WEIGHT_REGULAR, 18.0f);
 
     gui->fonts.bold = gui_fonts_add(gui, karla_bold, 22.0f, GUI_FONTS_TEXT);
