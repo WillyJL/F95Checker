@@ -110,20 +110,19 @@ static bool game_index_fill_array(
     game_ptr_array_ptr manual_sort_list) {
     bool changed = false;
     if(manual_sort_list != NULL) {
+        game_id_set_t listed;
+        game_id_set_init(listed);
+        for each(game_ptr*, game, game_ptr_array_t, manual_sort_list) {
+            game_id_set_push(listed, (*game)->id);
+        }
         for each(const game_ptr_dict_itref_t*, pair, game_ptr_dict_t, games) {
-            bool found = false;
-            for each(game_ptr*, game, game_ptr_array_t, manual_sort_list) {
-                if(*game == pair->value) {
-                    found = true;
-                    break;
-                }
-            }
-            if(!found) {
+            if(!game_id_set_get(listed, pair->key)) {
                 PLAT_LOG_T(PFX, "Adding game %d to manual sort list", pair->key);
                 game_ptr_array_push_back(manual_sort_list, pair->value);
                 changed = true;
             }
         }
+        game_id_set_clear(listed);
         game_ptr_array_set(game_array, manual_sort_list);
     } else {
         game_ptr_array_reset(game_array);
