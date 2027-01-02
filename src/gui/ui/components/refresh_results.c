@@ -46,6 +46,7 @@ static void gui_ui_updates_change(const char* label, const char* old_value, cons
     ImGui_Spacing();
     ImGui_TextDisabled("%s: ", label);
     ImGui_SameLine();
+    // FIXME: recheck this behavior
     // HACK: wrap the whole line, but with the arrow dimmed. Draws it all dimmed, then over it in
     // the normal color with an em space in place of the arrow. It's the only whitespace that
     // wraps like a solid character, so the arrow keeps its space.

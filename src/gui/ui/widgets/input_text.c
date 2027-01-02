@@ -78,7 +78,6 @@ bool gui_ui_input_text_ex(
     if(clear_button) {
         ImGui_SetNextItemAllowOverlap();
     }
-    // FIXME: add right click actions and icon support
     bool changed = ImGui_InputTextWithHintEx(
         label,
         hint,

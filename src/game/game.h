@@ -18,7 +18,6 @@ M_ARRAY_DEF(game_id_array, game_id_t)
 #define M_OPL_game_id_array_t() M_ARRAY_OPLIST(game_id_array, M_OPL_game_id_t())
 
 typedef struct {
-    // FIXME: update from python version
     game_id_t id;
     bool custom;
     m_string_t name;
@@ -56,9 +55,6 @@ typedef struct {
     uint32_t reviews_total;
     game_review_list_t reviews;
     game_timeline_event_list_t timeline_events;
-
-    // bool = False selected;
-    // "imagehelper.ImageHelper" = None image;
 
     // Not saved, from the last game_exe_validate()
     m_bitset_t executables_valids;

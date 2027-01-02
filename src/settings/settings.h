@@ -19,7 +19,6 @@
 #define SETTINGS_DEF_STYLE_TEXT_DIM ("#808080")
 
 typedef struct {
-    // FIXME: update from python version
     anim_compress_t anim_compress_covers;
     anim_compress_t anim_compress_previews;
     bool app_beta_updates;
