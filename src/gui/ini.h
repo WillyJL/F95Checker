@@ -14,3 +14,6 @@ bool gui_ini_get_int(const m_string_t ini, const char* key, int32_t* number);
 // Replaces it if it's already there
 void gui_ini_add_point(m_string_t ini, const char* key, SDL_Point point);
 void gui_ini_add_int(m_string_t ini, const char* key, int32_t number);
+
+// Id that the Python version's older Dear ImGui gives to an item named name in its main frame
+ImGuiID gui_ini_python_main_frame_id(const char* name);

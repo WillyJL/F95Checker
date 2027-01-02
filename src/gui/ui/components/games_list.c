@@ -2,6 +2,8 @@
 
 #include "_games_list.h"
 
+#include "../../ini.h"
+
 #include <dcimgui/dcimgui_internal.h>
 
 static const ImGuiTableColumnFlags
@@ -9,6 +11,8 @@ static const ImGuiTableColumnFlags
                                     ImGuiTableColumnFlags_NoReorder |
                                     ImGuiTableColumnFlags_NoResize | ImGuiTableColumnFlags_NoSort;
 
+// Saved settings find columns by ids hashed from their labels, a renamed one needs its old label
+// after ### to keep them
 const games_list_column_info_t games_list_column[] = {
     [GAMES_LIST_COLUMN_MANUAL_SORT] =
         {
@@ -200,6 +204,62 @@ const games_list_column_info_t games_list_column[] = {
         },
 };
 
+const char* const games_list_python_column_labels[] = {
+    mdi_cursor_move " Manual Sort",
+    mdi_star_shooting " Version",
+    mdi_flag_checkered " Finished Version",
+    mdi_download " Installed Version",
+    mdi_checkbox_marked_circle " Status (after name)",
+    "-----------------------------------",
+    mdi_play " Play Button",
+    mdi_book_information_variant " Type",
+    mdi_gamepad_variant " Name",
+    mdi_account " Developer",
+    mdi_update " Last Updated",
+    mdi_play " Last Launched",
+    mdi_plus " Added On",
+    mdi_flag_checkered " Finished",
+    mdi_download " Installed",
+    mdi_star " Rating",
+    mdi_draw_pen " Notes",
+    mdi_open_in_new " Open Thread",
+    mdi_content_copy " Copy Link",
+    mdi_folder_open_outline " Open Folder",
+    mdi_checkbox_marked_circle " Status (own column)",
+    mdi_message_star " Forum Score",
+    mdi_timer_play_outline " Playtime",
+};
+const size_t games_list_python_column_labels_count = ARRAY_LEN(games_list_python_column_labels);
+
+bool games_list_import_python_settings(ImGuiID python_id, ImGuiID id) {
+    if(ImGui_TableSettingsFindByID(id) != NULL) return false;
+    const ImGuiTableSettings* python = ImGui_TableSettingsFindByID(python_id);
+    if(python == NULL ||
+       python->ColumnsCount != (ImGuiTableColumnIdx)games_list_python_column_labels_count) {
+        return false;
+    }
+
+    // Creating settings can move the others
+    const ImGuiTableSettings header = *python;
+    ImGuiTableColumnSettings columns[ARRAY_LEN(games_list_python_column_labels)];
+    memcpy(
+        columns,
+        ImGuiTableSettings_GetColumnSettings((ImGuiTableSettings*)python),
+        sizeof(columns));
+
+    ImGuiTableSettings* settings = ImGui_TableSettingsCreate(id, header.ColumnsCount);
+    settings->SaveFlags = header.SaveFlags;
+    settings->RefScale = header.RefScale;
+    ImGuiTableColumnSettings* settings_columns = ImGuiTableSettings_GetColumnSettings(settings);
+    for(size_t i = 0; i < games_list_python_column_labels_count; i++) {
+        settings_columns[i] = columns[i];
+        settings_columns[i].ID = ImHashStr(games_list_python_column_labels[i]);
+    }
+    ImGui_MarkIniSettingsDirty();
+    PLAT_LOG_I(PFX, "Imported game list columns from the Python version");
+    return true;
+}
+
 static void gui_ui_games_list_tick_index(gui_t* gui, ImGuiTableSortSpecs* sort_specs) {
     const bool is_manual_sort = gui->ui_state.columns_enabled[GAMES_LIST_COLUMN_MANUAL_SORT];
     if(gui->ui_state.prev_manual_sort != is_manual_sort) {
@@ -277,6 +337,12 @@ static bool gui_ui_games_list_begin(
     float32_t table_offset = ghost_column_size * gui->ui_state.ghost_columns_enabled_count;
     ImGui_SetCursorPosX(ImGui_GetCursorPosX() - table_offset);
 
+    const ImGuiID id = ImGui_GetID(m_string_get_cstr(table_id));
+    if(ImGui_TableFindByID(id) == NULL) {
+        games_list_import_python_settings(
+            gui_ini_python_main_frame_id(m_string_get_cstr(table_id)),
+            id);
+    }
     bool ret = ImGui_BeginTableEx(
         m_string_get_cstr(table_id),
         _GAMES_LIST_COLUMN_MAX,

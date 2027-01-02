@@ -1,6 +1,7 @@
 #define TEST_SUITE "games_list"
 #include "gui_env.h"
 
+#include "gui/ini.h"
 #include "gui/ui/components/_games_list.h"
 
 #include <dcimgui/dcimgui_internal.h>
@@ -299,4 +300,158 @@ TEST(selecting_keeps_columns) {
 
     gui_env_free(&env);
     CHECK_INT(moved, 0);
+}
+
+TEST(python_table_id) {
+    // From an imgui.ini the Python version wrote
+    CHECK_INT(gui_ini_python_main_frame_id("###game_list"), 0xF661F773);
+}
+
+TEST(python_column_ids) {
+    // Every column of the Python version is still here, wherever it is in the order
+    for(size_t i = 0; i < games_list_python_column_labels_count; i++) {
+        const ImGuiID id = ImHashStr(games_list_python_column_labels[i]);
+        int32_t found = 0;
+        for(games_list_column_t col = 0; col < _GAMES_LIST_COLUMN_MAX; col++) {
+            if(ImHashStr(games_list_column[col].label) == id) found++;
+        }
+        CHECK_INT(found, 1);
+    }
+    // A label with the old one after ### keeps the id
+    CHECK_INT(
+        ImHashStr("Renamed###" mdi_account " Developer"),
+        ImHashStr(mdi_account " Developer"));
+}
+
+// Like the Python version writes it, with Developer shown before Name and sorted by Name
+// descending
+static void python_table_ini(m_string_t ini, ImGuiID id) {
+    m_string_printf(ini, "[Table][0x%08X,%d]\nRefScale=20\n", id, _GAMES_LIST_COLUMN_MAX);
+    for(games_list_column_t col = 0; col < _GAMES_LIST_COLUMN_MAX; col++) {
+        const bool stretch = col == GAMES_LIST_COLUMN_NAME;
+        const bool visible = col == GAMES_LIST_COLUMN_DEVELOPER ||
+                             !(games_list_column[col].flags & ImGuiTableColumnFlags_DefaultHide);
+        const int32_t order = col == GAMES_LIST_COLUMN_NAME      ? GAMES_LIST_COLUMN_DEVELOPER :
+                              col == GAMES_LIST_COLUMN_DEVELOPER ? GAMES_LIST_COLUMN_NAME :
+                                                                   (int32_t)col;
+        m_string_cat_printf(
+            ini,
+            "Column %-2d %s Visible=%d Order=%d%s\n",
+            col,
+            stretch ? "Weight=1.0000" : "Width=-1",
+            visible,
+            order,
+            col == GAMES_LIST_COLUMN_NAME ? " Sort=0^" : "");
+    }
+    m_string_cat_cstr(ini, "\n");
+}
+
+static void python_env_init(gui_env_t* env, const char* ini) {
+    gui_env_init(env, list_env_draw);
+    ImGui_LoadIniSettingsFromMemory(ini, 0);
+    gui_env_frames(env, 3);
+}
+
+static const ImGuiTable* python_env_table(void) {
+    return &ImGui_GetCurrentContext()->Tables.Buf.Data[0];
+}
+
+TEST(python_columns_imported) {
+    m_string_t ini;
+    m_string_init(ini);
+    python_table_ini(ini, gui_ini_python_main_frame_id("###game_list"));
+    gui_env_t env;
+    python_env_init(&env, m_string_get_cstr(ini));
+
+    const ImGuiTable* table = python_env_table();
+    const ImGuiTableColumn* columns = table->Columns.Data;
+    const bool developer_shown = env.gui.ui_state.columns_enabled[GAMES_LIST_COLUMN_DEVELOPER];
+    const int32_t developer_order = columns[GAMES_LIST_COLUMN_DEVELOPER].DisplayOrder;
+    const int32_t name_order = columns[GAMES_LIST_COLUMN_NAME].DisplayOrder;
+    const int32_t name_sort = columns[GAMES_LIST_COLUMN_NAME].SortDirection;
+
+    // Python's stays for it to keep using
+    m_string_t python_header;
+    m_string_init_printf(
+        python_header,
+        "[Table][0x%08X,%d]\n",
+        gui_ini_python_main_frame_id("###game_list"),
+        _GAMES_LIST_COLUMN_MAX);
+    const bool python_kept = strstr(
+                                 ImGui_SaveIniSettingsToMemory(NULL),
+                                 m_string_get_cstr(python_header)) != NULL;
+
+    gui_env_free(&env);
+    m_string_clear(python_header);
+    m_string_clear(ini);
+    CHECK(developer_shown);
+    CHECK_INT(developer_order, GAMES_LIST_COLUMN_NAME);
+    CHECK_INT(name_order, GAMES_LIST_COLUMN_DEVELOPER);
+    CHECK_INT(name_sort, ImGuiSortDirection_Descending);
+    CHECK(python_kept);
+}
+
+TEST(python_columns_copied_with_ids) {
+    m_string_t ini;
+    m_string_init(ini);
+    python_table_ini(ini, 0x1111);
+    gui_env_t env;
+    gui_env_init(&env, list_env_draw);
+    ImGui_LoadIniSettingsFromMemory(m_string_get_cstr(ini), 0);
+
+    const bool imported = games_list_import_python_settings(0x1111, 0x2222);
+    const bool imported_again = games_list_import_python_settings(0x1111, 0x2222);
+    const bool missing = games_list_import_python_settings(0x3333, 0x4444);
+    // So they still match if the columns here move
+    ImGuiTableSettings* settings = ImGui_TableSettingsFindByID(0x2222);
+    int32_t ids_matching = 0;
+    for(size_t i = 0; i < games_list_python_column_labels_count; i++) {
+        const ImGuiTableColumnSettings* column = &ImGuiTableSettings_GetColumnSettings(
+            settings)[i];
+        if(column->ID == ImHashStr(games_list_python_column_labels[i])) ids_matching++;
+    }
+    const int32_t name_sort = ImGuiTableSettings_GetColumnSettings(
+                                  settings)[GAMES_LIST_COLUMN_NAME]
+                                  .SortDirection;
+
+    gui_env_free(&env);
+    m_string_clear(ini);
+    CHECK(imported);
+    CHECK(!imported_again);
+    CHECK(!missing);
+    CHECK_INT(ids_matching, (int32_t)games_list_python_column_labels_count);
+    CHECK_INT(name_sort, ImGuiSortDirection_Descending);
+}
+
+TEST(python_columns_imported_independent_tab_views) {
+    m_string_t ini;
+    m_string_init(ini);
+    python_table_ini(ini, gui_ini_python_main_frame_id("###game_list-1"));
+    gui_env_t env;
+    gui_env_init(&env, list_env_draw);
+    env.app->settings->independent_tab_views = true;
+    ImGui_LoadIniSettingsFromMemory(m_string_get_cstr(ini), 0);
+    gui_env_frames(&env, 3);
+    const bool developer_shown = env.gui.ui_state.columns_enabled[GAMES_LIST_COLUMN_DEVELOPER];
+    gui_env_free(&env);
+    m_string_clear(ini);
+    CHECK(developer_shown);
+}
+
+TEST(python_columns_not_over_own) {
+    // The id this table gets here
+    gui_env_t env;
+    python_env_init(&env, "");
+    const ImGuiID id = python_env_table()->ID;
+    gui_env_free(&env);
+
+    m_string_t ini;
+    m_string_init(ini);
+    python_table_ini(ini, gui_ini_python_main_frame_id("###game_list"));
+    m_string_cat_printf(ini, "[Table][0x%08X,%d]\n\n", id, _GAMES_LIST_COLUMN_MAX);
+    python_env_init(&env, m_string_get_cstr(ini));
+    const bool developer_shown = env.gui.ui_state.columns_enabled[GAMES_LIST_COLUMN_DEVELOPER];
+    gui_env_free(&env);
+    m_string_clear(ini);
+    CHECK(!developer_shown);
 }

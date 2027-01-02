@@ -39,6 +39,13 @@ typedef struct {
     game_sort_key_t sort_key;
 } games_list_column_info_t;
 extern const games_list_column_info_t games_list_column[];
+// Labels of the Python version's columns in its order, their hashes are the column ids
+extern const char* const games_list_python_column_labels[];
+extern const size_t games_list_python_column_labels_count;
+// The Python version saved column settings under an id from an older Dear ImGui and without
+// column ids, so they only match by position. Copies them to id with the ids of Python's columns
+// if it has none yet, and leaves Python's for it to keep using.
+bool games_list_import_python_settings(ImGuiID python_id, ImGuiID id);
 plat_static_assert(
     ARRAY_LEN(((gui_t*)0)->ui_state.columns_enabled) == _GAMES_LIST_COLUMN_MAX,
     "Update the column count too, would you kindly?");

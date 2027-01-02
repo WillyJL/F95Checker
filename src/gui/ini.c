@@ -113,3 +113,31 @@ void gui_ini_add_int(m_string_t ini, const char* key, int32_t number) {
     snprintf(value, sizeof(value), "%" PRId32, number);
     gui_ini_add_line(ini, key, value);
 }
+
+// Dear ImGui before 1.91.6 used the usual CRC32 table instead of CRC32C, and before 1.92.6 it
+// kept hashing the "###" after resetting to the seed
+static ImGuiID gui_ini_python_hash(const char* str, ImGuiID seed) {
+    const uint32_t start = ~seed;
+    uint32_t crc = start;
+    for(const char* c = str; *c != '\0'; c++) {
+        if(c[0] == '#' && c[1] == '#' && c[2] == '#') {
+            crc = start;
+        }
+        crc ^= (uint8_t)*c;
+        for(int32_t bit = 0; bit < 8; bit++) {
+            crc = (crc >> 1) ^ ((crc & 1) != 0 ? 0xEDB88320 : 0);
+        }
+    }
+    return ~crc;
+}
+
+ImGuiID gui_ini_python_main_frame_id(const char* name) {
+    const ImGuiID window_id = gui_ini_python_hash("F95Checker", 0);
+    char child[64];
+    snprintf(
+        child,
+        sizeof(child),
+        "F95Checker/###main_frame_%08X",
+        gui_ini_python_hash("###main_frame", window_id));
+    return gui_ini_python_hash(name, gui_ini_python_hash(child, 0));
+}
