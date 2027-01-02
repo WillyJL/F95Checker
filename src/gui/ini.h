@@ -2,7 +2,7 @@
 
 #include "gui.h"
 
-#define GUI_INI_FILE_NAME "temp.imgui.ini" // TODO: change when its ready, together with the db
+#define GUI_INI_FILE_NAME "imgui.ini"
 
 // Text is empty if there is no usable file
 void gui_ini_read(gui_t* gui, m_string_t ini);

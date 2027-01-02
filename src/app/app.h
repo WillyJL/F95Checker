@@ -19,7 +19,7 @@
 #include "webview/webview.h"
 #include "wine/wine.h"
 
-#define APP_IMAGES_DIR_NAME "temp.images" // TODO: change when its ready, together with the db
+#define APP_IMAGES_DIR_NAME "images"
 #define APP_LOCK_NAME       "instance.lock"
 // Python's lock, one per machine. Also taken so neither version runs while the other uses the db.
 #if PLAT_OS == PLAT_OS_WINDOWS

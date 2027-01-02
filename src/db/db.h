@@ -10,7 +10,7 @@
 #include "types/label.h"
 #include "types/tab.h"
 
-#define DB_FILE_NAME "temp.sqlite3" // TODO: change when its ready
+#define DB_FILE_NAME "db.sqlite3"
 
 typedef struct db_t db_t;
 
