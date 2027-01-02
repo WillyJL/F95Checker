@@ -4,6 +4,8 @@
 #include "gui/notify.h"
 #include "notify/_notify.h"
 
+#include <icons/icons.h>
+
 #include <SDL3_image/SDL_image.h>
 #include <signal.h>
 #include <stdatomic.h>
@@ -493,6 +495,19 @@ TEST(banner_sent) {
     }
     int32_t width = 0, height = 0;
     const bool green = notify_banner_green(plat_path_cstr(banner), &width, &height);
+    // The embedded icon.png, written as is
+    plat_path_t* icon = plat_path_dup(dir);
+    plat_path_join(icon, "f95checker-icon.png");
+    m_bstring_t icon_bytes;
+    m_bstring_init(icon_bytes);
+    const bool icon_read = plat_path_read_bytes(icon, icon_bytes);
+    const bool icon_same = icon_read && m_bstring_size(icon_bytes) == icon_icon_png_size &&
+                           memcmp(
+                               m_bstring_view(icon_bytes, 0, icon_icon_png_size),
+                               icon_icon_png,
+                               icon_icon_png_size) == 0;
+    m_bstring_clear(icon_bytes);
+    plat_path_free(icon);
     m_string_t hint;
     m_string_init_printf(hint, "['image-path' ['%s' ] ]", plat_path_cstr(banner));
     const size_t with_banner = notify_count(m_string_get_cstr(recorded), m_string_get_cstr(hint));
@@ -518,6 +533,7 @@ TEST(banner_sent) {
     CHECK_INT(images, 1);
     CHECK(green);
     CHECK_INT(width, 20);
+    CHECK(icon_same);
 }
 
 typedef struct {
