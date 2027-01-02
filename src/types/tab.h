@@ -1,7 +1,7 @@
 #pragma once
 
 #include <dcimgui/dcimgui.h>
-#include <fonts/mdi.h>
+#include <mdi/mdi.h>
 #include <plat/plat.h>
 
 #define TAB_ID_NULL (-1)

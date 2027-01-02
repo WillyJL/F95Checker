@@ -1,7 +1,6 @@
 #include "_app.h"
 
-#include <fonts/fonts.h>
-#include <fonts/mdi.h>
+#include <mdi/mdi.h>
 
 #define PFX "Rpc"
 
@@ -132,8 +131,8 @@ static void app_rpc_handle(void* ctx, rpc_request_t* request) {
         } else if(strcmp(path, "/assets/mdi-webfont.ttf") == 0) {
             request->content_type = "font/ttf";
             request->cache_control = "public, max-age=3600";
-            request->static_response = font_materialdesignicons_webfont_data;
-            request->static_response_size = font_materialdesignicons_webfont_size;
+            request->static_response = mdi_font_data;
+            request->static_response_size = mdi_font_size;
         } else {
             request->status = 404;
         }

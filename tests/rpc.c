@@ -4,8 +4,6 @@
 #include "app/app.h"
 #include "rpc/rpc.h"
 
-#include <fonts/fonts.h>
-
 #include <stdatomic.h>
 
 typedef struct {
@@ -358,7 +356,7 @@ TEST(app_settings) {
 
     request(f.port, "GET /assets/mdi-webfont.ttf HTTP/1.1\r\n\r\n", response);
     m_string_t length;
-    m_string_init_printf(length, "Content-Length: %u\r\n", font_materialdesignicons_webfont_size);
+    m_string_init_printf(length, "Content-Length: %zu\r\n", mdi_font_size);
     const bool font = has(response, "Content-Type: font/ttf\r\n") &&
                       has(response, "Cache-Control: public, max-age=3600\r\n") &&
                       has(response, m_string_get_cstr(length));

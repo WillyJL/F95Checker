@@ -104,6 +104,21 @@ static sysfont_fallbacks_t fonts_test_fallbacks(sysfont_weight_t weight) {
     return fallbacks;
 }
 
+// The embedded fonts are read in place, not copied for every size they're added at
+TEST(embedded_not_copied) {
+    fonts_env_t env;
+    fonts_env_init(&env, NULL);
+    const ImVector_ImFontConfig* sources = &env.gui.io->Fonts->Sources;
+    const int32_t count = sources->Size;
+    int32_t owned = 0;
+    for(int32_t i = 0; i < count; i++) {
+        owned += sources->Data[i].FontDataOwnedByAtlas;
+    }
+    fonts_env_free(&env);
+    CHECK(count > 0);
+    CHECK_INT(owned, 0);
+}
+
 TEST(fallbacks_by_weight) {
     for(sysfont_weight_t weight = 0; weight < _SYSFONT_WEIGHT_COUNT; weight++) {
         sysfont_fallbacks_t fallbacks = fonts_test_fallbacks(weight);

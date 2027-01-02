@@ -1,6 +1,6 @@
 #include "types.h"
 
-#include <fonts/mdi.h>
+#include <mdi/mdi.h>
 
 const display_mode_info_t display_mode[] = {
     [DISPLAY_MODE_LIST] = {.icon = mdi_view_agenda_outline},

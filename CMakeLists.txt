@@ -213,9 +213,9 @@ add_subdirectory(lib/dcimgui EXCLUDE_FROM_ALL)
 target_link_libraries(dcimgui freetype plat SDL3-static)
 target_link_libraries(${CORE} dcimgui)
 
-# Fonts (generate embedded C sources)
-add_subdirectory(lib/fonts EXCLUDE_FROM_ALL)
-target_link_libraries(${CORE} fonts)
+# MaterialDesignIcons font and name mapping (generated from the font)
+add_subdirectory(lib/mdi EXCLUDE_FROM_ALL)
+target_link_libraries(${CORE} mdi)
 
 # json-c
 add_subdirectory(lib/json-c EXCLUDE_FROM_ALL)

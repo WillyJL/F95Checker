@@ -2,13 +2,29 @@
 
 #include <dcimgui/dcimgui_freetype.h>
 #include <dcimgui/dcimgui_internal.h>
-#include <fonts/fonts.h>
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include FT_TRUETYPE_TABLES_H
 #include FT_TRUETYPE_TAGS_H
 
 #define PFX "Gui"
+
+// Used in place by the atlas, without a copy per size
+static const uint8_t gui_fonts_karla_regular_ttf[] = {
+#embed "../../resources/fonts/Karla-Regular.27.09.2023.ttf"
+};
+static const uint8_t gui_fonts_karla_bold_ttf[] = {
+#embed "../../resources/fonts/Karla-Bold.27.09.2023.ttf"
+};
+static const uint8_t gui_fonts_notosans_regular_ttf[] = {
+#embed "../../resources/fonts/NotoSans-Regular.27.02.2014.ttf"
+};
+static const uint8_t gui_fonts_jetbrainsmono_regular_ttf[] = {
+#embed "../../resources/fonts/JetBrainsMono-Regular.1ss02-0calt.2.304.ttf"
+};
+static const uint8_t gui_fonts_custom_mixin_ttf[] = {
+#embed "../../resources/fonts/custom-mixin.ttf"
+};
 
 // Default ignorable codepoints (Unicode DerivedCoreProperties.txt), drawn as nothing instead of the
 // fallback character. Without text shaping the variation selectors and zero width joiners in emoji
@@ -49,13 +65,13 @@ static const ImWchar gui_fonts_ignorable[] = {
 
 // Glyphs are rasterized when first used, at the size and pixel density they are drawn with. The
 // size here is what ImGui_PushFont() uses, and what merged fonts are scaled relative to.
-#define gui_fonts_add(gui, font_name, size, ...) \
-    ImFontAtlas_AddFontFromMemoryCompressedTTF(  \
-        (gui)->io->Fonts,                        \
-        font_##font_name##_compressed_data,      \
-        font_##font_name##_compressed_size,      \
-        size,                                    \
-        &gui_fonts_config(size, __VA_ARGS__),    \
+#define gui_fonts_add(gui, font_name, size, ...)                             \
+    ImFontAtlas_AddFontFromMemoryTTF(                                        \
+        (gui)->io->Fonts,                                                    \
+        (void*)(uintptr_t)gui_fonts_##font_name##_ttf,                       \
+        (int)sizeof(gui_fonts_##font_name##_ttf),                            \
+        size,                                                                \
+        &gui_fonts_config(size, .FontDataOwnedByAtlas = false, __VA_ARGS__), \
         NULL)
 
 #define GUI_FONTS_TEXT .OversampleH = 2, .OversampleV = 2, .GlyphOffset.y = -0.5f
@@ -387,11 +403,10 @@ static void gui_fonts_fallbacks(gui_t* gui, sysfont_weight_t weight, float32_t s
 // More glyphs and icons, for the font added last. Earlier fonts have priority.
 static void gui_fonts_merge(gui_t* gui, float32_t size, float32_t icons_size) {
     gui_fonts_add(gui, notosans_regular, size, .MergeMode = true, GUI_FONTS_TEXT);
-    // Not compressed, it's used as is without a copy
     ImFontAtlas_AddFontFromMemoryTTF(
         gui->io->Fonts,
-        (void*)(uintptr_t)font_materialdesignicons_webfont_data,
-        (int)font_materialdesignicons_webfont_size,
+        (void*)(uintptr_t)mdi_font_data,
+        (int)mdi_font_size,
         icons_size,
         &gui_fonts_config(
             icons_size,

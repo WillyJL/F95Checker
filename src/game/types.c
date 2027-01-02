@@ -1,6 +1,6 @@
 #include "types.h"
 
-#include <fonts/mdi.h>
+#include <mdi/mdi.h>
 
 const game_status_info_t game_status[] = {
     [GAME_STATUS_NORMAL] =

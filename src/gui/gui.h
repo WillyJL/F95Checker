@@ -1,7 +1,7 @@
 #pragma once
 
 #include <dcimgui/dcimgui.h>
-#include <fonts/mdi.h>
+#include <mdi/mdi.h>
 #include <plat/plat.h>
 #include <SDL3/SDL.h>
 

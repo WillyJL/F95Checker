@@ -76,6 +76,9 @@ def mdi_generate(font_path: pathlib.Path, header_path: pathlib.Path, source_path
         "// Sorted by name, which uses dashes like the upstream names\n"
         "extern const mdi_name_t mdi_names[];\n"
         "extern const size_t mdi_names_count;\n\n"
+        "// The font file itself\n"
+        "extern const unsigned char mdi_font_data[];\n"
+        "extern const size_t mdi_font_size;\n\n"
     )
     source = f'#include "{header_path.name}"\n\nconst mdi_name_t mdi_names[] = {{\n'
     for name in sorted(names_chars):
