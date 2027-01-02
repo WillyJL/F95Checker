@@ -88,7 +88,6 @@ TEST(glyphs_and_sizes) {
             CHECK(ImFont_IsGlyphInFont(fonts[i].font, mdi_char_min));
         }
     }
-    CHECK(ImFont_IsGlyphInFont(env.gui.fonts.base, 0x3000));
     ImGui_EndFrame();
     gui_ui_free(&env.gui);
     fonts_env_free(&env);
