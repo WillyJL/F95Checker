@@ -72,6 +72,8 @@
 
 ### Removed:
 - Settings > Images > I/O threads, images are read and decoded together by the decode threads (by @WillyJL)
+- Settings > Network > No semaphore timeout, it worked around a Windows connection error of the Python version (by @WillyJL)
+- Settings > Data > GitHub session, it was only used by the Python version to download beta versions (by @WillyJL)
 - Migration of configs from versions older than 9.0 (`f95checker.json` and `config.ini`), update to 11.x first to migrate them (by @WillyJL)
 
 ## 11.2.2

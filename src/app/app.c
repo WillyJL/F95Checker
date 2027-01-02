@@ -149,7 +149,6 @@ static void app_db_upgrade(db_t* db) {
             DB_SETTINGS_COLUMN_tex_compress_replace,
             DB_SETTINGS_COLUMN_anim_compress_covers,
             DB_SETTINGS_COLUMN_anim_compress_previews,
-            DB_SETTINGS_COLUMN_image_io_threads,
             DB_SETTINGS_COLUMN_image_decode_threads,
             DB_SETTINGS_COLUMN_image_decode_gif_max,
         };

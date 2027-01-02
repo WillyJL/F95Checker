@@ -48,14 +48,11 @@ typedef struct {
     bool ext_icon_glow;
     bool filter_all_tabs;
     bool fit_images;
-    m_string_t github_token;
     int32_t grid_columns;
     bool hidden_timeline_events[_GAME_TIMELINE_EVENT_MAX];
     bool hide_empty_tabs;
     bool highlight_tags;
-    bool ignore_semaphore_timeouts;
     // Python's, kept for its sake. Images are read and decoded together by the decode threads.
-    int32_t image_io_threads;
     int32_t image_decode_threads;
     int32_t image_decode_gif_max;
     bool independent_tab_views;

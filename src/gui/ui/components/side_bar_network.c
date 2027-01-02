@@ -62,17 +62,6 @@ static const side_bar_row_t rows[] = {
         .max = 10,
     },
     {
-        SIDE_BAR_SETTING(SIDE_BAR_ROW_CHECKBOX, ignore_semaphore_timeouts),
-        .label = "No semaphore timeout:",
-        .tooltip = "If you are having connection issues specifically with 'WinError 121' and 'The "
-                   "semaphore timeout period has expired' then try to enable this option, it will "
-                   "suppress these errors and retry all connections as if they never happened. "
-                   "However this type of error is usually caused by hardware or driver issues, or "
-                   "some bad Windows updates. It is recommended you first try to repair your "
-                   "system with sfc and DISM (Google them) and update your drivers. Use this option "
-                   "as a last resort.",
-    },
-    {
         SIDE_BAR_SETTING(SIDE_BAR_ROW_CHECKBOX, insecure_ssl),
         .label = "Insecure SSL:",
     },

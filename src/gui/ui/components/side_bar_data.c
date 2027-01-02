@@ -129,12 +129,6 @@ static void gui_ui_side_bar_clear_rpdl(gui_t* gui, void* ctx) {
     app_setting_changed(gui->app, DB_SETTINGS_COLUMN_rpdl_token);
 }
 
-static void gui_ui_side_bar_clear_github(gui_t* gui, void* ctx) {
-    UNUSED(ctx);
-    m_string_reset(gui->app->settings->github_token);
-    app_setting_changed(gui->app, DB_SETTINGS_COLUMN_github_token);
-}
-
 static void gui_ui_side_bar_clear_confirm(
     gui_t* gui,
     const char* title,
@@ -170,15 +164,6 @@ static void gui_ui_side_bar_clear_rpdl_confirm(gui_t* gui) {
         "Are you sure you want to clear your RPDL session?\n"
         "You will need to sign in to RPDL again to use torrents.",
         gui_ui_side_bar_clear_rpdl);
-}
-
-static void gui_ui_side_bar_clear_github_confirm(gui_t* gui) {
-    gui_ui_side_bar_clear_confirm(
-        gui,
-        "Clear GitHub session",
-        "Are you sure you want to clear your GitHub session?\n"
-        "You will need to sign in to GitHub again to download new beta versions.",
-        gui_ui_side_bar_clear_github);
 }
 
 static void gui_ui_side_bar_import_picked(gui_t* gui, const char* path, int32_t button, void* ctx) {
@@ -307,12 +292,6 @@ static const side_bar_row_t rows[] = {
         .label = "RPDL session:",
         .button = "Clear",
         .action = gui_ui_side_bar_clear_rpdl_confirm,
-    },
-    {
-        .type = SIDE_BAR_ROW_BUTTON,
-        .label = "GitHub session:",
-        .button = "Clear",
-        .action = gui_ui_side_bar_clear_github_confirm,
     },
 };
 SIDE_BAR_SECTION(side_bar_data, "Data", rows);

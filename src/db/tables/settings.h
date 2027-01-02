@@ -33,13 +33,10 @@
     COLUMN(__, ext_icon_glow, .type = "INTEGER", .def = "1")                                    \
     COLUMN(__, filter_all_tabs, .type = "INTEGER", .def = "0")                                  \
     COLUMN(__, fit_images, .type = "INTEGER", .def = "0")                                       \
-    COLUMN(__, github_token, .type = "TEXT", .def = "''")                                       \
     COLUMN(__, grid_columns, .type = "INTEGER", .def = "3")                                     \
     COLUMN(__, hidden_timeline_events, .type = "TEXT", .def = "'[]'")                           \
     COLUMN(__, hide_empty_tabs, .type = "INTEGER", .def = "0")                                  \
     COLUMN(__, highlight_tags, .type = "INTEGER", .def = "1")                                   \
-    COLUMN(__, ignore_semaphore_timeouts, .type = "INTEGER", .def = "0")                        \
-    COLUMN(__, image_io_threads, .type = "INTEGER", .def = "4")                                 \
     COLUMN(__, image_decode_threads, .type = "INTEGER", .def = "3")                             \
     COLUMN(__, image_decode_gif_max, .type = "INTEGER", .def = "2")                             \
     COLUMN(__, independent_tab_views, .type = "INTEGER", .def = "0")                            \

@@ -273,7 +273,6 @@ TEST(settings_round_trip) {
     CHECK(app->settings->display_tab == NULL);
     CHECK(app->settings->unload_offscreen_images);
     CHECK(app->settings->downloads_extract);
-    CHECK_INT(app->settings->image_io_threads, 4);
     CHECK_INT(app->settings->previews_height, 200);
     CHECK_INT(app->settings->anim_compress_covers, ANIM_COMPRESS_AV1);
     CHECK_INT(app->settings->anim_compress_previews, ANIM_COMPRESS_AV1);
@@ -301,8 +300,6 @@ TEST(settings_round_trip) {
     settings->hidden_timeline_events[GAME_TIMELINE_EVENT_LAUNCHED] = true;
     settings->app_beta_updates = true;
     settings->downloads_extract = false;
-    m_string_set(settings->github_token, "ghp_token");
-    settings->image_io_threads = 7;
     settings->image_decode_threads = 5;
     settings->image_decode_gif_max = 1;
     settings->previews_enabled = true;
@@ -354,8 +351,6 @@ TEST(settings_round_trip) {
     CHECK(!settings->hidden_timeline_events[GAME_TIMELINE_EVENT_ADDED]);
     CHECK(settings->app_beta_updates);
     CHECK(!settings->downloads_extract);
-    CHECK_MSTR(settings->github_token, "ghp_token");
-    CHECK_INT(settings->image_io_threads, 7);
     CHECK_INT(settings->image_decode_threads, 5);
     CHECK_INT(settings->image_decode_gif_max, 1);
     CHECK(settings->previews_enabled);
@@ -565,7 +560,6 @@ TEST(migrate_python_db) {
     CHECK_INT(settings->tags_highlights[3], 2);
     CHECK_INT(settings->tags_highlights[4], TAG_HIGHLIGHT_NONE);
     CHECK(settings->hidden_timeline_events[2]);
-    CHECK_MSTR(settings->github_token, "tok");
     CHECK_MSTR(settings->default_launch_wrapper[PLAT_OS_LINUX][GAME_TYPE_RENPY], "wrap");
     CHECK_INT(m_string_list_size(settings->wine_extra_runners_dirs[PLAT_OS_LINUX]), 1);
     CHECK_STR(plat_path_cstr(settings->wine_prefixes_dir[PLAT_OS_LINUX]), "/wine");
@@ -576,7 +570,6 @@ TEST(migrate_python_db) {
     CHECK(settings->preload_nearby_images);
     CHECK_INT(settings->tex_compress, TEX_COMPRESS_DISABLED);
     CHECK(!settings->tex_compress_replace);
-    CHECK_INT(settings->image_io_threads, 4);
     CHECK_INT(settings->image_decode_threads, 3);
     CHECK_INT(settings->image_decode_gif_max, 2);
     settings->vsync = false;
@@ -635,7 +628,10 @@ TEST(migrate_python_db) {
     conn = db_open_raw(dir);
     CHECK(db_has_column(conn, "games", "playtime"));
     CHECK(db_has_column(conn, "games", "launch_wrapper"));
-    CHECK(db_has_column(conn, "settings", "github_token"));
+    // Python's settings the C version has no use for are dropped
+    CHECK(!db_has_column(conn, "settings", "github_token"));
+    CHECK(!db_has_column(conn, "settings", "ignore_semaphore_timeouts"));
+    CHECK(!db_has_column(conn, "settings", "image_io_threads"));
     CHECK(db_has_column(conn, "settings", "wine_prefixes_dir"));
     CHECK(db_has_column(conn, "settings", "vsync"));
     CHECK(!db_has_column(conn, "settings", "vsync_ratio"));

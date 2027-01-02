@@ -109,7 +109,6 @@ static void db_parse_settings(
     settings->ext_icon_glow = sqlite3_column_int(stmt, col++);
     settings->filter_all_tabs = sqlite3_column_int(stmt, col++);
     settings->fit_images = sqlite3_column_int(stmt, col++);
-    m_string_set(settings->github_token, sqlite3_column_text(stmt, col++));
     settings->grid_columns = sqlite3_column_int(stmt, col++);
 
     json_object* hidden_timeline_events_json = sqlite3_column_json(stmt, col++);
@@ -124,8 +123,6 @@ static void db_parse_settings(
 
     settings->hide_empty_tabs = sqlite3_column_int(stmt, col++);
     settings->highlight_tags = sqlite3_column_int(stmt, col++);
-    settings->ignore_semaphore_timeouts = sqlite3_column_int(stmt, col++);
-    settings->image_io_threads = sqlite3_column_int(stmt, col++);
     settings->image_decode_threads = sqlite3_column_int(stmt, col++);
     settings->image_decode_gif_max = sqlite3_column_int(stmt, col++);
     settings->independent_tab_views = sqlite3_column_int(stmt, col++);
@@ -411,9 +408,6 @@ void db_save_setting(db_t* db, settings_t* settings, db_settings_column_t column
     case DB_SETTINGS_COLUMN_fit_images:
         value = db_value_int(settings->fit_images);
         break;
-    case DB_SETTINGS_COLUMN_github_token:
-        value = db_value_mstring(settings->github_token);
-        break;
     case DB_SETTINGS_COLUMN_grid_columns:
         value = db_value_int(settings->grid_columns);
         break;
@@ -431,12 +425,6 @@ void db_save_setting(db_t* db, settings_t* settings, db_settings_column_t column
         break;
     case DB_SETTINGS_COLUMN_highlight_tags:
         value = db_value_int(settings->highlight_tags);
-        break;
-    case DB_SETTINGS_COLUMN_ignore_semaphore_timeouts:
-        value = db_value_int(settings->ignore_semaphore_timeouts);
-        break;
-    case DB_SETTINGS_COLUMN_image_io_threads:
-        value = db_value_int(settings->image_io_threads);
         break;
     case DB_SETTINGS_COLUMN_image_decode_threads:
         value = db_value_int(settings->image_decode_threads);

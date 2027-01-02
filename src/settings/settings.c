@@ -27,7 +27,6 @@ settings_t* settings_init() {
         settings->wine_prefixes_dir[os] = plat_path_init("");
         m_string_list_init(settings->wine_extra_runners_dirs[os]);
     }
-    m_string_init(settings->github_token);
     for(plat_os_t os = _PLAT_OS_MIN; os < _PLAT_OS_MAX; os++) {
         settings->downloads_dir[os] = plat_path_init("");
     }
@@ -56,7 +55,6 @@ void settings_free(settings_t* settings) {
         plat_path_free(settings->wine_prefixes_dir[os]);
         m_string_list_clear(settings->wine_extra_runners_dirs[os]);
     }
-    m_string_clear(settings->github_token);
     for(plat_os_t os = _PLAT_OS_MIN; os < _PLAT_OS_MAX; os++) {
         plat_path_free(settings->downloads_dir[os]);
     }
