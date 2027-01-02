@@ -1,8 +1,8 @@
 #include "notify.h"
 
+#include "icons.h"
 #include "window.h"
 
-#include <icons/icons.h>
 #include <inttypes.h>
 #include <SDL3_image/SDL_image.h>
 
@@ -104,7 +104,7 @@ static void gui_notify_tmp_path(const char* name, m_string_ptr out) {
 static void gui_notify_write_icon(gui_t* gui) {
     gui_notify_tmp_path("f95checker-icon.png", gui->notify_icon);
     plat_path_t* path = plat_path_init(m_string_get_cstr(gui->notify_icon));
-    if(!plat_path_write_raw(path, icon_icon_png, icon_icon_png_size)) {
+    if(!plat_path_write_raw(path, gui_icons_icon_png, gui_icons_icon_png_size)) {
         PLAT_LOG_W(PFX, "Can't write notification icon");
         m_string_reset(gui->notify_icon);
     }

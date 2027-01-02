@@ -217,10 +217,6 @@ target_link_libraries(${CORE} dcimgui)
 add_subdirectory(lib/fonts EXCLUDE_FROM_ALL)
 target_link_libraries(${CORE} fonts)
 
-# Icons (generate embedded C sources)
-add_subdirectory(lib/icons EXCLUDE_FROM_ALL)
-target_link_libraries(${CORE} icons)
-
 # json-c
 add_subdirectory(lib/json-c EXCLUDE_FROM_ALL)
 target_link_libraries(${CORE} json-c)

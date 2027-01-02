@@ -1,12 +1,72 @@
 #include "icons.h"
 
-#include <icons/icons.h>
 #include <SDL3_image/SDL_image.h>
 
 #define PFX "Gui"
 
+// The window and notification icon, notifications pass it as a file
+const uint8_t gui_icons_icon_png[] = {
+#embed "../../resources/icons/icon.png"
+};
+const size_t gui_icons_icon_png_size = sizeof(gui_icons_icon_png);
+
+static const uint8_t gui_icons_logo_png[] = {
+#embed "../../resources/icons/logo.png"
+};
+static const uint8_t gui_icons_paused_png[] = {
+#embed "../../resources/icons/paused.png"
+};
+static const uint8_t gui_icons_refreshing1_png[] = {
+#embed "../../resources/icons/refreshing1.png"
+};
+static const uint8_t gui_icons_refreshing2_png[] = {
+#embed "../../resources/icons/refreshing2.png"
+};
+static const uint8_t gui_icons_refreshing3_png[] = {
+#embed "../../resources/icons/refreshing3.png"
+};
+static const uint8_t gui_icons_refreshing4_png[] = {
+#embed "../../resources/icons/refreshing4.png"
+};
+static const uint8_t gui_icons_refreshing5_png[] = {
+#embed "../../resources/icons/refreshing5.png"
+};
+static const uint8_t gui_icons_refreshing6_png[] = {
+#embed "../../resources/icons/refreshing6.png"
+};
+static const uint8_t gui_icons_refreshing7_png[] = {
+#embed "../../resources/icons/refreshing7.png"
+};
+static const uint8_t gui_icons_refreshing8_png[] = {
+#embed "../../resources/icons/refreshing8.png"
+};
+static const uint8_t gui_icons_refreshing9_png[] = {
+#embed "../../resources/icons/refreshing9.png"
+};
+static const uint8_t gui_icons_refreshing10_png[] = {
+#embed "../../resources/icons/refreshing10.png"
+};
+static const uint8_t gui_icons_refreshing11_png[] = {
+#embed "../../resources/icons/refreshing11.png"
+};
+static const uint8_t gui_icons_refreshing12_png[] = {
+#embed "../../resources/icons/refreshing12.png"
+};
+static const uint8_t gui_icons_refreshing13_png[] = {
+#embed "../../resources/icons/refreshing13.png"
+};
+static const uint8_t gui_icons_refreshing14_png[] = {
+#embed "../../resources/icons/refreshing14.png"
+};
+static const uint8_t gui_icons_refreshing15_png[] = {
+#embed "../../resources/icons/refreshing15.png"
+};
+static const uint8_t gui_icons_refreshing16_png[] = {
+#embed "../../resources/icons/refreshing16.png"
+};
+
 // Embedded as PNG and decoded here, raw pixels would take up megabytes of the binary
-static SDL_Surface* gui_icons_decode(const unsigned char* png, size_t size, const char* name) {
+static SDL_Surface* gui_icons_decode(const uint8_t* png, size_t size, const char* name) {
     SDL_Surface* decoded = IMG_Load_IO(SDL_IOFromConstMem(png, size), true);
     // Only fails on broken embedded data or out of memory
     if(decoded == NULL) plat_crash("Can't decode icon %s: %s", name, SDL_GetError());
@@ -18,7 +78,7 @@ static SDL_Surface* gui_icons_decode(const unsigned char* png, size_t size, cons
 }
 
 #define GUI_ICONS_DECODE(icon_name) \
-    gui_icons_decode(icon_##icon_name##_png, icon_##icon_name##_png_size, #icon_name)
+    gui_icons_decode(gui_icons_##icon_name##_png, sizeof(gui_icons_##icon_name##_png), #icon_name)
 
 void gui_icons_init(gui_t* gui) {
     gui->icons.icon = GUI_ICONS_DECODE(icon);
