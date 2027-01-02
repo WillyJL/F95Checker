@@ -489,7 +489,7 @@ static const char db_python_fixture[] =
     "CREATE TABLE labels (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT DEFAULT \"\","
     "color TEXT DEFAULT \"#696969\", position INTEGER DEFAULT 0);"
     "CREATE TABLE tabs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT DEFAULT \"\","
-    "icon TEXT DEFAULT \"\xf3\xb0\x9a\xa3\", color TEXT DEFAULT NULL, position INTEGER DEFAULT 0);"
+    "icon TEXT DEFAULT \"\xf3\xb0\x8b\x92\", color TEXT DEFAULT NULL, position INTEGER DEFAULT 0);"
     "CREATE TABLE timeline_events (game_id INTEGER DEFAULT NULL, timestamp INTEGER DEFAULT 0,"
     "arguments TEXT DEFAULT \"[]\", type INTEGER DEFAULT 1);"
 
