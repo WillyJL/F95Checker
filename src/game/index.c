@@ -152,32 +152,36 @@ bool game_index_rebuild(
         games,
         manual_sort_list);
     // TODO: also do filtering
-    if(manual_sort_list == NULL) {
-        game_index_sort_array(game_array, sort_specs, sort_specs_count);
-    }
-    // FIXME: check if sorting each bucket after splitting based on tabs is faster
 
-    game_ptr_array_t tab_game_array;
-    game_ptr_array_init(tab_game_array);
+    // Split into tabs first, sorting each tab's games is faster than sorting them all together
+    game_ptr_array_t empty;
+    game_ptr_array_init(empty);
+    game_index_set_at(new_game_index, TAB_ID_NULL, empty);
+    for each(tab_t*, tab, tab_list_t, tabs) {
+        game_index_set_at(new_game_index, (*tab)->id, empty);
+    }
+    game_ptr_array_clear(empty);
 
     for each(game_ptr*, game, game_ptr_array_t, game_array) {
-        if((*game)->tab == NULL) {
-            game_ptr_array_push_back(tab_game_array, *game);
+        const tab_id_t tab_id = (*game)->tab != NULL ? (*game)->tab->id : TAB_ID_NULL;
+        game_ptr_array_t* tab_game_array = game_index_get(new_game_index, tab_id);
+        if(tab_game_array != NULL) {
+            game_ptr_array_push_back(*tab_game_array, *game);
         }
     }
-    game_index_set_at(new_game_index, TAB_ID_NULL, tab_game_array);
 
-    for each(tab_t*, tab, tab_list_t, tabs) {
-        game_ptr_array_reset(tab_game_array);
-        for each(game_ptr*, game, game_ptr_array_t, game_array) {
-            if((*game)->tab == *tab) {
-                game_ptr_array_push_back(tab_game_array, *game);
-            }
+    if(manual_sort_list == NULL) {
+        game_index_sort_array(
+            *game_index_get(new_game_index, TAB_ID_NULL),
+            sort_specs,
+            sort_specs_count);
+        for each(tab_t*, tab, tab_list_t, tabs) {
+            game_index_sort_array(
+                *game_index_get(new_game_index, (*tab)->id),
+                sort_specs,
+                sort_specs_count);
         }
-        game_index_set_at(new_game_index, (*tab)->id, tab_game_array);
     }
-
-    game_ptr_array_clear(tab_game_array);
 
     PLAT_LOG_T(
         PFX,

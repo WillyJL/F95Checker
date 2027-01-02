@@ -256,6 +256,62 @@ TEST(manual_sort) {
     fixture_free(&f);
 }
 
+// Each tab's games are sorted on their own, whatever order they come in
+TEST(tabs_sorted) {
+    fixture_t f;
+    fixture_init(&f);
+    tab_ptr tab_a = fixture_add_tab(&f, 10);
+    tab_ptr tab_b = fixture_add_tab(&f, 20);
+    fixture_add_game(&f, 1, "f")->tab = tab_a;
+    fixture_add_game(&f, 2, "e")->tab = tab_b;
+    fixture_add_game(&f, 3, "d");
+    fixture_add_game(&f, 4, "c")->tab = tab_a;
+    fixture_add_game(&f, 5, "b")->tab = tab_b;
+    fixture_add_game(&f, 6, "a");
+
+    const game_sort_spec_t asc[] = {{GAME_SORT_KEY_NAME, true}};
+    fixture_rebuild(&f, asc, ARRAY_LEN(asc));
+    CHECK_STR(fixture_ids(&f, TAB_ID_NULL), "6,3");
+    CHECK_STR(fixture_ids(&f, 10), "4,1");
+    CHECK_STR(fixture_ids(&f, 20), "5,2");
+
+    const game_sort_spec_t desc[] = {{GAME_SORT_KEY_NAME, false}};
+    fixture_rebuild(&f, desc, ARRAY_LEN(desc));
+    CHECK_STR(fixture_ids(&f, TAB_ID_NULL), "3,6");
+    CHECK_STR(fixture_ids(&f, 10), "1,4");
+    CHECK_STR(fixture_ids(&f, 20), "2,5");
+
+    fixture_free(&f);
+}
+
+// Splitting into tabs keeps the manual order in each of them
+TEST(manual_sort_tabs) {
+    fixture_t f;
+    fixture_init(&f);
+    tab_ptr tab = fixture_add_tab(&f, 10);
+    game_t* a = fixture_add_game(&f, 1, "a");
+    game_t* b = fixture_add_game(&f, 2, "b");
+    game_t* c = fixture_add_game(&f, 3, "c");
+    game_t* d = fixture_add_game(&f, 4, "d");
+    b->tab = tab;
+    d->tab = tab;
+
+    game_ptr_array_t manual;
+    game_ptr_array_init(manual);
+    game_ptr_array_push_back(manual, d);
+    game_ptr_array_push_back(manual, c);
+    game_ptr_array_push_back(manual, b);
+    game_ptr_array_push_back(manual, a);
+
+    const game_sort_spec_t specs[] = {{GAME_SORT_KEY_NAME, true}};
+    game_index_rebuild(f.index, specs, ARRAY_LEN(specs), f.games, f.tabs, manual);
+    CHECK_STR(fixture_ids(&f, TAB_ID_NULL), "3,1");
+    CHECK_STR(fixture_ids(&f, 10), "4,2");
+
+    game_ptr_array_clear(manual);
+    fixture_free(&f);
+}
+
 // Equal keys must not leave the order up to the sort algorithm
 TEST(sort_ties_by_id) {
     fixture_t f;
